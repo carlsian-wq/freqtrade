@@ -1,0 +1,111 @@
+"""Read the Hyperliquid candle archive and build compact market snapshots."""
+
+from __future__ import annotations
+
+from pathlib import Path
+
+import pandas as pd
+
+ROOT = Path(__file__).resolve().parents[1]
+ARCHIVE_DIR = ROOT / "user_data" / "data" / "archive" / "hyperliquid" / "1m"
+
+
+def coin_from_pair(pair: str) -> str:
+    return pair.split("/")[0].strip().upper()
+
+
+def archive_path(pair: str) -> Path:
+    return ARCHIVE_DIR / f"{coin_from_pair(pair)}.parquet"
+
+
+def has_archive(pair: str) -> bool:
+    return archive_path(pair).exists()
+
+
+def load_1m(pair: str) -> pd.DataFrame:
+    path = archive_path(pair)
+    if not path.exists():
+        return pd.DataFrame()
+    frame = pd.read_parquet(path)
+    if "open_time" not in frame.columns:
+        return pd.DataFrame()
+    frame["open_time"] = pd.to_datetime(frame["open_time"], utc=True)
+    return frame.sort_values("open_time").reset_index(drop=True)
+
+
+def snapshot(pair: str, hours: int = 24) -> dict:
+    frame = load_1m(pair)
+    if frame.empty:
+        return {"pair": pair, "error": f"no archive data for {pair}"}
+
+    last_ts = frame["open_time"].max()
+    window = frame[frame["open_time"] >= last_ts - pd.Timedelta(hours=hours)]
+    if window.empty:
+        window = frame.tail(60)
+
+    first = float(window["open"].iloc[0])
+    last = float(window["close"].iloc[-1])
+    high = float(window["high"].max())
+    low = float(window["low"].min())
+    volume = float(window["volume"].sum())
+    age_min = (pd.Timestamp.now(tz="UTC") - last_ts).total_seconds() / 60.0
+
+    hourly = (
+        window.set_index("open_time")
+        .resample("1h")
+        .agg({"open": "first", "high": "max", "low": "min", "close": "last", "volume": "sum"})
+        .dropna()
+    )
+    atr = _atr(hourly, 14)
+    bars = [
+        f"{ts.strftime('%m-%d %Hh')} O{row.open:.6g} H{row.high:.6g} "
+        f"L{row.low:.6g} C{row.close:.6g} V{row.volume:.0f}"
+        for ts, row in hourly.tail(12).iterrows()
+    ]
+    return {
+        "pair": pair,
+        "last": last,
+        "change": last / first - 1 if first else 0.0,
+        "high": high,
+        "low": low,
+        "volume": volume,
+        "atr": atr,
+        "age_min": round(age_min, 1),
+        "hourly": bars,
+    }
+
+
+def _atr(frame: pd.DataFrame, period: int = 14) -> float:
+    """Average true range on the resampled bars, in price units."""
+    if len(frame) < 2:
+        return 0.0
+    high, low, close = frame["high"], frame["low"], frame["close"]
+    prev_close = close.shift(1)
+    true_range = pd.concat(
+        [high - low, (high - prev_close).abs(), (low - prev_close).abs()], axis=1
+    ).max(axis=1)
+    return float(true_range.tail(period).mean())
+
+
+def snapshot_text(pair: str, hours: int = 24) -> str:
+    snap = snapshot(pair, hours)
+    if "error" in snap:
+        return f"{snap['pair']}: {snap['error']}"
+    header = (
+        f"{snap['pair']} last={snap['last']:.6g} change_{hours}h={snap['change']:+.2%} "
+        f"high={snap['high']:.6g} low={snap['low']:.6g} volume={snap['volume']:.0f} "
+        f"atr_1h={snap['atr']:.6g} archive_age={snap['age_min']:.0f}m"
+    )
+    return "\n".join([header, "recent 1h bars:", *[f"  {bar}" for bar in snap["hourly"]]])
+
+
+def snapshot_line(pair: str, hours: int = 24) -> str:
+    """One compact line per pair, for wide watchlist scans."""
+    snap = snapshot(pair, hours)
+    if "error" in snap:
+        return f"{snap['pair']}: {snap['error']}"
+    return (
+        f"{snap['pair']} last={snap['last']:.6g} chg={snap['change']:+.2%} "
+        f"hi={snap['high']:.6g} lo={snap['low']:.6g} vol={snap['volume']:.0f} "
+        f"atr={snap['atr']:.6g} age={snap['age_min']:.0f}m"
+    )

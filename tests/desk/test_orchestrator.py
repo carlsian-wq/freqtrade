@@ -1,0 +1,139 @@
+"""Orchestrator fail-closed tests."""
+
+from desk.agent_runner import AgentError
+from desk.config import DeskConfig
+from desk.journal import DecisionJournal
+from desk.orchestrator import Orchestrator
+
+
+class StubRunner:
+    def __init__(self, outputs: dict):
+        self.outputs = outputs
+        self.calls: list[str] = []
+
+    def run(self, agent: str, prompt: str) -> str:
+        self.calls.append(agent)
+        value = self.outputs[agent]
+        if isinstance(value, Exception):
+            raise value
+        return value
+
+
+def test_review_vetoes_when_backtester_fails(tmp_path):
+    journal = DecisionJournal(tmp_path / "journal.jsonl")
+    runner = StubRunner(
+        {
+            "desk-technician": (
+                '{"pair": "BTC/USDC:USDC", "side": "long", "valid": true, '
+                '"stop_distance": 0.02, "rationale": "test"}'
+            ),
+            "desk-backtester": AgentError("timed out"),
+        }
+    )
+    desk = Orchestrator(config=DeskConfig(), journal=journal, runner=runner)
+
+    result = desk.review("BTC/USDC:USDC", "long")
+
+    assert result["decision"] == "veto"
+    assert result["stage"] == "backtester"
+    assert runner.calls == ["desk-technician", "desk-backtester"]
+
+    entries = journal.read()
+    assert any(entry["status"] == "error" and entry["stage"] == "backtest" for entry in entries)
+
+
+def test_review_vetoes_when_technician_is_invalid(tmp_path):
+    journal = DecisionJournal(tmp_path / "journal.jsonl")
+    runner = StubRunner({"desk-technician": '{"valid": false, "rationale": "no edge"}'})
+    desk = Orchestrator(config=DeskConfig(), journal=journal, runner=runner)
+
+    result = desk.review("ETH/USDC:USDC", "short")
+
+    assert result["decision"] == "veto"
+    assert result["stage"] == "technician"
+    assert runner.calls == ["desk-technician"]
+
+
+def _cycle_runner(committee: str) -> StubRunner:
+    return StubRunner(
+        {
+            "desk-scout": '{"candidates": [{"pair": "BTC/USDC:USDC", "side": "long", "score": 0.8}]}',
+            "desk-technician": (
+                '{"pair": "BTC/USDC:USDC", "side": "long", "valid": true, '
+                '"stop_distance": 0.02, "rationale": "x"}'
+            ),
+            "desk-backtester": (
+                '{"trades": 8, "win_rate": 0.5, "profit_factor": 1.1, '
+                '"expectancy": 0.001, "max_drawdown": 0.01, "sharpe": 1.0, '
+                '"avg_duration_min": 10, "low_sample": true}'
+            ),
+            "desk-sentiment": '{"score": 0.0, "summary": "none"}',
+            "desk-committee": committee,
+        }
+    )
+
+
+def _screen_result(candidates: list[dict] | None = None) -> dict:
+    return {"candidates": candidates or [], "passed": []}
+
+
+_CANDIDATE = {
+    "pair": "BTC/USDC:USDC",
+    "side": "long",
+    "score": 0.8,
+    "thesis": "t",
+    "invalidation": "i",
+}
+
+
+def test_cycle_reviews_and_vetoes(tmp_path, monkeypatch):
+    monkeypatch.setattr("desk.orchestrator.has_archive", lambda pair: True)
+    monkeypatch.setattr(
+        "desk.orchestrator.screen_pairs", lambda pairs: _screen_result([_CANDIDATE])
+    )
+    journal = DecisionJournal(tmp_path / "journal.jsonl")
+    runner = _cycle_runner('{"decision": "veto", "confidence": 0.9, "reasons": ["low sample"]}')
+    desk = Orchestrator(config=DeskConfig(), journal=journal, runner=runner)
+
+    result = desk.cycle(["BTC/USDC:USDC"])
+
+    assert result["candidates"] == 1
+    assert result["reviewed"] == 1
+    assert result["agreed"] == 0
+    assert result["submitted"] == 0
+    assert result["results"][0]["action"] is None
+
+
+def test_cycle_agree_without_submit(tmp_path, monkeypatch):
+    monkeypatch.setattr("desk.orchestrator.has_archive", lambda pair: True)
+    monkeypatch.setattr(
+        "desk.orchestrator.screen_pairs", lambda pairs: _screen_result([_CANDIDATE])
+    )
+    journal = DecisionJournal(tmp_path / "journal.jsonl")
+    runner = _cycle_runner(
+        '{"decision": "agree", "confidence": 0.8, "reasons": ["ok"], '
+        '"leverage": 3.0, "stop_distance": 0.02}'
+    )
+    desk = Orchestrator(config=DeskConfig(), journal=journal, runner=runner)
+
+    result = desk.cycle(["BTC/USDC:USDC"])
+
+    assert result["agreed"] == 1
+    assert result["submitted"] == 0
+    assert result["results"][0]["action"] == {"submitted": False, "reason": "submit disabled"}
+
+
+def test_cycle_with_no_candidates(tmp_path, monkeypatch):
+    monkeypatch.setattr("desk.orchestrator.has_archive", lambda pair: True)
+    monkeypatch.setattr(
+        "desk.orchestrator.screen_pairs", lambda pairs: _screen_result()
+    )
+    journal = DecisionJournal(tmp_path / "journal.jsonl")
+    runner = StubRunner({"desk-scout": '{"candidates": []}'})
+    desk = Orchestrator(config=DeskConfig(), journal=journal, runner=runner)
+
+    result = desk.cycle(["BTC/USDC:USDC"])
+
+    assert result["candidates"] == 0
+    assert result["reviewed"] == 0
+    assert result["results"] == []

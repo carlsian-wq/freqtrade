@@ -1,0 +1,76 @@
+# STARTUP - AI-assisted crypto perps desk on Freqtrade
+
+Command reference for everything runnable: `FT-OPERATIONS.md`.
+
+## Environment
+
+- Windows 11, PowerShell 7.
+- Python 3.12.10 with a local venv at `venv\`.
+- Activate: `.\venv\Scripts\Activate.ps1`
+- Install or refresh: `.\venv\Scripts\python.exe -m pip install -e .` then `.\venv\Scripts\python.exe -m pip install -r requirements-dev.txt`
+- Verify: `.\venv\Scripts\freqtrade.exe --version`
+
+## Tests
+
+`.\venv\Scripts\python.exe -m pytest tests/test_misc.py -q`
+
+## Architecture decisions (2026-12-12)
+
+- Venue: Hyperliquid perpetual futures. API key lives in environment variables only.
+- Agents gate every trade (agree or veto) before execution.
+- The decision brain is external and drives the bot through the Freqtrade REST API.
+- Risk envelope: max 5x leverage per position, max 10% of equity as total margin, max 4 concurrent positions, max 2.5% risk per trade.
+- Backtests include fees and funding; Hyperliquid fees are 0.015% maker and 0.045% taker.
+- Agent roster: market scanner, setup technician, backtester, risk committee, news/social sentiment analyst, executor.
+
+## Configuration
+
+- Bot config: `user_data/config.json` (gitignored).
+- Hyperliquid USDC-margined perpetual futures, isolated margin, dry-run wallet 10000 USDC.
+- Pair whitelist: `BTC/USDC:USDC`, `ETH/USDC:USDC`, `SOL/USDC:USDC`.
+- REST API for the external brain: `http://127.0.0.1:8080/api/v1` (username `desk`, password in the config).
+- Validate: `.\venv\Scripts\freqtrade.exe show-config -c user_data/config.json`
+- Check pairs/markets: `.\venv\Scripts\freqtrade.exe test-pairlist -c user_data/config.json`
+- Live exchange keys are never stored in config; use `FREQTRADE__EXCHANGE__WALLETADDRESS` and `FREQTRADE__EXCHANGE__PRIVATEKEY`.
+
+## Strategy
+
+- `user_data/strategies/DeskStrategy.py`: inert signal layer. It produces no entries or exits; the external brain forces trades over REST. Leverage is capped at 5x and a -10% guard stoploss protects against liquidation.
+- List: `.\venv\Scripts\freqtrade.exe list-strategies -c user_data/config.json`
+
+## Candle archive
+
+- `scripts/hl_1m_archive.py` appends Hyperliquid 1-minute candles for the pair whitelist.
+- Files: `user_data/data/archive/hyperliquid/1m/{COIN}.parquet`, `_manifest.json`, `_archive.log`.
+- Run: `.\venv\Scripts\python.exe scripts\hl_1m_archive.py`
+- Self-test: `.\venv\Scripts\python.exe scripts\hl_1m_archive.py --self-test`
+- Daily task installer (not installed yet): `scripts\install_hl_1m_archive_task.ps1` registers `Desk_HL_1m_Archive` at 04:20.
+
+## Secrets
+
+- Hyperliquid keys live in `env/.env` (gitignored): `HYPERLIQUID_PRIVATE_KEY`, `HYPERLIQUID_ADDRESS`.
+- Freqtrade reads `FREQTRADE__EXCHANGE__PRIVATEKEY` and `FREQTRADE__EXCHANGE__WALLETADDRESS`; map them in the start wrapper when going live. Dry-run needs no keys.
+
+## Desk brain
+
+- Package: `desk/` (CLI `python -m desk <command>`).
+- Commands: `ping`, `scan`, `cycle`, `schedule`, `backtest`, `review --pair --side`, `report`, `submit --pair --side --stop --leverage [--margin] [--dry-run]`, `journal`, `status`.
+- Journal: `user_data/desk/journal.jsonl` (gitignored).
+- Dashboard: `dashboard.py` on port 8510 (`streamlit run dashboard.py --server.port 8510`).
+- Risk guard: 5x leverage, 10% of equity as total margin (split over 4 slots), 4 positions, 2.5% risk per trade.
+- Agent definitions: `.opencode/agents/desk-*.md`.
+
+| Agent | Role | Free model |
+|-------|------|------------|
+| `desk-scout` | market scan and ranking | DeepSeek V4.1 Flash Free #high |
+| `desk-technician` | setup, entry, stop, targets | Muse Ember 1.1 Free #high |
+| `desk-backtester` | strategy encode and backtest | SubQ Savant 1.4 Free #max |
+| `desk-sentiment` | news and social score | MiMo-V2.6-Flash Free |
+| `desk-committee` | agree or veto | Muse Ember 1.1 Free #max |
+| `desk-executor` | submit the approved plan | Nemotron 3.5 Lightning Free |
+
+## Next steps
+
+- Fill the committee's account-state and sentiment inputs (news sources).
+- Run a full `desk review` cycle now that the backtester is deterministic.
+- Add a reviewer agent that reads the decision journal after closed trades.

@@ -1,0 +1,390 @@
+# FT-OPERATIONS - running the AI perps desk
+
+Every command a user or scheduled task can run against this project. Keep this
+file current whenever a command, switch, port or schedule changes (see
+`AGENTS.md`).
+
+All commands run from the repository root in PowerShell 7:
+
+```powershell
+Set-Location C:\Users\c_sia\Documents\GitHub\freqtrade
+```
+
+## 1. Environment
+
+```powershell
+# Activate the venv (optional; direct .\venv\Scripts\... paths also work)
+.\venv\Scripts\Activate.ps1
+
+# Versions
+.\venv\Scripts\freqtrade.exe --version
+.\venv\Scripts\python.exe --version
+```
+
+Python 3.12.10, Freqtrade 2026.11-dev-a6456ff8d.
+
+## 2. Start the trading bot
+
+```powershell
+.\venv\Scripts\freqtrade.exe trade -c user_data\config.json --strategy DeskStrategy
+```
+
+`user_data\config.json` already sets dry-run, Hyperliquid futures, isolated
+margin, USDC stake, max 4 trades and the 10% tradable balance ratio.
+
+### `trade` switches available in this version
+
+| Switch | Meaning |
+|--------|---------|
+| `-c PATH, --config PATH` | Config file. Repeatable. `-` reads stdin |
+| `-s NAME, --strategy NAME` | Strategy class name |
+| `--strategy-path PATH` | Extra strategy lookup path |
+| `--recursive-strategy-search` | Search strategy subfolders recursively |
+| `--userdir PATH` | User data directory |
+| `-d PATH, --datadir PATH` | Historical data directory |
+| `--db-url PATH` | Trade database URL (default dry-run: `sqlite:///tradesv3.dryrun.sqlite`) |
+| `--dry-run` | Force dry-run and strip exchange secrets |
+| `--dry-run-wallet AMOUNT` | Starting balance for dry-run/backtest |
+| `--fee FLOAT` | Fee ratio, applied on entry and exit |
+| `--logfile FILE` | Log destination (`syslog` and `journald` are special values) |
+| `-v, --verbose` | More logging (`-vv`, `-vvv`) |
+| `--no-color` | Disable colored output |
+| `--sd-notify` | Notify systemd |
+
+Start detached (background) example:
+
+```powershell
+Start-Process -FilePath ".\venv\Scripts\freqtrade.exe" `
+  -ArgumentList "trade","-c","user_data\config.json","--strategy","DeskStrategy" `
+  -WorkingDirectory (Get-Location)
+```
+
+Stop the bot with Ctrl+C in its terminal. If it was started detached, stop the
+process listening on the REST port (this kills whatever owns port 8080):
+
+```powershell
+Get-NetTCPConnection -LocalPort 8080 -State Listen -ErrorAction SilentlyContinue |
+  ForEach-Object { Stop-Process -Id $_.OwningProcess }
+```
+
+Files: log `user_data\logs\desk-bot.log`, dry-run DB
+`tradesv3.dryrun.sqlite`, REST API `http://127.0.0.1:8080/api/v1`.
+
+## 3. Bot status and REST API
+
+```powershell
+# API health
+.\venv\Scripts\python.exe -m desk ping
+
+# Balance and open trades from the running bot
+.\venv\Scripts\python.exe -m desk status
+
+# Recent desk decisions
+.\venv\Scripts\python.exe -m desk journal --limit 20
+
+# Plain-English brief
+.\venv\Scripts\python.exe -m desk report
+.\venv\Scripts\python.exe -m desk report --file user_data\desk\last_review.json
+.\venv\Scripts\python.exe -m desk report --pair BTC/USDC:USDC --side long
+```
+
+`report` with no arguments summarizes the latest cycle in the journal.
+With `--pair/--side` it runs the review first and saves the result to
+`user_data\desk\last_review.json`.
+
+Raw endpoint: `http://127.0.0.1:8080/api/v1/ping` returns `{"status":"pong"}`.
+Credentials are in `user_data\config.json` (`api_server.username` / `password`).
+
+## 4. Desk brain commands
+
+```powershell
+# Scan the whitelist with the scout agent
+.\venv\Scripts\python.exe -m desk scan
+.\venv\Scripts\python.exe -m desk scan --pairs BTC/USDC:USDC ETH/USDC:USDC
+
+# Scan every pair in watchlist.json (42 Hyperliquid perps by default)
+.\venv\Scripts\python.exe -m desk scan --watchlist
+
+# Use another watchlist file (JSON or TXT)
+.\venv\Scripts\python.exe -m desk scan --watchlist --watchlist-file user_data\my_list.json
+
+# One automated pass: refresh candles, scan, review, optionally submit
+.\venv\Scripts\python.exe -m desk cycle --watchlist --refresh
+.\venv\Scripts\python.exe -m desk cycle --watchlist --refresh --submit
+.\venv\Scripts\python.exe -m desk cycle --pairs BTC/USDC:USDC ETH/USDC:USDC --json
+
+# Market-anchored schedule (Pacific time, DST handled)
+.\venv\Scripts\python.exe -m desk schedule --list
+.\venv\Scripts\python.exe -m desk schedule --check
+.\venv\Scripts\python.exe -m desk schedule --run --refresh
+
+# Deterministic backtest of a setup: converts the 1m archive to Freqtrade
+# data, generates a strategy, runs backtesting with fees and funding.
+.\venv\Scripts\python.exe -m desk backtest --pair BTC/USDC:USDC --side long --stop 0.02 --entry-low 47550 --entry-high 47750 --target 48264
+.\venv\Scripts\python.exe -m desk backtest --setup user_data\desk\setup.json
+
+# Full review: technician -> backtester -> sentiment -> committee
+.\venv\Scripts\python.exe -m desk review --pair BTC/USDC:USDC --side long
+.\venv\Scripts\python.exe -m desk review --pair ETH/USDC:USDC --side short
+
+# Submit an approved plan (risk guard sizes it, then calls the REST API)
+.\venv\Scripts\python.exe -m desk submit --pair BTC/USDC:USDC --side long --stop 0.02 --leverage 5 --dry-run
+.\venv\Scripts\python.exe -m desk submit --pair BTC/USDC:USDC --side long --stop 0.02 --leverage 5
+
+# Optional explicit margin cap (the guard only shrinks, never grows)
+.\venv\Scripts\python.exe -m desk submit --pair BTC/USDC:USDC --side long --stop 0.02 --leverage 5 --margin 100
+```
+
+`submit` flags: `--pair`, `--side long|short`, `--stop` (fraction of price),
+`--leverage` (default 5), `--margin`, `--dry-run`.
+
+`cycle` flags: `--pairs`, `--watchlist`, `--watchlist-file`, `--refresh`
+(pull fresh candles first), `--submit` (send agreed setups through the risk
+guard), `--max-candidates` (default 3), `--json`. Without `--submit` it only
+proposes. `--submit` needs `force_entry_enable: true` in the bot config (it is
+set now; restart the bot after changing it).
+
+`schedule` flags: `--list` (upcoming windows in Pacific), `--check` (exit 0
+inside a window), `--run` (run a cycle inside a window), `--days`, `--submit`,
+`--refresh`.
+
+`backtest` flags: `--setup` (technician JSON file) or `--pair`, `--side`,
+`--stop`, `--entry-low`, `--entry-high`, `--target`; plus `--timeframe`
+(default `auto`: 5m when the archive spans 30+ days, 15m at 7+ days, else 1h),
+`--fee` (default 0.00045), `--wallet` (default 10000), `--timerange`,
+`--funding-rate` (constant hourly override).
+- Reads the 1m archive, writes Freqtrade data under
+  `user_data\data\hyperliquid\futures\`, generates a strategy under
+  `user_data\strategies\desk\`, and stores results under
+  `user_data\backtest_results\desk\`.
+- When the 1m archive is short, it also fetches the latest 5000 candles of the
+  requested timeframe directly from Hyperliquid (1h is about 208 days), so a
+  recently listed coin still gets a meaningful sample. Archive candles win on
+  overlap; if the API fails it falls back to the archive only.
+- Funding comes from Hyperliquid hourly funding history, with a constant
+  fallback (0.0000125/hour) when the API is unavailable.
+
+Watchlist (`watchlist.json` in the repo root):
+- JSON list, or an object with `coins`, `pairs` or `watchlist`.
+- Entries are tickers (`ETH`) or full pairs (`ETH/USDC:USDC`); tickers expand
+  to `<COIN>/USDC:USDC`.
+- `--watchlist-file` also accepts a TXT file, one entry per line, `#` comments.
+- Pairs with no archived candles appear under `skipped`; seed them with
+  `scripts\hl_1m_archive.py`.
+- Candidates are pre-screened deterministically (archive age <= 25h,
+  |24h change| >= 1%, 24h range >= 1.5x ATR, volume > 0). The scout only writes
+  thesis and invalidation for that fixed shortlist, so the set is stable across
+  runs; `passed` lists rejected pairs with reasons.
+
+Desk environment overrides (`DESK_` variables, all optional):
+`DESK_FT_API_URL`, `DESK_FT_API_USER`, `DESK_FT_API_PASSWORD`,
+`DESK_JOURNAL_PATH`, `DESK_OPENCODE_BIN`, `DESK_AGENT_TIMEOUT_SEC` (default 600),
+`DESK_MAX_LEVERAGE`, `DESK_MAX_EQUITY_FRACTION`, `DESK_MAX_POSITIONS`,
+`DESK_MAX_RISK_PER_TRADE`, `DESK_SUBMIT_ORDERS`.
+
+Agent calls run with `--auto` (non-denied permissions approved) and fail closed:
+a failed stage is journaled and the review returns a veto instead of crashing.
+
+### Desk agent roster (model assignments)
+
+Last verified 2026-12-13. Every desk agent is on a free model right now.
+
+| Agent | Job | Model | Defined in |
+|---|---|---|---|
+| `desk-scout` | thesis + invalidation for each screened candidate | `opencode/deepseek-v4.1-flash-free#high` | `.opencode/agents/desk-scout.md` |
+| `desk-technician` | entry zone, stop, targets | `opencode/deepseek-v4.1-flash-free#high` | `.opencode/agents/desk-technician.md` |
+| `desk-backtester` | runs `desk backtest`, reports metrics | `opencode/subq-savant-1.4-free#max` | `.opencode/agents/desk-backtester.md` |
+| `desk-sentiment` | news + social score (browser tools for X/news) | `opencode/mimo-v2.6-flash-free` | `.opencode/agents/desk-sentiment.md` |
+| `desk-committee` | agree or veto the setup | `opencode/muse-ember-1.1-free#max` | `.opencode/agents/desk-committee.md` |
+| `desk-executor` | submits the approved plan once through the risk guard | `opencode/nemotron-3.5-lightning-free` | `.opencode/agents/desk-executor.md` |
+
+When a model is retired or renamed in OpenCode, the agent call fails and the
+review vetoes (fail-closed) - check `user_data\desk\journal.jsonl` for the
+error. To replace it: pick an available model from the OpenCode model list,
+edit the `model:` line in that agent's file, update this table, and re-run a
+review to confirm. Suffixes (`#high`, `#max`) are reasoning variants; the model
+must exist with that variant or the call fails.
+
+## 5. Hyperliquid candle archive
+
+```powershell
+# Run the archive now for the pair whitelist plus watchlist
+.\venv\Scripts\python.exe scripts\hl_1m_archive.py
+
+# Options
+.\venv\Scripts\python.exe scripts\hl_1m_archive.py --dry-run
+.\venv\Scripts\python.exe scripts\hl_1m_archive.py --self-test
+.\venv\Scripts\python.exe scripts\hl_1m_archive.py --coins BTC,ETH
+
+# Wrapper
+powershell -NoProfile -ExecutionPolicy Bypass -File scripts\hl_1m_archive.ps1
+powershell -NoProfile -ExecutionPolicy Bypass -File scripts\hl_1m_archive.ps1 -DryRun
+```
+
+Data: `user_data\data\archive\hyperliquid\1m\{COIN}.parquet`, plus
+`_manifest.json` and `_archive.log`. Hyperliquid keeps only ~5000 bars, so the
+file grows forward one day at a time; a gap line is permanent.
+
+### Scheduled task (Desk_HL_1m_Archive)
+
+```powershell
+# Install (daily 04:20, current user, BOT-HOUSE only)
+powershell -ExecutionPolicy Bypass -File scripts\install_hl_1m_archive_task.ps1
+
+# Install with another time
+powershell -ExecutionPolicy Bypass -File scripts\install_hl_1m_archive_task.ps1 -Time 04:20
+
+# Remove
+powershell -ExecutionPolicy Bypass -File scripts\install_hl_1m_archive_task.ps1 -Uninstall
+```
+
+Task management:
+
+```powershell
+schtasks /Query /TN "Desk_HL_1m_Archive" /V /FO LIST
+schtasks /Run /TN "Desk_HL_1m_Archive"
+schtasks /End /TN "Desk_HL_1m_Archive"
+schtasks /Delete /TN "Desk_HL_1m_Archive" /F
+```
+
+### Run without a logged-on user (survives reboot)
+
+Run these in an elevated PowerShell. `StartWhenAvailable` is already true, so
+a run missed during a reboot executes when the machine comes back.
+
+```powershell
+# Recommended - run as SYSTEM: no password, runs with no user logged on,
+# and has network access for the Hyperliquid API.
+schtasks /Change /TN "Desk_HL_1m_Archive" /RU SYSTEM
+
+# Alternative - run as your account with a stored password
+# (schtasks prompts for the password; it is not written to history).
+schtasks /Change /TN "Desk_HL_1m_Archive" /RU "$env:USERDOMAIN\$env:USERNAME" /RP *
+
+# Verify: Logon Mode should no longer be "Interactive only".
+schtasks /Query /TN "Desk_HL_1m_Archive" /V /FO LIST
+
+# Revert to interactive-only by re-running the installer.
+powershell -ExecutionPolicy Bypass -File scripts\install_hl_1m_archive_task.ps1
+```
+
+Current install: daily 04:20, status Ready, runs as SYSTEM (schtasks shows
+Logon Mode "Interactive/Background"), so it runs with no user logged on.
+
+### Desk cycle task (Desk_Cycle)
+
+Runs every 15 minutes but starts a cycle only inside a scan window. Windows in
+Pacific time:
+
+| Window | PST | PDT |
+|--------|-----|-----|
+| US pre-open (1h before 09:30 ET) | Weekdays 05:30 | Weekdays 05:30 |
+| US post-open (1h after US open) | Weekdays 07:30 | Weekdays 07:30 |
+| Tokyo post-open (1h after 09:00 JST) | Sun-Thu 17:00 | Sun-Thu 18:00 |
+| Tokyo Monday pre-open | Sunday 15:00 | Sunday 16:00 |
+
+```powershell
+# Install: check every 15 minutes, current user
+powershell -ExecutionPolicy Bypass -File scripts\install_desk_cycle_task.ps1
+
+# Run with no user logged on (elevated)
+powershell -ExecutionPolicy Bypass -File scripts\install_desk_cycle_task.ps1 -RunAsSystem
+
+# Also submit setups the committee agrees on
+powershell -ExecutionPolicy Bypass -File scripts\install_desk_cycle_task.ps1 -RunAsSystem -Submit
+
+# Options: -EveryMinutes 15 -TaskName Desk_Cycle
+# Remove
+powershell -ExecutionPolicy Bypass -File scripts\install_desk_cycle_task.ps1 -Uninstall
+```
+
+The task runs `scripts\run_desk_schedule.ps1`, which starts
+`desk cycle --watchlist --refresh` only when `desk schedule --check` matches
+(handled in code, DST included). `MultipleInstances = IgnoreNew` prevents
+overlap. Task management uses the same `schtasks /Query|Run|End|Delete
+/TN "Desk_Cycle"` commands as the archive task above.
+
+## 6. Validate and research commands
+
+```powershell
+# Config and market checks
+.\venv\Scripts\freqtrade.exe show-config -c user_data\config.json
+.\venv\Scripts\freqtrade.exe test-pairlist -c user_data\config.json
+.\venv\Scripts\freqtrade.exe list-strategies -c user_data\config.json
+.\venv\Scripts\freqtrade.exe list-exchanges
+.\venv\Scripts\freqtrade.exe list-pairs -c user_data\config.json --quote USDC
+
+# Backtesting (DeskStrategy has no signals; backtest a signal strategy from
+# user_data\strategies\desk\ written by the backtester agent)
+.\venv\Scripts\freqtrade.exe backtesting -c user_data\config.json -s <StrategyName>
+
+# Data availability
+.\venv\Scripts\freqtrade.exe list-data -c user_data\config.json
+
+# Desk brain tests
+.\venv\Scripts\python.exe -m pytest tests\desk -q
+```
+
+Hyperliquid note: the exchange serves only the latest ~5000 candles and
+Freqtrade cannot download older Hyperliquid history. Use the 1m archive for
+backtesting data.
+
+## 7. Secrets
+
+- Hyperliquid keys: `env\.env` (gitignored) with `HYPERLIQUID_PRIVATE_KEY` and
+  `HYPERLIQUID_ADDRESS`.
+- Freqtrade reads `FREQTRADE__EXCHANGE__PRIVATEKEY` and
+  `FREQTRADE__EXCHANGE__WALLETADDRESS`. Map the two names above into those
+  variables before a live start. Dry-run needs no exchange keys.
+- Never commit keys, `.env`, or `config*.json`.
+
+## 8. Dashboard (Streamlit)
+
+The desk dashboard lives in `dashboard.py` and runs on port **8510** (8509 is the
+brk-out-bot dashboard).
+
+```powershell
+# Dependencies (already installed in the venv)
+.\venv\Scripts\python.exe -m pip install -r requirements-desk.txt
+
+# Run in a terminal (foreground: logs and errors print here, Ctrl+C to stop)
+.\venv\Scripts\streamlit.exe run dashboard.py --server.port 8510
+```
+
+### Links
+
+- Desk dashboard (local): `http://localhost:8510`
+- Desk dashboard (LAN): `http://10.0.0.200:8510`
+- Freqtrade GUI (FreqUI): `http://127.0.0.1:8080` (installed). Login form:
+  Bot Name = any label you like; API URL = the bot address; Username and
+  Password = the `api_server` values in `user_data\config.json`.
+- API health: `http://127.0.0.1:8080/api/v1/ping`
+
+Open `http://localhost:8510`. Tabs: Open trades, Closed trades, Desk journal.
+It reads the bot REST API plus `user_data\desk\journal.jsonl`, auto-refreshes
+every 30 seconds and shows times in Pacific.
+
+Freqtrade also ships its own GUI (FreqUI). To try it:
+`.\venv\Scripts\freqtrade.exe install-ui`, then open the bot API server at
+`http://127.0.0.1:8080` while the bot is running.
+
+### LAN access (view from another machine)
+
+- Dashboard: Streamlit listens on all interfaces, so no flag is needed.
+- API: `api_server.listen_ip_address` must be `0.0.0.0` in
+  `user_data/config.json` (it is now). Restart the bot to apply it.
+- Firewall: open an elevated PowerShell once:
+
+```powershell
+New-NetFirewallRule -DisplayName "Freqtrade API 8080 (LAN)" -Direction Inbound -Protocol TCP -LocalPort 8080 -Action Allow -Profile Private -RemoteAddress LocalSubnet
+New-NetFirewallRule -DisplayName "Desk Dashboard 8510 (LAN)" -Direction Inbound -Protocol TCP -LocalPort 8510 -Action Allow -Profile Private -RemoteAddress LocalSubnet
+```
+
+Then from the laptop (BOT-HOUSE Wi-Fi is currently 10.0.0.200; check with
+`Get-NetIPAddress` if it changes):
+
+- Dashboard: `http://10.0.0.200:8510`
+- API: `http://10.0.0.200:8080/api/v1/ping` (user/password in `user_data\config.json`)
+
+Keep these LAN-only. Never port-forward them to the internet: the API can place
+orders and the dashboard has no login.

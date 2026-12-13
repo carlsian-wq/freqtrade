@@ -1,0 +1,3 @@
+# Desk dashboard dependencies (installed into the project venv).
+streamlit>=1.58
+streamlit-autorefresh>=1.0

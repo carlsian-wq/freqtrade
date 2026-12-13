@@ -121,3 +121,7 @@ target/
 !config_examples/config_freqai.example.json
 
 docker-compose-*.yml
+
+# Mnemonic memory vault (desk agents)
+!.mnemonic/
+!.mnemonic/**

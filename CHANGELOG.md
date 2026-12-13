@@ -1,0 +1,472 @@
+# Changelog
+
+## 2026-12-13 - Desk agent roster table in FT-OPERATIONS
+
+**Project:** `freqtrade`
+**When:** 2026-12-13 12:23 PST
+**Summary:** Added a table of every desk agent, its job, its current model and the file that defines it, so a discontinued or renamed OpenCode model is easy to spot and swap.
+
+**Details:**
+- New subsection "Desk agent roster (model assignments)" under section 4 of `FT-OPERATIONS.md`.
+- Includes what happens when a model disappears (the call fails, the review vetoes fail-closed, the error lands in `user_data\desk\journal.jsonl`) and how to replace it (edit the `model:` line, update the table, re-run a review).
+- Notes that `#high` / `#max` are reasoning variants and must exist for the chosen model.
+- The roster is all free models as of this date.
+
+**Verify / operate:**
+- `Get-Content .opencode\agents\desk-*.md | Select-String "^model:"` to see the live assignments.
+
+**Files:** `FT-OPERATIONS.md`, `CHANGELOG.md`
+
+## 2026-12-13 - Sentiment agent back to MiMo-V2.6-Flash Free (all-free roster)
+
+**Project:** `freqtrade`
+**When:** 2026-12-13 12:09 PST
+**Summary:** Tested MiMo-V2.6-Flash Free in the sentiment role with the same prompt used for Grok 4.7. It browsed Google News and X through the browser connector, closed its tabs and returned scored JSON, so the agent was switched back from the paid Grok 4.7 to keep the whole desk on free models.
+
+**Details:**
+- Test agent `desk-sentiment-mimo-test` (same permissions and prompt as `desk-sentiment`) ran the 48h INJ news and X search.
+- It used the browse MCP on Google News and x.com, separated stale headlines (4-5 days old) from the 48h window, excluded a price prediction from scoring, closed both tabs, and returned score 0.15 for the short.
+- Compared with Grok 4.7 (score -0.4): Grok's read was a bit richer, but MiMo's was accurate and cost $0.
+- `desk-sentiment.md`: model changed back to `opencode/mimo-v2.6-flash-free`. The browser-fallback rule stays, since it is what makes the free model work (web search itself still fails HTTP 402).
+- Full roster is now free models; the temporary test agent was deleted.
+
+**Verify / operate:**
+- Run a review or `opencode run --agent desk-sentiment ...` on a pair; expect it to open and close browser tabs.
+
+**Files:** `.opencode/agents/desk-sentiment.md`, `STARTUP.md`, `CHANGELOG.md`
+
+## 2026-12-13 - Sentiment agent moved to Grok 4.7
+
+**Project:** `freqtrade`
+**When:** 2026-12-13 11:05 PST
+**Summary:** Tested xAI Grok 4.7 in the sentiment role. It browsed X through the browser connector, extracted recent INJ posts, closed the tab and returned scored JSON, so `desk-sentiment` now uses it instead of MiMo-V2.6-Flash Free.
+
+**Details:**
+- A temporary test agent (`desk-sentiment-grok-test`, same permissions as `desk-sentiment`, model `grok-build/grok-4.7`) ran a 48h INJ news and X search.
+- It used the browse MCP on x.com, separated facts from rumors, produced score -0.4 and closed its tab.
+- `desk-sentiment.md`: model changed to `grok-build/grok-4.7`, plus a rule to fall back to browser tools and close tabs.
+- The X access comes from the browser MCP (the user's logged-in browser), not native xAI search. Under the SYSTEM scheduled task the browser may not be reachable, which is another reason to run `Desk_Cycle` as the user account.
+- The test agent was deleted. Test run cost was about $0.20 (paid model).
+
+**Verify / operate:**
+- Run a review or `opencode run --agent desk-sentiment ...` on a pair.
+
+**Files:** `.opencode/agents/desk-sentiment.md`, `STARTUP.md`, `CHANGELOG.md`
+
+## 2026-12-13 - LAN access for the API and dashboard
+
+**Project:** `freqtrade`
+**When:** 2026-12-13 08:27 PST
+**Summary:** Set the Freqtrade API to listen on all interfaces so it is reachable from the laptop on the local network; the Streamlit dashboard already binds all interfaces. Firewall rules still need an elevated prompt.
+
+**Details:**
+- `user_data/config.json`: `api_server.listen_ip_address` changed from `127.0.0.1` to `0.0.0.0` (bot restart required).
+- Dashboard on 8510 listens on `::` (all interfaces).
+- No firewall rules exist for 8080 or 8510. The Wi-Fi profile is Private, so LocalSubnet-scoped rules were documented.
+- BOT-HOUSE Wi-Fi address: 10.0.0.200. The Hotspot Shield VPN interface is separate.
+- Security: the API is password-protected and `force_entry_enable` is on; the dashboard has no login. Keep both on the LAN and never port-forward them.
+
+**Verify / operate:**
+- From the laptop: `http://10.0.0.200:8510` and `http://10.0.0.200:8080/api/v1/ping`
+
+**Files:** `user_data/config.json` (gitignored), `FT-OPERATIONS.md`, `CHANGELOG.md`
+
+## 2026-12-13 - Streamlit desk dashboard (port 8510)
+
+**Project:** `freqtrade`
+**When:** 2026-12-13 08:23 PST
+**Summary:** Added a Streamlit dashboard matching the design of the other bots, showing open trades, closed trades, account metrics and the desk decision journal.
+
+**Details:**
+- `dashboard.py`: wide layout, compact CSS, signed PnL coloring, 30s auto-refresh (streamlit-autorefresh) and Pacific timestamps.
+- Reads the Freqtrade REST API (balance, status, trades, profit) and `user_data/desk/journal.jsonl` (cycle_reviews plus format_brief).
+- Port 8510, because 8509 is used by the brk-out-bot dashboard.
+- Installed streamlit 1.68.0 and streamlit-autorefresh 1.0.1 into the venv; added `requirements-desk.txt`.
+- `desk/report.py`: `cycle_reviews()` groups journal entries per cycle, newest first.
+- Verified: HTTP 200 on port 8510, and a Streamlit AppTest ran the script with no exceptions (5 metrics, no warnings). The test listener was stopped and the port released.
+- Tests: 63 passed.
+
+**Verify / operate:**
+- `.\venv\Scripts\streamlit.exe run dashboard.py --server.port 8510`
+- Open `http://localhost:8510`
+
+**Files:** `dashboard.py`, `desk/report.py`, `desk/ft_api.py`, `requirements-desk.txt`, `tests/desk/test_report.py`, `FT-OPERATIONS.md`, `STARTUP.md`, `AGENTS.md`, `CHANGELOG.md`
+
+## 2026-12-13 - Deterministic scout screening
+
+**Project:** `freqtrade`
+**When:** 2026-12-13 08:13 PST
+**Summary:** Scan candidates are now chosen by deterministic code rules instead of the scout LLM, so the same market gives the same candidate set. The scout only writes thesis and invalidation for the fixed shortlist.
+
+**Details:**
+- `desk/screen.py`: a candidate needs archive age <= 25h, ATR(1h) > 0, |24h change| >= 1%, 24h range >= 1.5x ATR(1h) and volume > 0. Side is long for a positive change, short for a negative one. Score is 50% move strength + 50% range expansion, capped at 1.
+- `passed` reasons now come from code. The scout receives only the shortlist and is told not to add or remove pairs.
+- If the scout call fails, the deterministic candidates and code-written thesis/invalidation are kept.
+- Verified with two watchlist scans: identical sets (DYM short, JUP long, UNI long), 74s and 39s.
+- Full cycle with `--submit`: 324s, 3 reviewed, 0 agreed, 0 submitted. DYM and UNI were vetoed on negative expectancy and low sample; JUP was dropped by the technician as a knife catch.
+- The staleness limit was corrected from 2h to 25h because the archive task runs once daily (a cycle refreshes first).
+- Tests: 61 passed.
+
+**Verify / operate:**
+- `.\venv\Scripts\python.exe -m desk scan --watchlist`
+- `.\venv\Scripts\python.exe -m pytest tests\desk -q`
+
+**Files:** `desk/screen.py`, `desk/orchestrator.py`, `.opencode/agents/desk-scout.md`, `tests/desk/test_screen.py`, `tests/desk/test_orchestrator.py`, `FT-OPERATIONS.md`, `CHANGELOG.md`
+
+## 2026-12-13 - Per-trade stoploss from the desk entry tag
+
+**Project:** `freqtrade`
+**When:** 2026-12-13 07:57 PST
+**Summary:** Paper trading was verified with a tiny dry-run order, which exposed that the brain's stop was not enforced: trades used DeskStrategy's -10% guard. DeskStrategy now parses `sl=` from the entry tag and keeps a fixed stop at the approved level.
+
+**Details:**
+- `custom_stoploss` anchors the stop at `trade.open_rate * (1 -/+ sl)` via `stoploss_from_absolute`, so it does not trail and never moves against the trade. `use_custom_stoploss = True`.
+- `stop_from_tag()` accepts only 0 < sl < 0.5.
+- The -10% guard remains a hard maximum loss. At 5x it equals a 2% price move, so the tag matters for stops tighter than 2%.
+- Paper test: `desk submit --pair BTC/USDC:USDC --side long --stop 0.02 --leverage 5 --margin 50` created dry-run trade #1 at 5x with entry tag `desk:<cycle>:sl=0.0200`. It was cleaned up and no open trades remain.
+- A watchlist scan took 44s (42 pairs, 3 candidates, 39 pass reasons). A second scan returned 0 candidates, so scout output is non-deterministic and should be hardened later.
+- Tests: 53 passed.
+
+**Verify / operate:**
+- Restart freqtrade to load the new strategy.
+- `.\venv\Scripts\python.exe -m pytest tests\desk -q`
+
+**Files:** `user_data/strategies/DeskStrategy.py`, `tests/desk/test_strategy.py`, `CHANGELOG.md`
+
+## 2026-12-13 - Scout pass reasons and market-anchored scan schedule
+
+**Project:** `freqtrade`
+**When:** 2026-12-13 07:32 PST
+**Summary:** The scout now returns a one-line reason for every pair it passes on, and the desk automation follows a market-anchored schedule (US open +/- 1h, Tokyo open +1h, Tokyo Monday pre-open) computed in Pacific time with DST handling.
+
+**Details:**
+- `desk-scout` JSON adds `passed: [{pair, reason}]`; every non-candidate whitelist pair must appear exactly once. `desk scan` and the cycle output include it.
+- `desk/schedule.py` anchors events at 09:30 America/New_York and 09:00 Asia/Tokyo, converts to Pacific, and matches within +/- 7.5 minutes. US events stay at 05:30/07:30 PT; Tokyo events shift with DST.
+- New `desk schedule --list|--check|--run` and `scripts/run_desk_schedule.ps1`.
+- `Desk_Cycle` task (not installed yet) now checks every 15 minutes and runs a cycle only inside a window; `MultipleInstances = IgnoreNew` prevents overlap and the limit is 3 hours.
+- Windows in PST: weekdays 05:30 and 07:30, Sun-Thu 17:00, Sunday 15:00.
+- Tests: 8 schedule tests added; full desk suite passes.
+
+**Verify / operate:**
+- `.\venv\Scripts\python.exe -m desk schedule --list --days 3`
+- `powershell -ExecutionPolicy Bypass -File scripts\install_desk_cycle_task.ps1 -RunAsSystem` (elevated, when ready)
+
+**Files:** `desk/schedule.py`, `desk/__main__.py`, `desk/orchestrator.py`, `.opencode/agents/desk-scout.md`, `scripts/run_desk_schedule.ps1`, `scripts/install_desk_cycle_task.ps1`, `tests/desk/test_schedule.py`, `FT-OPERATIONS.md`, `STARTUP.md`, `CHANGELOG.md`
+
+## 2026-12-13 - Automated desk cycle (scan -> review -> optional submit)
+
+**Project:** `freqtrade`
+**When:** 2026-12-13 07:16 PST
+**Summary:** Added `desk cycle`, which refreshes candles, scans the watchlist, reviews every candidate and optionally submits agreed setups, plus a scheduled runner and installer.
+
+**Details:**
+- `desk cycle` flags: `--pairs`, `--watchlist`, `--watchlist-file`, `--refresh`, `--submit`, `--max-candidates`, `--json`. Without `--submit` it only proposes.
+- Each candidate goes through technician, backtest, sentiment and committee. Agreed setups (if `--submit`) pass through the risk guard before the REST API call.
+- The CLI prints plain-English briefs per setup plus a one-line summary.
+- `scripts/run_desk_cycle.ps1` and `scripts/install_desk_cycle_task.ps1` register `Desk_Cycle` (default every 6 hours from 05:10, `-RunAsSystem` for no-login, `-Submit` to enable order submission). The task is NOT installed yet.
+- `force_entry_enable: true` added to `user_data/config.json` so REST forced entries work. Restart the bot to apply it.
+- `account_state()` now degrades to zeros instead of crashing when the bot is down.
+- Tests: 40 passed.
+
+**Verify / operate:**
+- `.\venv\Scripts\python.exe -m desk cycle --watchlist --refresh --json`
+- `powershell -ExecutionPolicy Bypass -File scripts\install_desk_cycle_task.ps1 -RunAsSystem` (elevated, when ready)
+
+**Files:** `desk/orchestrator.py`, `desk/__main__.py`, `tests/desk/test_orchestrator.py`, `scripts/run_desk_cycle.ps1`, `scripts/install_desk_cycle_task.ps1`, `user_data/config.json` (gitignored), `FT-OPERATIONS.md`, `STARTUP.md`, `CHANGELOG.md`
+
+## 2026-12-12 - Automatic backtest timeframe (5m -> 15m -> 1h)
+
+**Project:** `freqtrade`
+**When:** 2026-12-12 22:19 PST
+**Summary:** `desk backtest` now picks the timeframe automatically from archive depth: 5m when the archive spans 30+ days, 15m at 7+ days, otherwise 1h. The review pipeline tells the backtester agent to let the command choose.
+
+**Details:**
+- `choose_timeframe()` in `desk/backtest.py`; explicit `--timeframe` still wins.
+- Thresholds live in `TIMEFRAME_MIN_ARCHIVE_DAYS` (5m: 30 days, 15m: 7 days).
+- `history_frame()` accepts an already-loaded archive so the span is measured once per run.
+- Verified: with the current ~3.5-day archive, `desk backtest` selected 1h, used 5000 bars and ran 14 trades.
+- 37 desk tests pass.
+
+**Verify / operate:**
+- `.\venv\Scripts\python.exe -m desk backtest --pair BTC/USDC:USDC --side long --stop 0.0086 --entry-low 47680 --entry-high 47860 --target 48140`
+- Output `timeframe` should be `1h` until the archive grows past 7 days.
+
+**Files:** `desk/backtest.py`, `desk/__main__.py`, `desk/orchestrator.py`, `.opencode/agents/desk-backtester.md`, `tests/desk/test_backtest.py`, `FT-OPERATIONS.md`, `CHANGELOG.md`
+
+## 2026-12-12 - Mnemonic memory vault exception
+
+**Project:** `freqtrade`
+**When:** 2026-12-12 21:48 PST
+**Summary:** Added a `.mnemonic/` exception to `.gitignore` so the memory MCP can commit project notes inside this repo, and saved the session build note to project memory.
+
+**Details:**
+- Freqtrade's `config*.json` ignore rule was blocking `.mnemonic/config.json`, so `remember` failed at its git commit step.
+- Added `!.mnemonic/` and `!.mnemonic/**` at the end of `.gitignore` (later patterns win).
+- Saved note `Freqtrade AI perps desk: build state` (id `freqtrade-ai-perps-desk-build-state-b2b3ed4d`) in project vault `github-com-freqtrade-freqtrade`: architecture, components, commands, fixes and open items.
+- The note is committed locally by the memory system and not pushed.
+
+**Verify / operate:**
+- Use the memory MCP (`list`, `recall`) with cwd `C:\Users\c_sia\Documents\GitHub\freqtrade`.
+
+**Files:** `.gitignore`, `CHANGELOG.md`
+
+## 2026-12-12 - Multi-timeframe backtest history and plain-English desk report
+
+**Project:** `freqtrade`
+**When:** 2026-12-12 21:46 PST
+**Summary:** `desk backtest` now merges the 1m archive with a direct Hyperliquid fetch at the backtest and mark timeframes, so recently listed coins get up to 5000 bars per timeframe instead of 3.5 days. Added `desk report` for a short plain-English brief.
+
+**Details:**
+- `history_frame()` merges exchange-fetched candles with archive-resampled candles; archive rows win on overlap, and it falls back to archive-only when the API fails.
+- Funding is reindexed to the full hourly window and holes are filled with 0.0000125 so mark-price hours are not dropped by the inner join.
+- `desk report` prints pair, side, decision, backtest numbers, a low-sample warning, sentiment, reasons and suggested leverage/stop. It accepts `--file`, `--pair/--side` (runs the review and saves `user_data/desk/last_review.json`) or summarizes the latest journal cycle with no arguments.
+- Verified: 1h BTC backtest over 5000 bars (about 208 days) with real funding, 14 trades; `desk report` printed a readable brief; 35 desk tests pass.
+
+**Verify / operate:**
+- `.\venv\Scripts\python.exe -m desk backtest --pair BTC/USDC:USDC --side long --stop 0.0086 --entry-low 47680 --entry-high 47860 --target 48140 --timeframe 1h`
+- `.\venv\Scripts\python.exe -m desk report`
+
+**Files:** `desk/backtest.py`, `desk/report.py`, `desk/__main__.py`, `tests/desk/test_backtest.py`, `tests/desk/test_report.py`, `FT-OPERATIONS.md`, `STARTUP.md`, `CHANGELOG.md`
+
+## 2026-12-12 - Fix agent prompt truncation (cmd.exe shim)
+
+**Project:** `freqtrade`
+**When:** 2026-12-12 21:25 PST
+**Summary:** Desk agents were only receiving the first line of every prompt, because opencode was launched through its `.cmd` shim via `cmd.exe`, which truncates multi-line arguments. The runner now resolves the shim to `opencode-cli.exe` and invokes it directly.
+
+**Details:**
+- `desk/agent_runner.py`: `resolve_cli()` reads a `.cmd`/`.bat` shim, extracts the quoted `.exe` target and runs it directly; it falls back to `cmd /c` when no target is found.
+- Symptoms this explains: technician saying "no snapshot", committee saying "no setup/backtest/sentiment/account provided", scout returning empty candidates. All were consistent with line-1-only delivery.
+- Verified with a probe: the technician now returns the exact last price from the prompt. A full review now cites real archive bars (23h flush to 47373 on volume 3291) and the committee vetoes for correct reasons: 7 trades below the 30-trade minimum, unreliable PF 1.11, neutral sentiment, and the 48119-48264 supply band.
+- Sentiment web search currently fails with HTTP 402, so the news agent scores neutral until a search provider is available.
+- Tests: `resolve_cli` shim/exe tests added.
+
+**Verify / operate:**
+- `.\venv\Scripts\python.exe -m pytest tests\desk -q`
+- `.\venv\Scripts\python.exe -m desk review --pair BTC/USDC:USDC --side long`
+
+**Files:** `desk/agent_runner.py`, `tests/desk/test_agent_runner.py`, `CHANGELOG.md`
+
+## 2026-12-12 - Fix backtester agent shell permission
+
+**Project:** `freqtrade`
+**When:** 2026-12-12 21:15 PST
+**Summary:** The full review cycle failed because the backtester agent's shell allow-rule did not match the command it tried to run. Broadened the rule and verified the whole path end to end.
+
+**Details:**
+- `desk-backtester` permission changed from `python -m desk backtest*` to `*desk backtest*`, which matches the actual raw command text.
+- The agent is instructed to run exactly `python -m desk backtest ...` with no venv prefix; `AgentRunner` already prepends `venv\Scripts` to PATH, so `python` resolves to the venv interpreter.
+- Verified through `AgentRunner`: the agent ran `python -m desk backtest --help` and returned exit code 0.
+- No change to the desk risk envelope or pipeline stages.
+
+**Verify / operate:**
+- `.\venv\Scripts\python.exe -m desk review --pair BTC/USDC:USDC --side long`
+
+**Files:** `.opencode/agents/desk-backtester.md`, `CHANGELOG.md`
+
+## 2026-12-12 - Deterministic desk backtest command
+
+**Project:** `freqtrade`
+**When:** 2026-12-12 21:04 PST
+**Summary:** Added `python -m desk backtest`, which converts the 1m archive to Freqtrade futures data, generates a strategy from a technician setup, runs `freqtrade backtesting` with fees and Hyperliquid funding, and returns normalized metrics. The backtester agent now only calls this command.
+
+**Details:**
+- `desk/backtest.py`: resamples the 1m archive (pandas 3 aliases), writes 5m futures plus 1h futures/mark and hourly funding-rate candles through the Freqtrade datahandler, generates `user_data/strategies/desk/Desk_<COIN>_<side>_<id>.py`, runs backtesting into `user_data/backtest_results/desk/<id>/`, and reads the exported result zip.
+- Funding comes from the Hyperliquid `fundingHistory` API, with a constant fallback of 0.0000125 per hour.
+- CLI flags: `--setup`, `--pair`, `--side`, `--stop`, `--entry-low`, `--entry-high`, `--target`, `--timeframe`, `--fee`, `--wallet`, `--timerange`, `--funding-rate`.
+- `DeskStrategy.leverage()` now returns the desk cap (5x); backtesting proposes 1.0x, which previously pinned it to 1x.
+- `desk-backtester` has no edit permission now; it runs `python -m desk backtest ...` and interprets the JSON.
+- `AgentRunner` prepends `venv\Scripts` to the agent PATH so `python` and `freqtrade` resolve to the project venv.
+- Verified on the BTC long setup: 5 trades, 60% win rate, profit factor 1.67, expectancy 0.23%, max drawdown 0.04%, Sharpe 7.74, low sample.
+- Tests: 23 passed in `tests/desk`.
+
+**Verify / operate:**
+- `.\venv\Scripts\python.exe -m desk backtest --pair BTC/USDC:USDC --side long --stop 0.0076 --entry-low 47550 --entry-high 47750 --target 48264`
+
+**Files:** `desk/backtest.py`, `desk/__main__.py`, `desk/agent_runner.py`, `desk/config.py` (unchanged here), `.opencode/agents/desk-backtester.md`, `user_data/strategies/DeskStrategy.py`, `tests/desk/test_backtest.py`, `FT-OPERATIONS.md`, `STARTUP.md`, `CHANGELOG.md`
+
+## 2026-12-12 - Review pipeline hardening (agent timeout, fail-closed veto)
+
+**Project:** `freqtrade`
+**When:** 2026-12-12 20:51 PST
+**Summary:** The first full review showed the backtester timing out at 300s and an unattended permission-hang risk. Desk agent calls now auto-approve non-denied permissions, the default timeout is 600s, and any agent failure vetoes the cycle and is journaled instead of crashing.
+
+**Details:**
+- `AgentRunner` adds `--auto` to `opencode run`, so unattended runs cannot hang on a permission prompt.
+- `DESK_AGENT_TIMEOUT_SEC` default raised from 300 to 600.
+- `Orchestrator._json_agent` catches agent errors and unparseable output, journals `status=error`, and `review` returns a veto for that stage.
+- Added fail-closed tests in `tests/desk/test_orchestrator.py`; 18 desk tests pass.
+- The technician produced a valid BTC long setup on a retry (entry 47550-47750, stop 0.76%, targets 48264/48874), so the pipeline can produce setups; the backtester is the current bottleneck.
+
+**Verify / operate:**
+- `.\venv\Scripts\python.exe -m pytest tests\desk -q`
+- `.\venv\Scripts\python.exe -m desk review --pair BTC/USDC:USDC --side long`
+
+**Files:** `desk/agent_runner.py`, `desk/config.py`, `desk/orchestrator.py`, `tests/desk/test_orchestrator.py`, `FT-OPERATIONS.md`, `CHANGELOG.md`
+
+## 2026-12-12 - Watchlist scan switch and 42-pair archive
+
+**Project:** `freqtrade`
+**When:** 2026-12-12 20:17 PST
+**Summary:** Added `desk scan --watchlist` (with `--watchlist-file`) backed by a new `watchlist.json`, and taught the candle archive to cover watchlist coins. All 42 Hyperliquid perps are now archived and scannable.
+
+**Details:**
+- `watchlist.json` at the repo root holds the operator's 42 Hyperliquid perps.
+- `desk/watchlist.py` loads JSON (a list, or an object with `coins`, `pairs` or `watchlist`) or TXT, normalizes tickers to `<COIN>/USDC:USDC`, and dedupes.
+- `desk scan --watchlist` filters to pairs with archived candles, reports `scanned` and `skipped`, and uses compact one-line snapshots so wide lists stay small.
+- `scripts/hl_1m_archive.py` now archives whitelist plus watchlist coins (still overridable with `--coins`), so the installed `Desk_HL_1m_Archive` task covers all 42.
+- Seeded the archive for all 42 coins (about 5000 1m bars each, 2026-12-09 to 2026-12-13 UTC).
+- Tests: 16 passed in `tests/desk`.
+
+**Verify / operate:**
+- `.\venv\Scripts\python.exe -m desk scan --watchlist`
+- `.\venv\Scripts\python.exe scripts\hl_1m_archive.py --dry-run`
+
+**Files:** `watchlist.json`, `desk/watchlist.py`, `desk/market.py`, `desk/orchestrator.py`, `desk/__main__.py`, `scripts/hl_1m_archive.py`, `tests/desk/test_watchlist.py`, `FT-OPERATIONS.md`, `CHANGELOG.md`
+
+## 2026-12-12 - Archive task: run without login after reboot
+
+**Project:** `freqtrade`
+**When:** 2026-12-12 19:51 PST
+**Summary:** Documented how to switch `Desk_HL_1m_Archive` from interactive-only to run whether the user is logged on or not, so the daily archive survives Windows Update reboots without a login.
+
+**Details:**
+- Current task principal is `InteractiveToken`; `StartWhenAvailable` is already true, so a missed 04:20 run executes after boot.
+- Recommended: `schtasks /Change /TN "Desk_HL_1m_Archive" /RU SYSTEM` (no password, network access, no login required).
+- Alternative: `/RU "$env:USERDOMAIN\$env:USERNAME" /RP *` with a stored password.
+- Revert by re-running `scripts\install_hl_1m_archive_task.ps1`.
+- Commands added to `FT-OPERATIONS.md`.
+
+**Verify / operate:**
+- `schtasks /Query /TN "Desk_HL_1m_Archive" /V /FO LIST` should no longer show "Interactive only".
+
+**Files:** `FT-OPERATIONS.md`, `CHANGELOG.md`
+
+## 2026-12-12 - Operations manual and project agent rules
+
+**Project:** `freqtrade`
+**When:** 2026-12-12 19:36 PST
+**Summary:** Added `FT-OPERATIONS.md`, a single reference for every runnable command (bot startup and switches, desk brain CLI, candle archive and scheduled task, validation), and `AGENTS.md` with a rule that new operational commands and schedules must be documented there.
+
+**Details:**
+- `FT-OPERATIONS.md` covers: venv and versions; `freqtrade trade` with every switch this version exposes; detached start and stop; REST API and desk status; all `python -m desk` commands and `DESK_` environment overrides; the Hyperliquid archive script, wrapper and `Desk_HL_1m_Archive` task install/run/remove commands; validation and backtesting commands; secrets handling.
+- `AGENTS.md` (project-local) makes `FT-OPERATIONS.md` mandatory upkeep and lists the values that must stay in sync: REST port 8080, task `Desk_HL_1m_Archive` at 04:20, archive path, and the risk envelope.
+- Confirmed the installed task: `Desk_HL_1m_Archive`, next run 2026-12-13 04:20, status Ready, logon mode Interactive only.
+
+**Verify / operate:**
+- Read `FT-OPERATIONS.md` and run any listed command, e.g. `.\venv\Scripts\python.exe -m desk ping`.
+- `schtasks /Query /TN "Desk_HL_1m_Archive" /FO LIST`
+
+**Files:** `FT-OPERATIONS.md`, `AGENTS.md`, `CHANGELOG.md`, `STARTUP.md`
+
+## 2026-12-12 - Desk brain scaffold (OpenCode agents, risk guard, journal, CLI)
+
+**Project:** `freqtrade`
+**When:** 2026-12-12 19:29 PST
+**Summary:** Added the external desk brain package (`desk/`) and six OpenCode agent definitions under `.opencode/agents/`, each assigned a free model. The brain sequences scout, technician, backtester, sentiment and committee, and submits only risk-approved orders to the Freqtrade REST API.
+
+**Details:**
+- Agent roster and free models:
+  - `desk-scout`: DeepSeek V4.1 Flash Free #high (fast market ranking)
+  - `desk-technician`: Muse Ember 1.1 Free #high (setup reasoning)
+  - `desk-backtester`: SubQ Savant 1.4 Free #max (writes the strategy, runs the backtest)
+  - `desk-sentiment`: MiMo-V2.6-Flash Free (news and social digest)
+  - `desk-committee`: Muse Ember 1.1 Free #max (final agree or veto)
+  - `desk-executor`: Nemotron 3.5 Lightning Free (constrained to `python -m desk submit`)
+- `desk/risk.py` enforces 5x leverage, 10% of equity as margin, 4 positions and 2.5% risk per trade. Margin is split across 4 slots and the stop must stay inside the liquidation distance.
+- `desk/orchestrator.py` runs the pipeline; `desk/ft_api.py` wraps `FtRestClient`; `desk/market.py` reads the 1m archive; `desk/agent_runner.py` invokes `opencode run --agent ... --format json` (Windows `.cmd` aware); `desk/journal.py` writes the JSONL decision journal.
+- CLI: `python -m desk {ping,scan,review,submit,journal,status}`.
+- Tests: 10 passed in `tests/desk`.
+- Verified: `desk ping` -> pong; `desk scan` ran the scout end to end; `desk submit --dry-run` sized 250 USDC margin at 5x (25 USDC risk) on 10k equity.
+
+**Verify / operate:**
+- `.\venv\Scripts\python.exe -m pytest tests\desk -q`
+- `.\venv\Scripts\python.exe -m desk ping`
+- `.\venv\Scripts\python.exe -m desk scan`
+- `.\venv\Scripts\python.exe -m desk submit --pair BTC/USDC:USDC --side long --stop 0.02 --leverage 5 --dry-run`
+
+**Files:** `desk/*.py`, `.opencode/agents/desk-*.md`, `tests/desk/*.py`, `CHANGELOG.md`, `STARTUP.md`
+
+## 2026-12-12 - DeskStrategy and Hyperliquid 1m candle archive
+
+**Project:** `freqtrade`
+**When:** 2026-12-12 19:12 PST
+**Summary:** Added the minimal DeskStrategy (no signal entries or exits, 5x leverage cap) and a Hyperliquid 1-minute candle archive that mirrors the parquet archive pattern from the other Hyperliquid bot.
+
+**Details:**
+- `user_data/strategies/DeskStrategy.py`: interface v3, shorting enabled, 5m timeframe, no entry/exit signals (the external brain forces trades through REST), a -10% guard stoploss, ROI effectively disabled, limit entry/exit orders, and a `leverage()` callback capped at 5x. Verified with `freqtrade list-strategies` -> OK.
+- `scripts/hl_1m_archive.py`: pulls the latest ~5000 1-minute bars per whitelist coin from the Hyperliquid candleSnapshot API, merges and dedupes into `user_data/data/archive/hyperliquid/1m/{COIN}.parquet`, writes `_manifest.json` and `_archive.log`, records permanent gaps, retries 429s, and supports `--self-test` and `--dry-run`.
+- `scripts/hl_1m_archive.ps1` launcher and `scripts/install_hl_1m_archive_task.ps1` (task `Desk_HL_1m_Archive`, default daily at 04:20). The scheduled task has NOT been installed yet.
+- Seeded archive: BTC, ETH and SOL with 5000 bars each, 2026-12-09 15:53 UTC to 2026-12-13 03:12 UTC.
+- `env/.env` is gitignored through the `env/` rule in `.gitignore`. It holds `HYPERLIQUID_PRIVATE_KEY` and `HYPERLIQUID_ADDRESS`; Freqtrade expects `FREQTRADE__EXCHANGE__PRIVATEKEY` and `FREQTRADE__EXCHANGE__WALLETADDRESS`, so a start wrapper will map them when live keys are needed. Dry-run does not need keys.
+
+**Verify / operate:**
+- `.\venv\Scripts\freqtrade.exe list-strategies -c user_data/config.json`
+- `.\venv\Scripts\python.exe scripts\hl_1m_archive.py --self-test`
+- `.\venv\Scripts\python.exe scripts\hl_1m_archive.py`
+
+**Files:** `user_data/strategies/DeskStrategy.py`, `scripts/hl_1m_archive.py`, `scripts/hl_1m_archive.ps1`, `scripts/install_hl_1m_archive_task.ps1`, `CHANGELOG.md`, `STARTUP.md`
+
+## 2026-12-12 - Hyperliquid futures dry-run config created
+
+**Project:** `freqtrade`
+**When:** 2026-12-12 18:54 PST
+**Summary:** Added `user_data/config.json` for Hyperliquid USDC-margined perpetual futures in dry-run, with 4 max open trades, a 10% tradable balance ratio, isolated margin, REST API on localhost, and a BTC/ETH/SOL whitelist.
+
+**Details:**
+- `trading_mode: futures`, `margin_mode: isolated`, `stake_currency: USDC`, `dry_run: true`, `dry_run_wallet: 10000`.
+- `tradable_balance_ratio: 0.1` with `max_open_trades: 4` and `stake_amount: unlimited` gives 2.5% of equity as margin per position when all slots are in use, with total margin capped at 10%.
+- `fee: 0.00045` (taker) for conservative backtests; Hyperliquid maker is 0.00015.
+- API server on `127.0.0.1:8080` so the external brain can drive the bot over REST. Local dev credentials are stored in the gitignored `user_data/config.json`.
+- Exchange keys are intentionally absent (dry-run only). Live keys must come from `FREQTRADE__EXCHANGE__WALLETADDRESS` and `FREQTRADE__EXCHANGE__PRIVATEKEY` environment variables.
+- Validated with `freqtrade show-config` and `freqtrade test-pairlist`; BTC/ETH/SOL perps confirmed on Hyperliquid.
+- Known constraint: Hyperliquid only serves about 5000 historic candles and Freqtrade cannot download older Hyperliquid history, so the backtesting data strategy is still open.
+
+**Verify / operate:**
+- `.\venv\Scripts\freqtrade.exe test-pairlist -c user_data/config.json`
+
+**Files:** `user_data/config.json` (gitignored), `CHANGELOG.md`, `STARTUP.md`
+
+## 2026-12-12 - Risk envelope finalized (5x leverage, 10% equity margin)
+
+**Project:** `freqtrade`
+**When:** 2026-12-12 18:51 PST
+**Summary:** Finalized the desk risk limits: max 5x leverage per position and max 10% of equity committed as margin in total, with max 4 concurrent positions and 2.5% max risk per trade.
+
+**Details:**
+- Max leverage per position: 5x.
+- Max total margin: 10% of account equity across all open positions.
+- Max concurrent positions: 4.
+- Max risk per trade: 2.5% of equity.
+- Implied caps: at most 50% of equity in notional exposure (10% margin x 5x); with 4 positions the average margin budget is 2.5% of equity per position.
+- Fees and funding stay in backtests: Hyperliquid 0.015% maker, 0.045% taker.
+
+**Verify / operate:**
+- The external brain enforces these limits before every order; the Freqtrade config also caps leverage and stake so both layers agree.
+
+**Files:** `CHANGELOG.md`, `STARTUP.md`
+
+## 2026-12-12 - Venv initialized and AI desk decisions recorded
+
+**Project:** `freqtrade`
+**When:** 2026-12-12 18:45 PST
+**Summary:** Created the Python 3.12.10 virtual environment, installed Freqtrade in editable mode plus dev requirements, and verified the install with a smoke test. Recorded the agreed architecture for the AI-assisted crypto perpetuals trading desk being built on this repo.
+
+**Details:**
+- `python -m venv venv` using Python 3.12.10 (`venv\` is gitignored).
+- `pip install -e .` installed freqtrade 2026.11-dev-a6456ff8d with ccxt 4.5.96, pandas 3.1.1, ta-lib 0.8.3.
+- `pip install -r requirements-dev.txt` installed pytest and other dev tooling.
+- Smoke test: `pytest tests/test_misc.py -q` -> 42 passed.
+- Desk architecture decisions:
+  - Exchange: Hyperliquid perpetual futures (operator holds the API key; secrets go in environment variables, never in the repo).
+  - Every trade is gated by the agent committee (agree or veto) before execution.
+  - The decision brain is external to the bot and drives Freqtrade through its REST API.
+  - Risk envelope: leverage cap 10 (unit to confirm: 10x leverage vs 10% margin), max 4 concurrent positions, max 2.5% risk per trade.
+  - Backtests must include fees and funding. Hyperliquid fees: 0.015% maker, 0.045% taker.
+  - Agent roster includes a news and social sentiment analyst feeding the committee.
+
+**Verify / operate:**
+- `.\venv\Scripts\freqtrade.exe --version`
+- `.\venv\Scripts\python.exe -m pytest tests/test_misc.py -q`
+
+**Files:** `venv/` (local, gitignored), `CHANGELOG.md`, `STARTUP.md`

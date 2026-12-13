@@ -1,0 +1,388 @@
+"""Sequence the desk agents for one trade cycle."""
+
+from __future__ import annotations
+
+import json
+import re
+import subprocess
+import sys
+from dataclasses import asdict
+from pathlib import Path
+
+from .agent_runner import AgentError, AgentRunner
+from .config import DeskConfig
+from .ft_api import FreqtradeAPI
+from .journal import DecisionJournal, new_cycle_id
+from .market import has_archive, snapshot_line, snapshot_text
+from .risk import OrderPlan, evaluate
+from .screen import screen_pairs
+
+_JSON_OBJECT = re.compile(r"\{.*\}", re.DOTALL)
+ROOT = Path(__file__).resolve().parents[1]
+
+
+class Orchestrator:
+    def __init__(
+        self,
+        config: DeskConfig,
+        journal: DecisionJournal,
+        runner: AgentRunner,
+        api: FreqtradeAPI | None = None,
+    ):
+        self.config = config
+        self.journal = journal
+        self.runner = runner
+        self.api = api
+
+    # -- helpers ---------------------------------------------------------
+    def _agent(
+        self,
+        agent: str,
+        prompt: str,
+        *,
+        cycle_id: str,
+        stage: str,
+        pair: str | None = None,
+        side: str | None = None,
+    ) -> str:
+        text = self.runner.run(agent, prompt)
+        self.journal.append(
+            cycle_id=cycle_id,
+            stage=stage,
+            status="ok",
+            pair=pair,
+            side=side,
+            payload={"agent": agent, "output": text},
+        )
+        return text
+
+    @staticmethod
+    def parse_json(text: str) -> dict:
+        match = _JSON_OBJECT.search(text)
+        if not match:
+            raise ValueError(f"agent output has no JSON object: {text[:200]}")
+        return json.loads(match.group(0))
+
+    def _json_agent(
+        self,
+        agent: str,
+        prompt: str,
+        *,
+        cycle_id: str,
+        stage: str,
+        pair: str | None = None,
+        side: str | None = None,
+    ) -> dict | None:
+        """Run an agent and parse JSON. None means the stage failed (fail closed)."""
+        try:
+            return self.parse_json(
+                self._agent(agent, prompt, cycle_id=cycle_id, stage=stage, pair=pair, side=side)
+            )
+        except (AgentError, ValueError) as exc:
+            self.journal.append(
+                cycle_id=cycle_id, stage=stage, status="error",
+                pair=pair, side=side, payload={"agent": agent, "error": str(exc)},
+            )
+            return None
+
+    def account_state(self) -> tuple[float, int, float]:
+        if self.api is None:
+            return 0.0, 0, 0.0
+        try:
+            balance = self.api.balance()
+            trades = self.api.open_trades()
+        except Exception:
+            return 0.0, 0, 0.0
+        return FreqtradeAPI.equity(balance), len(trades), FreqtradeAPI.open_margin(trades)
+
+    def envelope_text(self) -> str:
+        return (
+            f"max {self.config.max_leverage:g}x leverage, "
+            f"max {self.config.max_equity_fraction:.0%} of equity as total margin, "
+            f"max {self.config.max_positions} open positions, "
+            f"max {self.config.max_risk_per_trade:.1%} equity risk per trade"
+        )
+
+    # -- pipeline --------------------------------------------------------
+    def scan(self, pairs: list[str], cycle_id: str | None = None) -> dict:
+        cycle_id = cycle_id or new_cycle_id()
+        available = [pair for pair in pairs if has_archive(pair)]
+        skipped = [pair for pair in pairs if pair not in available]
+        if not available:
+            raise ValueError(
+                "no archived candles for the requested pairs; run scripts\\hl_1m_archive.py first"
+            )
+        screened = screen_pairs(available)
+        candidates = screened["candidates"]
+        if candidates:
+            context = "\n".join(snapshot_line(item["pair"]) for item in candidates)
+            prompt = (
+                f"Desk risk envelope: {self.envelope_text()}.\n"
+                f"Pre-screened shortlist ({len(candidates)} pairs): "
+                f"{', '.join(item['pair'] for item in candidates)}.\n\n"
+                f"Market snapshots (24h):\n{context}\n\n"
+                "The candidate set is fixed by the desk screen: do not add or remove "
+                "pairs. For each shortlisted pair write thesis and invalidation using "
+                "your JSON contract."
+            )
+            data = self._json_agent(
+                "desk-scout", prompt, cycle_id=cycle_id, stage="scan"
+            ) or {}
+            annotations = {
+                str(item.get("pair")): item
+                for item in data.get("candidates", [])
+                if isinstance(item, dict)
+            }
+            candidates = [
+                {
+                    **item,
+                    "thesis": str(
+                        (annotations.get(item["pair"]) or {}).get("thesis") or item["thesis"]
+                    ),
+                    "invalidation": str(
+                        (annotations.get(item["pair"]) or {}).get("invalidation")
+                        or item["invalidation"]
+                    ),
+                }
+                for item in candidates
+            ]
+        return {
+            "cycle_id": cycle_id,
+            "scanned": available,
+            "skipped": skipped,
+            "candidates": candidates[:3],
+            "passed": screened["passed"],
+        }
+
+    def review(self, pair: str, side: str, cycle_id: str | None = None) -> dict:
+        cycle_id = cycle_id or new_cycle_id()
+        market = snapshot_text(pair)
+
+        tech_prompt = (
+            f"Candidate: {pair} {side}.\n"
+            f"Desk risk envelope: {self.envelope_text()}.\n\n"
+            f"Market snapshot:\n{market}\n\n"
+            "Validate the setup and return your JSON contract."
+        )
+        tech = self._json_agent(
+            "desk-technician", tech_prompt, cycle_id=cycle_id, stage="technician",
+            pair=pair, side=side,
+        )
+        if tech is None:
+            return {"cycle_id": cycle_id, "decision": "veto", "stage": "technician", "error": "technician failed"}
+        if not tech.get("valid"):
+            self.journal.append(
+                cycle_id=cycle_id, stage="technician", status="dropped",
+                pair=pair, side=side, payload=tech,
+            )
+            return {"cycle_id": cycle_id, "decision": "veto", "stage": "technician", "technician": tech}
+
+        bt_prompt = (
+            f"Setup: {json.dumps(tech)}\n"
+            f"Archive: user_data/data/archive/hyperliquid/1m/"
+            f"{pair.split('/')[0]}.parquet\n"
+            "Run the deterministic backtest (do NOT pass --timeframe; it is "
+            "automatic) and return your JSON contract."
+        )
+        backtest = self._json_agent(
+            "desk-backtester", bt_prompt, cycle_id=cycle_id, stage="backtest",
+            pair=pair, side=side,
+        )
+        if backtest is None:
+            return {"cycle_id": cycle_id, "decision": "veto", "stage": "backtester", "error": "backtester failed"}
+
+        sent_prompt = (
+            f"Pair: {pair}, side: {side}.\n"
+            f"Technician rationale: {tech.get('rationale', '')}\n"
+            "Score the sentiment using your JSON contract. Use score 0 when you "
+            "have no headlines or posts."
+        )
+        sentiment = self._json_agent(
+            "desk-sentiment", sent_prompt, cycle_id=cycle_id, stage="sentiment",
+            pair=pair, side=side,
+        )
+        if sentiment is None:
+            return {"cycle_id": cycle_id, "decision": "veto", "stage": "sentiment", "error": "sentiment failed"}
+
+        equity, open_positions, open_margin = self.account_state()
+        committee_prompt = (
+            f"Risk envelope: {self.envelope_text()}.\n"
+            f"Account: equity={equity:.2f} USDC, open_positions={open_positions}, "
+            f"open_margin={open_margin:.2f} USDC.\n"
+            f"Technician setup: {json.dumps(tech)}\n"
+            f"Backtest metrics: {json.dumps(backtest)}\n"
+            f"Sentiment: {json.dumps(sentiment)}\n"
+            "Decide agree or veto using your JSON contract."
+        )
+        decision = self._json_agent(
+            "desk-committee", committee_prompt, cycle_id=cycle_id, stage="committee",
+            pair=pair, side=side,
+        )
+        if decision is None:
+            return {"cycle_id": cycle_id, "decision": "veto", "stage": "committee", "error": "committee failed"}
+        self.journal.append(
+            cycle_id=cycle_id, stage="committee",
+            status=str(decision.get("decision", "unknown")),
+            pair=pair, side=side, payload=decision,
+        )
+        return {
+            "cycle_id": cycle_id,
+            "technician": tech,
+            "backtest": backtest,
+            "sentiment": sentiment,
+            "committee": decision,
+        }
+
+    def execute(
+        self,
+        pair: str,
+        side: str,
+        stop_distance: float,
+        leverage: float,
+        requested_margin: float | None = None,
+        cycle_id: str | None = None,
+    ) -> dict:
+        cycle_id = cycle_id or new_cycle_id()
+        equity, open_positions, open_margin = self.account_state()
+        plan = OrderPlan(
+            pair=pair,
+            side=side,
+            equity=equity,
+            open_positions=open_positions,
+            open_margin=open_margin,
+            leverage=leverage,
+            stop_distance=stop_distance,
+            requested_margin=requested_margin,
+        )
+        decision = evaluate(plan, self.config.envelope())
+        self.journal.append(
+            cycle_id=cycle_id, stage="risk",
+            status="approved" if decision.approved else "rejected",
+            pair=pair, side=side,
+            payload={"plan": asdict(plan), "decision": decision.as_dict()},
+        )
+
+        if not decision.approved:
+            return {"cycle_id": cycle_id, "submitted": False, "decision": decision.as_dict()}
+        if not self.config.submit_orders:
+            return {
+                "cycle_id": cycle_id, "submitted": False,
+                "reason": "order submission disabled",
+                "decision": decision.as_dict(),
+            }
+        if self.api is None:
+            return {
+                "cycle_id": cycle_id, "submitted": False,
+                "reason": "no API client",
+                "decision": decision.as_dict(),
+            }
+
+        entry_tag = f"desk:{cycle_id}:sl={stop_distance:.4f}"
+        result = self.api.forceenter(pair, side, decision.margin, decision.leverage, entry_tag)
+        self.journal.append(
+            cycle_id=cycle_id, stage="execute", status="submitted",
+            pair=pair, side=side,
+            payload={
+                "entry_tag": entry_tag,
+                "result": result if isinstance(result, dict) else str(result),
+            },
+        )
+        return {
+            "cycle_id": cycle_id, "submitted": True,
+            "decision": decision.as_dict(), "result": result,
+        }
+
+    # -- automation ------------------------------------------------------
+    def refresh_archive(self, pairs: list[str], cycle_id: str | None = None) -> dict:
+        """Pull fresh candles for the scanned coins before a cycle."""
+        cycle_id = cycle_id or new_cycle_id()
+        coins = sorted({pair.split("/")[0].upper() for pair in pairs})
+        script = ROOT / "scripts" / "hl_1m_archive.py"
+        try:
+            proc = subprocess.run(
+                [sys.executable, str(script), "--coins", ",".join(coins)],
+                cwd=ROOT,
+                capture_output=True,
+                text=True,
+                encoding="utf-8",
+                errors="replace",
+                timeout=600,
+            )
+        except subprocess.TimeoutExpired:
+            payload = {"error": "archive refresh timed out"}
+            self.journal.append(cycle_id=cycle_id, stage="refresh", status="error", payload=payload)
+            return payload
+        lines = (proc.stdout or proc.stderr or "").strip().splitlines()
+        payload = {"returncode": proc.returncode, "tail": lines[-3:]}
+        self.journal.append(
+            cycle_id=cycle_id,
+            stage="refresh",
+            status="ok" if proc.returncode == 0 else "error",
+            payload=payload,
+        )
+        return payload
+
+    def cycle(
+        self,
+        pairs: list[str],
+        *,
+        submit: bool = False,
+        refresh: bool = False,
+        max_candidates: int = 3,
+    ) -> dict:
+        """Scan, review every candidate, and optionally submit agreed setups."""
+        cycle_id = new_cycle_id()
+        refresh_result = self.refresh_archive(pairs, cycle_id) if refresh else None
+        scan = self.scan(pairs, cycle_id=cycle_id)
+        results = []
+        for candidate in scan["candidates"][:max_candidates]:
+            pair = str(candidate.get("pair") or "")
+            side = str(candidate.get("side") or "")
+            if not pair or side not in ("long", "short"):
+                self.journal.append(
+                    cycle_id=cycle_id, stage="cycle", status="skipped", payload=candidate
+                )
+                continue
+            review = self.review(pair, side)
+            committee = review.get("committee") or {}
+            action = None
+            if committee.get("decision") == "agree":
+                technician = review.get("technician") or {}
+                stop = float(
+                    committee.get("stop_distance")
+                    or technician.get("stop_distance")
+                    or 0.0
+                )
+                leverage = float(committee.get("leverage") or self.config.max_leverage)
+                if stop <= 0:
+                    action = {"submitted": False, "reason": "no stop distance"}
+                elif not submit:
+                    action = {"submitted": False, "reason": "submit disabled"}
+                else:
+                    action = self.execute(pair, side, stop, leverage)
+            results.append({"candidate": candidate, "review": review, "action": action})
+
+        summary = {
+            "cycle_id": cycle_id,
+            "refresh": refresh_result,
+            "scanned": len(scan["scanned"]),
+            "skipped": scan["skipped"],
+            "candidates": len(scan["candidates"]),
+            "reviewed": len(results),
+            "agreed": sum(
+                1 for item in results
+                if (item["review"].get("committee") or {}).get("decision") == "agree"
+            ),
+            "submitted": sum(1 for item in results if (item["action"] or {}).get("submitted")),
+            "results": results,
+        }
+        self.journal.append(
+            cycle_id=cycle_id,
+            stage="cycle",
+            status="done",
+            payload={
+                key: summary[key]
+                for key in ("scanned", "candidates", "reviewed", "agreed", "submitted")
+            },
+        )
+        return summary

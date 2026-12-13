@@ -1,0 +1,227 @@
+#!/usr/bin/env python3
+"""AI perps desk dashboard - port 8510.
+
+Run:
+    .\\venv\\Scripts\\streamlit.exe run dashboard.py --server.port 8510
+
+Reads the Freqtrade REST API (running bot) and the desk decision journal.
+"""
+
+from __future__ import annotations
+
+from pathlib import Path
+from zoneinfo import ZoneInfo
+
+import pandas as pd
+import streamlit as st
+
+from desk.config import DeskConfig
+from desk.ft_api import FreqtradeAPI
+from desk.journal import DecisionJournal
+from desk.report import cycle_reviews, format_brief
+
+try:
+    from streamlit_autorefresh import st_autorefresh
+except ImportError:  # optional
+    st_autorefresh = None
+
+ROOT = Path(__file__).resolve().parent
+PACIFIC = ZoneInfo("America/Los_Angeles")
+
+st.set_page_config(page_title="AI Perps Desk", page_icon="📈", layout="wide")
+
+st.markdown(
+    """
+<style>
+  html, body, [data-testid="stAppViewContainer"], [data-testid="stMarkdown"] {
+    font-size: 14px;
+  }
+  h1 { font-size: 1.45rem !important; }
+  h2, h3 { font-size: 1.15rem !important; }
+  [data-testid="stDataFrame"] { font-size: 0.82rem; }
+  [data-testid="stMetricValue"] { font-size: 1.4rem !important; }
+  .stCaption, [data-testid="stCaptionContainer"] { font-size: 0.78rem; }
+</style>
+""",
+    unsafe_allow_html=True,
+)
+
+CONFIG = DeskConfig.from_env()
+
+
+@st.cache_resource(show_spinner=False)
+def _api(url: str, user: str, password: str) -> FreqtradeAPI:
+    return FreqtradeAPI(url, user, password)
+
+
+API = _api(CONFIG.ft_api_url, CONFIG.ft_api_user, CONFIG.ft_api_password)
+
+
+def _pacific(value) -> str:
+    if value in (None, ""):
+        return ""
+    try:
+        stamp = pd.Timestamp(value)
+    except (TypeError, ValueError):
+        return str(value)
+    if stamp.tzinfo is None:
+        stamp = stamp.tz_localize("UTC")
+    return stamp.tz_convert(PACIFIC).strftime("%Y-%m-%d %H:%M %Z")
+
+
+def _safe(fn, default):
+    try:
+        return fn()
+    except Exception:
+        return default
+
+
+def _signed_cell(value) -> str:
+    try:
+        number = float(value)
+    except (TypeError, ValueError):
+        return ""
+    if number > 0:
+        return "color: #16a34a; font-weight: 600"
+    if number < 0:
+        return "color: #dc2626; font-weight: 600"
+    return "color: #9ca3af"
+
+
+def _style_signed(frame: pd.DataFrame):
+    if frame is None or frame.empty:
+        return frame
+    columns = [column for column in frame.columns if "profit" in str(column).lower()]
+    if not columns:
+        return frame
+    try:
+        return frame.style.map(_signed_cell, subset=columns)
+    except Exception:
+        return frame
+
+
+def _duration(trade: dict) -> str:
+    start, end = trade.get("open_date"), trade.get("close_date")
+    if not start or not end:
+        return ""
+    try:
+        seconds = (pd.Timestamp(end) - pd.Timestamp(start)).total_seconds()
+    except (TypeError, ValueError):
+        return ""
+    hours, minutes = divmod(int(seconds // 60), 60)
+    return f"{hours}h {minutes:02d}m"
+
+
+def _open_frame(trades: list[dict]) -> pd.DataFrame:
+    rows = []
+    for trade in trades or []:
+        rows.append(
+            {
+                "pair": trade.get("pair"),
+                "direction": "SHORT" if trade.get("is_short") else "LONG",
+                "leverage": trade.get("leverage"),
+                "stake": round(float(trade.get("stake_amount") or 0), 2),
+                "entry": trade.get("open_rate"),
+                "current": trade.get("current_rate"),
+                "stop": trade.get("stop_loss_abs"),
+                "liquidation": trade.get("liquidation_price"),
+                "profit %": round(float(trade.get("profit_pct") or 0), 2),
+                "profit USDC": round(float(trade.get("profit_abs") or 0), 2),
+                "opened": _pacific(trade.get("open_date")),
+            }
+        )
+    return pd.DataFrame(rows)
+
+
+def _closed_frame(trades: list[dict]) -> pd.DataFrame:
+    rows = []
+    for trade in trades or []:
+        rows.append(
+            {
+                "pair": trade.get("pair"),
+                "direction": "SHORT" if trade.get("is_short") else "LONG",
+                "leverage": trade.get("leverage"),
+                "stake": round(float(trade.get("stake_amount") or 0), 2),
+                "entry": trade.get("open_rate"),
+                "exit": trade.get("close_rate"),
+                "exit reason": trade.get("exit_reason") or "",
+                "profit %": round(float(trade.get("close_profit") or 0) * 100, 2),
+                "profit USDC": round(float(trade.get("close_profit_abs") or 0), 2),
+                "held": _duration(trade),
+                "closed": _pacific(trade.get("close_date")),
+            }
+        )
+    return pd.DataFrame(rows)
+
+
+# -- header -----------------------------------------------------------------
+st.title("AI Perps Desk")
+
+ping = _safe(API.ping, None)
+online = isinstance(ping, dict) and ping.get("status") == "pong"
+
+with st.sidebar:
+    st.subheader("Desk")
+    st.caption(f"Bot: {CONFIG.ft_api_url}")
+    st.caption("Times shown in Pacific")
+    auto = st.toggle("Auto-refresh (30s)", value=True)
+    closed_limit = st.slider("Closed trades to load", 10, 200, 50, step=10)
+    if st.button("Refresh now"):
+        st.rerun()
+
+if auto and st_autorefresh is not None:
+    st_autorefresh(interval=30_000, key="desk_refresh")
+
+if not online:
+    st.warning(
+        "Freqtrade is not reachable on "
+        + CONFIG.ft_api_url
+        + ". Start it with: .\\venv\\Scripts\\freqtrade.exe trade "
+        "-c user_data\\config.json --strategy DeskStrategy"
+    )
+
+balance = _safe(API.balance, {}) or {}
+open_trades = _safe(API.open_trades, []) or []
+profit = _safe(API.profit, {}) or {}
+
+equity = FreqtradeAPI.equity(balance) if balance else 0.0
+open_profit = sum(float(trade.get("profit_abs") or 0) for trade in open_trades)
+closed_profit = float(profit.get("profit_closed_coin") or 0)
+winrate = profit.get("winrate")
+
+metric_cols = st.columns(5)
+metric_cols[0].metric("Equity", f"{equity:,.2f} USDC")
+metric_cols[1].metric("Open positions", f"{len(open_trades)}/{CONFIG.max_positions}")
+metric_cols[2].metric("Open P/L", f"{open_profit:,.2f}")
+metric_cols[3].metric("Closed P/L", f"{closed_profit:,.2f}")
+metric_cols[4].metric(
+    "Win rate", f"{float(winrate):.1%}" if isinstance(winrate, (int, float)) else "n/a"
+)
+
+tab_open, tab_closed, tab_desk = st.tabs(["Open trades", "Closed trades", "Desk journal"])
+
+with tab_open:
+    if open_trades:
+        st.dataframe(_style_signed(_open_frame(open_trades)), width="stretch", hide_index=True)
+    else:
+        st.info("No open trades.")
+
+with tab_closed:
+    payload = _safe(lambda: API.trades(limit=closed_limit), {}) or {}
+    closed = payload.get("trades", []) if isinstance(payload, dict) else []
+    if closed:
+        st.dataframe(_style_signed(_closed_frame(closed)), width="stretch", hide_index=True)
+    else:
+        st.info("No closed trades yet.")
+
+with tab_desk:
+    entries = DecisionJournal(CONFIG.journal_path).read(limit=500)
+    reviews = cycle_reviews(entries, limit=8)
+    if not reviews:
+        st.info("No desk decisions in the journal yet.")
+    for review in reviews:
+        brief = format_brief(review)
+        headline = brief.splitlines()[0] if brief else str(review.get("cycle_id", "?"))
+        decision = str((review.get("committee") or {}).get("decision") or "?")
+        with st.expander(f"{headline} - {decision.upper()}"):
+            st.markdown(brief.replace("\n", "  \n"))

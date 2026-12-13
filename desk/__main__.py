@@ -1,0 +1,256 @@
+"""Command line entry point for the desk brain: python -m desk <command>."""
+
+from __future__ import annotations
+
+import argparse
+import json
+import sys
+from dataclasses import replace
+from datetime import datetime, timezone
+from pathlib import Path
+
+from .agent_runner import AgentRunner
+from .backtest import run_backtest
+from .config import DeskConfig
+from .ft_api import FreqtradeAPI
+from .journal import DecisionJournal
+from .orchestrator import Orchestrator
+from .report import format_brief, latest_cycle
+from .schedule import match_scan, upcoming_events
+from .watchlist import DEFAULT_WATCHLIST, load_watchlist
+
+DEFAULT_PAIRS = ["BTC/USDC:USDC", "ETH/USDC:USDC", "SOL/USDC:USDC"]
+
+
+def _api(config: DeskConfig) -> FreqtradeAPI:
+    return FreqtradeAPI(config.ft_api_url, config.ft_api_user, config.ft_api_password)
+
+
+def _orchestrator(config: DeskConfig) -> Orchestrator:
+    return Orchestrator(
+        config=config,
+        journal=DecisionJournal(config.journal_path),
+        runner=AgentRunner(config.opencode_bin, timeout=config.agent_timeout_sec),
+        api=_api(config),
+    )
+
+
+def build_parser() -> argparse.ArgumentParser:
+    parser = argparse.ArgumentParser(prog="desk", description="AI perpetuals desk brain")
+    sub = parser.add_subparsers(dest="command", required=True)
+
+    sub.add_parser("ping", help="check the Freqtrade REST API")
+
+    scan = sub.add_parser("scan", help="run the scout over the whitelist")
+    scan.add_argument("--pairs", nargs="+", default=None)
+    scan.add_argument("--watchlist", action="store_true", help="scan every pair in the watchlist file")
+    scan.add_argument(
+        "--watchlist-file",
+        default=None,
+        help=f"watchlist JSON or TXT (default: {DEFAULT_WATCHLIST})",
+    )
+
+    cycle = sub.add_parser("cycle", help="scan, review and optionally submit in one run")
+    cycle.add_argument("--pairs", nargs="+", default=None)
+    cycle.add_argument("--watchlist", action="store_true")
+    cycle.add_argument("--watchlist-file", default=None)
+    cycle.add_argument("--refresh", action="store_true", help="refresh candles first")
+    cycle.add_argument("--submit", action="store_true", help="submit agreed setups")
+    cycle.add_argument("--max-candidates", type=int, default=3)
+    cycle.add_argument("--json", action="store_true", help="raw JSON instead of briefs")
+
+    review = sub.add_parser("review", help="technician, backtester, sentiment and committee")
+    review.add_argument("--pair", required=True)
+    review.add_argument("--side", choices=["long", "short"], required=True)
+
+    bt = sub.add_parser("backtest", help="backtest a technician setup deterministically")
+    bt.add_argument("--setup", default=None, help="technician setup JSON file")
+    bt.add_argument("--pair", default=None)
+    bt.add_argument("--side", choices=["long", "short"], default=None)
+    bt.add_argument("--stop", type=float, default=None, help="stop distance as a fraction")
+    bt.add_argument("--entry-low", type=float, default=None)
+    bt.add_argument("--entry-high", type=float, default=None)
+    bt.add_argument("--target", type=float, default=None)
+    bt.add_argument("--timeframe", default="auto", help="5m, 15m, 1h, or auto (escalates for thin archives)")
+    bt.add_argument("--fee", type=float, default=0.00045)
+    bt.add_argument("--wallet", type=float, default=10000.0)
+    bt.add_argument("--timerange", default=None)
+    bt.add_argument("--funding-rate", type=float, default=None, help="constant hourly funding override")
+
+    submit = sub.add_parser("submit", help="risk-check and submit an approved order")
+    submit.add_argument("--pair", required=True)
+    submit.add_argument("--side", choices=["long", "short"], required=True)
+    submit.add_argument("--stop", type=float, required=True, help="stop distance as a fraction, e.g. 0.02")
+    submit.add_argument("--leverage", type=float, default=5.0)
+    submit.add_argument("--margin", type=float, default=None)
+    submit.add_argument("--dry-run", action="store_true", help="size and journal, but do not submit")
+
+    journal = sub.add_parser("journal", help="print recent journal entries")
+    journal.add_argument("--limit", type=int, default=20)
+
+    report = sub.add_parser("report", help="plain-English brief for a review")
+    report.add_argument("--file", default=None, help="saved review JSON")
+    report.add_argument("--pair", default=None)
+    report.add_argument("--side", choices=["long", "short"], default=None)
+
+    schedule = sub.add_parser("schedule", help="market-anchored scan schedule")
+    schedule.add_argument("--check", action="store_true", help="exit 0 when now is a scan window")
+    schedule.add_argument("--list", action="store_true", help="show upcoming windows in Pacific time")
+    schedule.add_argument("--run", action="store_true", help="run a cycle when now is a scan window")
+    schedule.add_argument("--days", type=int, default=7)
+    schedule.add_argument("--submit", action="store_true")
+    schedule.add_argument("--refresh", action="store_true")
+
+    sub.add_parser("status", help="print balance and open trades")
+    return parser
+
+
+def main(argv: list[str] | None = None) -> int:
+    args = build_parser().parse_args(argv)
+    config = DeskConfig.from_env()
+
+    if args.command == "ping":
+        print(json.dumps(_api(config).ping(), indent=2))
+        return 0
+    if args.command == "journal":
+        for entry in DecisionJournal(config.journal_path).read(limit=args.limit):
+            print(json.dumps(entry, ensure_ascii=True))
+        return 0
+    if args.command == "status":
+        api = _api(config)
+        print(json.dumps({"balance": api.balance(), "open_trades": api.open_trades()}, indent=2))
+        return 0
+    if args.command == "report":
+        if args.file:
+            review = json.loads(Path(args.file).read_text(encoding="utf-8"))
+        elif args.pair and args.side:
+            review = _orchestrator(config).review(args.pair, args.side)
+            saved = Path(config.journal_path).parent / "last_review.json"
+            saved.parent.mkdir(parents=True, exist_ok=True)
+            saved.write_text(json.dumps(review, indent=2), encoding="utf-8")
+        elif args.pair or args.side:
+            print("report needs both --pair and --side, or --file", file=sys.stderr)
+            return 2
+        else:
+            review = latest_cycle(DecisionJournal(config.journal_path).read(limit=200))
+        if not review:
+            print("no review found", file=sys.stderr)
+            return 1
+        print(format_brief(review))
+        return 0
+    if args.command == "schedule":
+        now = datetime.now(timezone.utc)
+        if args.list or not (args.check or args.run):
+            for event in upcoming_events(now, days=args.days):
+                print(f"{event.when_pacific:%Y-%m-%d %H:%M %Z}  {event.description}")
+            return 0
+        event = match_scan(now)
+        if event is None:
+            return 1 if args.check else 0
+        print(f"scan window: {event.description} at {event.when_pacific:%Y-%m-%d %H:%M %Z}")
+        if args.check:
+            return 0
+        result = _orchestrator(config).cycle(
+            load_watchlist(DEFAULT_WATCHLIST),
+            submit=args.submit,
+            refresh=args.refresh,
+        )
+        print(
+            f"Scanned {result['scanned']} pairs. Candidates {result['candidates']}, "
+            f"reviewed {result['reviewed']}, agreed {result['agreed']}, "
+            f"submitted {result['submitted']}."
+        )
+        return 0
+
+    if args.command == "backtest":
+        setup = json.loads(Path(args.setup).read_text(encoding="utf-8")) if args.setup else {}
+        pair = args.pair or setup.get("pair")
+        side = args.side or setup.get("side")
+        stop = args.stop if args.stop is not None else setup.get("stop_distance")
+        if not pair or not side or stop is None:
+            print("backtest needs --pair, --side and --stop (or --setup)", file=sys.stderr)
+            return 2
+        zone = setup.get("entry_zone") or [0.0, 0.0]
+        targets = setup.get("targets") or [0.0]
+        merged = {
+            "pair": pair,
+            "side": side,
+            "stop_distance": float(stop),
+            "entry_zone": [
+                args.entry_low if args.entry_low is not None else float(zone[0]),
+                args.entry_high if args.entry_high is not None else float(zone[1]),
+            ],
+            "targets": [args.target if args.target is not None else float(targets[0])],
+        }
+        print(json.dumps(
+            run_backtest(
+                merged,
+                timeframe=args.timeframe,
+                fee=args.fee,
+                wallet=args.wallet,
+                timerange=args.timerange,
+                funding_rate=args.funding_rate,
+            ),
+            indent=2,
+        ))
+        return 0
+
+    if args.command == "submit" and args.dry_run:
+        config = replace(config, submit_orders=False)
+
+    desk = _orchestrator(config)
+    if args.command == "scan":
+        if args.watchlist:
+            path = Path(args.watchlist_file) if args.watchlist_file else DEFAULT_WATCHLIST
+            pairs = load_watchlist(path)
+        else:
+            pairs = args.pairs or DEFAULT_PAIRS
+        print(json.dumps(desk.scan(pairs), indent=2))
+        return 0
+    if args.command == "cycle":
+        if args.watchlist:
+            path = Path(args.watchlist_file) if args.watchlist_file else DEFAULT_WATCHLIST
+            pairs = load_watchlist(path)
+        else:
+            pairs = args.pairs or DEFAULT_PAIRS
+        result = desk.cycle(
+            pairs,
+            submit=args.submit,
+            refresh=args.refresh,
+            max_candidates=args.max_candidates,
+        )
+        if args.json:
+            print(json.dumps(result, indent=2))
+        else:
+            for index, item in enumerate(result["results"], 1):
+                print(f"--- setup {index} of {len(result['results'])} ---")
+                print(format_brief(item["review"]))
+                action = item.get("action")
+                if action:
+                    line = f"Order: submitted={action.get('submitted')}"
+                    if action.get("reason"):
+                        line += f" ({action['reason']})"
+                    print(line)
+                print()
+            print(
+                f"Scanned {result['scanned']} pairs. Candidates {result['candidates']}, "
+                f"reviewed {result['reviewed']}, agreed {result['agreed']}, "
+                f"submitted {result['submitted']}."
+            )
+            if not result["results"]:
+                print("No candidates this run - the scout found nothing worth forcing.")
+        return 0
+    if args.command == "review":
+        print(json.dumps(desk.review(args.pair, args.side), indent=2))
+        return 0
+    if args.command == "submit":
+        print(json.dumps(
+            desk.execute(args.pair, args.side, args.stop, args.leverage, args.margin),
+            indent=2,
+        ))
+        return 0
+    return 1
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

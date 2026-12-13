@@ -1,0 +1,109 @@
+"""Invoke OpenCode desk agents and return their text output."""
+
+from __future__ import annotations
+
+import json
+import os
+import re
+import shutil
+import subprocess
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parents[1]
+_SHIM_EXE = re.compile(r'"([^"]+\.exe)"', re.IGNORECASE)
+
+
+def resolve_cli(exe: str) -> str:
+    """If exe is a .cmd/.bat shim, return the .exe it launches.
+
+    cmd.exe mangles multi-line arguments, so desk prompts must not go through it.
+    """
+    path = Path(exe)
+    if path.suffix.lower() not in {".cmd", ".bat"} or not path.is_file():
+        return exe
+    match = _SHIM_EXE.search(path.read_text(encoding="utf-8", errors="replace"))
+    if match:
+        target = Path(match.group(1))
+        if target.is_file():
+            return str(target)
+    return exe
+
+
+class AgentError(RuntimeError):
+    pass
+
+
+class AgentRunner:
+    def __init__(self, opencode_bin: str = "opencode", cwd: Path = ROOT, timeout: int = 300):
+        self.opencode_bin = opencode_bin
+        self.cwd = Path(cwd)
+        self.timeout = timeout
+
+    def command(self, agent: str, prompt: str) -> list[str]:
+        exe = resolve_cli(shutil.which(self.opencode_bin) or self.opencode_bin)
+        cmd = [exe, "run", "--agent", agent, "--format", "json", "--archived", "--auto", prompt]
+        if exe.lower().endswith((".cmd", ".bat")):
+            cmd = ["cmd", "/c", *cmd]
+        return cmd
+
+    def _env(self) -> dict[str, str]:
+        """Agent shell commands must resolve to this project's venv."""
+        env = os.environ.copy()
+        scripts = str(ROOT / "venv" / "Scripts")
+        env["PATH"] = scripts + os.pathsep + env.get("PATH", "")
+        env["VIRTUAL_ENV"] = str(ROOT / "venv")
+        return env
+
+    def run(self, agent: str, prompt: str) -> str:
+        try:
+            proc = subprocess.run(
+                self.command(agent, prompt),
+                cwd=self.cwd,
+                env=self._env(),
+                capture_output=True,
+                text=True,
+                encoding="utf-8",
+                errors="replace",
+                timeout=self.timeout,
+            )
+        except subprocess.TimeoutExpired as exc:
+            raise AgentError(f"{agent} timed out after {self.timeout}s") from exc
+
+        if proc.returncode != 0:
+            detail = (proc.stderr or proc.stdout or "").strip()[-800:]
+            raise AgentError(f"{agent} failed with exit {proc.returncode}: {detail}")
+
+        text = extract_text(proc.stdout)
+        if not text:
+            raise AgentError(f"{agent} returned no text")
+        return text
+
+
+def extract_text(stdout: str) -> str:
+    """Best-effort text extraction from `opencode run --format json` output."""
+    chunks: list[str] = []
+    for line in stdout.splitlines():
+        line = line.strip()
+        if not line:
+            continue
+        try:
+            event = json.loads(line)
+        except json.JSONDecodeError:
+            chunks.append(line)
+            continue
+        _collect_text(event, chunks)
+    return "\n".join(chunk for chunk in chunks if chunk).strip()
+
+
+def _collect_text(value, chunks: list[str]) -> None:
+    if isinstance(value, dict):
+        text = value.get("text")
+        if isinstance(text, str) and text.strip():
+            chunks.append(text.strip())
+            return
+        for key in ("part", "message", "data", "properties"):
+            if key in value:
+                _collect_text(value[key], chunks)
+    elif isinstance(value, list):
+        for item in value:
+            _collect_text(item, chunks)
