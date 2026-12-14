@@ -18,7 +18,7 @@ if (-not (Test-Path $Python)) {
 }
 
 Set-Location $ProjectRoot
-$argList = @("-m", "desk", "schedule", "--run", "--refresh")
+$argList = @("-m", "desk", "schedule", "--run", "--refresh", "--ensure-agents")
 if ($Submit) { $argList += "--submit" }
 & $Python @argList
 exit $LASTEXITCODE

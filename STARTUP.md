@@ -57,15 +57,16 @@ Command reference for everything runnable: `FT-OPERATIONS.md`.
 - Commands: `ping`, `scan`, `cycle`, `schedule`, `backtest`, `review --pair --side`, `report`, `submit --pair --side --stop --leverage [--margin] [--dry-run]`, `journal`, `status`.
 - Journal: `user_data/desk/journal.jsonl` (gitignored).
 - Dashboard: `dashboard.py` on port 8510 (`streamlit run dashboard.py --server.port 8510`).
+- Agent health: `python -m desk agent-check [--apply]` probes the models in `desk/agent_models.json` and swaps offline ones; scheduled cycles run it first (`--ensure-agents`).
 - Risk guard: 5x leverage, 10% of equity as total margin (split over 4 slots), 4 positions, 2.5% risk per trade.
 - Agent definitions: `.opencode/agents/desk-*.md`.
 
 | Agent | Role | Free model |
 |-------|------|------------|
-| `desk-scout` | market scan and ranking | DeepSeek V4.1 Flash Free #high |
-| `desk-technician` | setup, entry, stop, targets | Muse Ember 1.1 Free #high |
+| `desk-scout` | market scan and ranking | Nemotron 3.5 Lightning Free |
+| `desk-technician` | setup, entry, stop, targets | Muse Ember 1.1 Free #max |
 | `desk-backtester` | strategy encode and backtest | SubQ Savant 1.4 Free #max |
-| `desk-sentiment` | news and social score | MiMo-V2.6-Flash Free |
+| `desk-sentiment` | news and social score | Nemotron 3 Nano Omni (nvidia) |
 | `desk-committee` | agree or veto | Muse Ember 1.1 Free #max |
 | `desk-executor` | submit the approved plan | Nemotron 3.5 Lightning Free |
 

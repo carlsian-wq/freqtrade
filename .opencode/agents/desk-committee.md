@@ -31,7 +31,8 @@ Veto when any of these hold:
 
 Also propose the leverage and stop the desk should use (never above 5x).
 
-Never place orders.
+Never place orders. Do not browse or fetch external content: the sentiment
+score in your input is the desk's research, judge only what you were given.
 Return ONLY valid JSON, no markdown fences, matching:
 
 {"decision": "agree", "confidence": 0.0, "reasons": ["..."], "leverage": 3.0, "stop_distance": 0.02, "size_hint": "one sentence"}

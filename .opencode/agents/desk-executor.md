@@ -29,6 +29,7 @@ Rules:
 - The desk risk guard may shrink or reject the order. Report what it returns.
 - If the command fails, report the error and stop. Do not retry with looser
   parameters.
+- Never browse or fetch external content; you only run the submit command.
 - Return ONLY valid JSON, no markdown fences, matching:
 
 {"submitted": true, "pair": "BTC/USDC:USDC", "side": "long", "result": "short text or desk output summary", "error": null}

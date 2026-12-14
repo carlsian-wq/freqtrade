@@ -31,6 +31,7 @@ Rules:
 - Do not change the setup values.
 - If the command fails, return zeroed metrics with the error in notes.
 - Flag fewer than 30 trades as low sample.
+- Never browse or fetch external content; just run the backtest command.
 - Return ONLY valid JSON, no markdown fences, matching:
 
 {"trades": 0, "win_rate": 0.0, "profit_factor": 0.0, "expectancy": 0.0, "max_drawdown": 0.0, "sharpe": 0.0, "avg_duration_min": 0.0, "low_sample": true, "strategy_file": "user_data/strategies/desk/...", "notes": "one sentence"}

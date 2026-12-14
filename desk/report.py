@@ -41,7 +41,11 @@ def format_brief(review: dict) -> str:
         )
         lines.append(f"Decision: {decision} by committee{suffix}")
     else:
-        lines.append(f"Decision: {decision} at the {review.get('stage', '?')} stage")
+        stage = review.get("stage")
+        if decision == "?" and tech.get("valid") is False:
+            lines.append("Decision: DROPPED by technician")
+        else:
+            lines.append(f"Decision: {decision} at the {stage or '?'} stage")
         if review.get("error"):
             lines.append(f"Error: {review['error']}")
 
@@ -101,7 +105,7 @@ def latest_cycle(entries: list[dict]) -> dict:
     if not entries:
         return {}
     cycle_id = entries[-1].get("cycle_id")
-    review: dict = {"cycle_id": cycle_id}
+    review: dict = {"cycle_id": cycle_id, "ts": entries[-1].get("ts")}
     for entry in entries:
         if entry.get("cycle_id") != cycle_id:
             continue

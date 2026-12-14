@@ -62,21 +62,34 @@ def test_format_brief_handles_early_veto():
     assert "Backtest: not run" in text
 
 
+def test_format_brief_handles_technician_drop():
+    review = {
+        "cycle_id": "y",
+        "technician": {"pair": "TRUMP/USDC:USDC", "side": "long", "valid": False},
+    }
+    text = format_brief(review)
+    assert "TRUMP/USDC:USDC  LONG" in text
+    assert "Decision: DROPPED by technician" in text
+
+
 def test_latest_cycle_parses_journal_entries():
     entries = [
         {
+            "ts": "2026-12-13T20:00:00+00:00",
             "cycle_id": "c0",
             "stage": "committee",
             "status": "agree",
             "payload": {"decision": "agree"},
         },
         {
+            "ts": "2026-12-13T20:01:00+00:00",
             "cycle_id": "c1",
             "stage": "technician",
             "status": "ok",
             "payload": {"agent": "desk-technician", "output": '{"valid": true, "pair": "BTC/USDC:USDC", "side": "long"}'},
         },
         {
+            "ts": "2026-12-13T20:02:00+00:00",
             "cycle_id": "c1",
             "stage": "committee",
             "status": "veto",
@@ -86,6 +99,7 @@ def test_latest_cycle_parses_journal_entries():
     review = latest_cycle(entries)
     assert review["technician"]["valid"] is True
     assert review["committee"]["decision"] == "veto"
+    assert review["ts"] == "2026-12-13T20:02:00+00:00"
 
 
 def test_latest_cycle_empty():

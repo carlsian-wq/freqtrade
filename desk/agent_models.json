@@ -1,0 +1,39 @@
+{
+  "comment": "Ordered model preferences per desk agent. AgentHealth probes them in order and points the agent at the first one that answers; the first online entry is kept/restored automatically. Update together with the roster table in FT-OPERATIONS.md.",
+  "agents": {
+    "desk-scout": [
+      "opencode/nemotron-3.5-lightning-free",
+      "opencode/muse-ember-1.1-free#max",
+      "opencode/subq-savant-1.4-free#max",
+      "opencode/deepseek-v4.1-flash-free#high",
+      "opencode/tidepool-alpha-free#high"
+    ],
+    "desk-technician": [
+      "opencode/muse-ember-1.1-free#max",
+      "opencode/subq-savant-1.4-free#max",
+      "opencode/nemotron-3.5-lightning-free",
+      "opencode/deepseek-v4.1-flash-free#high"
+    ],
+    "desk-backtester": [
+      "opencode/subq-savant-1.4-free#max",
+      "opencode/nemotron-3.5-lightning-free",
+      "opencode/muse-ember-1.1-free#max"
+    ],
+    "desk-sentiment": [
+      "nvidia/nvidia/nemotron-3-nano-omni-30b-a3b-reasoning",
+      "opencode/mimo-v2.6-flash-free",
+      "opencode/muse-ember-1.1-free#max",
+      "opencode/nemotron-3.5-lightning-free"
+    ],
+    "desk-committee": [
+      "opencode/muse-ember-1.1-free#max",
+      "opencode/subq-savant-1.4-free#max",
+      "opencode/nemotron-3.5-lightning-free"
+    ],
+    "desk-executor": [
+      "opencode/nemotron-3.5-lightning-free",
+      "opencode/muse-ember-1.1-free#max",
+      "opencode/subq-savant-1.4-free#max"
+    ]
+  }
+}

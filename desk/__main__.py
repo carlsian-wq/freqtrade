@@ -9,11 +9,12 @@ from dataclasses import replace
 from datetime import datetime, timezone
 from pathlib import Path
 
+from .agent_health import AgentHealth
 from .agent_runner import AgentRunner
 from .backtest import run_backtest
 from .config import DeskConfig
 from .ft_api import FreqtradeAPI
-from .journal import DecisionJournal
+from .journal import DecisionJournal, new_cycle_id
 from .orchestrator import Orchestrator
 from .report import format_brief, latest_cycle
 from .schedule import match_scan, upcoming_events
@@ -100,12 +101,27 @@ def build_parser() -> argparse.ArgumentParser:
     schedule.add_argument("--days", type=int, default=7)
     schedule.add_argument("--submit", action="store_true")
     schedule.add_argument("--refresh", action="store_true")
+    schedule.add_argument(
+        "--ensure-agents",
+        action="store_true",
+        help="health-check agent models and swap offline ones before the cycle",
+    )
+
+    health = sub.add_parser("agent-check", help="probe desk agent models and swap offline ones")
+    health.add_argument("--apply", action="store_true", help="rewrite agent files (default: check only)")
+    health.add_argument("--json", action="store_true", help="raw JSON output")
+    health.add_argument("--timeout", type=int, default=120, help="per-probe timeout in seconds")
 
     sub.add_parser("status", help="print balance and open trades")
     return parser
 
 
 def main(argv: list[str] | None = None) -> int:
+    # Agent text can contain characters the Windows console codepage cannot
+    # encode (e.g. a non-breaking hyphen); never crash on printing.
+    for stream in (sys.stdout, sys.stderr):
+        if hasattr(stream, "reconfigure"):
+            stream.reconfigure(encoding="utf-8", errors="replace")
     args = build_parser().parse_args(argv)
     config = DeskConfig.from_env()
 
@@ -138,6 +154,28 @@ def main(argv: list[str] | None = None) -> int:
             return 1
         print(format_brief(review))
         return 0
+    if args.command == "agent-check":
+        result = AgentHealth(timeout=args.timeout).check(apply=args.apply)
+        if args.apply:
+            DecisionJournal(config.journal_path).append(
+                cycle_id=new_cycle_id(),
+                stage="agent_health",
+                status="ok" if not result["offline"] else "warning",
+                payload=result,
+            )
+        if args.json:
+            print(json.dumps(result, indent=2))
+        else:
+            for item in result["agents"]:
+                print(
+                    f"{item['agent']}: {item['action']} "
+                    f"({item['current']} -> {item['target'] or 'none'})"
+                )
+            print(
+                f"{result['checked']} checked, {len(result['swapped'])} swapped, "
+                f"{len(result['offline'])} offline"
+            )
+        return 0 if not result["offline"] else 1
     if args.command == "schedule":
         now = datetime.now(timezone.utc)
         if args.list or not (args.check or args.run):
@@ -150,6 +188,18 @@ def main(argv: list[str] | None = None) -> int:
         print(f"scan window: {event.description} at {event.when_pacific:%Y-%m-%d %H:%M %Z}")
         if args.check:
             return 0
+        if args.ensure_agents:
+            health = AgentHealth().check(apply=True)
+            DecisionJournal(config.journal_path).append(
+                cycle_id=new_cycle_id(),
+                stage="agent_health",
+                status="ok" if not health["offline"] else "warning",
+                payload=health,
+            )
+            print(
+                f"Agent check: swapped {health['swapped'] or 'none'}; "
+                f"offline {health['offline'] or 'none'}"
+            )
         result = _orchestrator(config).cycle(
             load_watchlist(DEFAULT_WATCHLIST),
             submit=args.submit,

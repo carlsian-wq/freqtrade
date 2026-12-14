@@ -1,7 +1,7 @@
 ---
 description: Writes thesis and invalidation for a pre-screened pair shortlist
 mode: all
-model: opencode/deepseek-v4.1-flash-free#high
+model: opencode/nemotron-3.5-lightning-free
 permissions:
   - action: edit
     resource: "*"
@@ -30,6 +30,8 @@ Rules:
 - Never place orders.
 - Never ask questions: you cannot receive a reply. The snapshot is the input.
 - Use only the provided snapshot. Do not fetch external market data.
+- External news or social research is desk-sentiment's job, not yours: do not
+  open browser pages or web tools even if the session offers them.
 - If a pair's data is contradictory, still return it with an invalidation that says so.
 - Return ONLY valid JSON, no markdown fences, matching:
 

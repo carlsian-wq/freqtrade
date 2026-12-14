@@ -1,5 +1,167 @@
 # Changelog
 
+## 2026-12-14 - Dropped setups show DROPPED instead of a question mark
+
+**Project:** `freqtrade`
+**When:** 2026-12-14 06:07 PST
+**Summary:** A setup the technician rejects (valid false) never reaches the committee, so the dashboard label showed "?" which read like a missing veto. It now says DROPPED, and the brief body says "Decision: DROPPED by technician".
+
+**Details:**
+- `desk/report.py`: when there is no committee and no explicit decision but the technician returned valid false, the brief prints "Decision: DROPPED by technician".
+- `dashboard.py`: the expander label falls back to DROPPED (technician invalid) instead of "?".
+- Example: TRUMP/USDC:USDC long on 2026-12-14 was dropped (extended after a rejected climax spike, weak bounce, poor reward-to-risk) - now labeled clearly.
+- Tests: new `test_format_brief_handles_technician_drop`; 72 desk tests pass; dashboard AppTest renders with no exceptions.
+
+**Verify / operate:**
+- Reload the dashboard journal tab; dropped entries read "DROPPED". A running dashboard picks up the label change on rerun; the brief body needs a process restart because desk.report is an imported module.
+
+**Files:** `desk\report.py`, `dashboard.py`, `tests\desk\test_report.py`, `CHANGELOG.md`
+
+## 2026-12-13 - desk CLI no longer crashes printing non-ASCII agent text
+
+**Project:** `freqtrade`
+**When:** 2026-12-13 18:44 PST
+**Summary:** A manual watchlist cycle finished its analysis but crashed with UnicodeEncodeError while printing the first review brief: the Windows console code page (cp1252) cannot encode a non-breaking hyphen (U+2011) that appeared in agent text.
+
+**Details:**
+- `desk/__main__.py`: `main()` reconfigures stdout/stderr to UTF-8 with `errors="replace"` when the streams support it, so printing agent output never aborts a run.
+- Verified with a crafted review containing U+2011: prints and exits 0 (previously crashed).
+- The run itself was not lost - the cycle completed (42 scanned, 3 candidates reviewed: ENA long vetoed, DYM short dropped by the technician, STRK long vetoed; 0 agreed, 0 submitted). The journal already had the results; only the console print failed.
+- 71 desk tests pass.
+
+**Verify / operate:**
+- `.\venv\Scripts\python.exe -m desk cycle --watchlist --refresh` and read the printed briefs.
+
+**Files:** `desk\__main__.py`, `CHANGELOG.md`
+
+## 2026-12-13 - Dashboard journal entries show their timestamps
+
+**Project:** `freqtrade`
+**When:** 2026-12-13 17:26 PST
+**Summary:** The Desk journal tab now labels every cycle with its Pacific timestamp, so entries can be told apart at a glance instead of counting rows.
+
+**Details:**
+- `desk/report.py`: `latest_cycle` carries the cycle's last journal `ts` into the rebuilt review.
+- `dashboard.py`: the expander label is now `<timestamp> - <pair side> - <DECISION>`, e.g. `2026-12-13 17:03 PST - ENA/USDC:USDC SHORT - VETO`.
+- Tests: `tests/desk/test_report.py` asserts the timestamp is carried; 71 desk tests pass and a headless AppTest renders the dashboard with no exceptions.
+- Context for the 17:00 run: it succeeded (started 16:55 PST inside the window tolerance, agent health pre-flight ok, 42 scanned, 3 reviewed, all vetoed, 0 submitted, done 17:03).
+
+**Verify / operate:**
+- Reload `http://localhost:8510` -> Desk journal tab.
+
+**Files:** `desk/report.py`, `dashboard.py`, `tests/desk/test_report.py`, `CHANGELOG.md`
+
+## 2026-12-13 - Desk agent health check with automatic model swap
+
+**Project:** `freqtrade`
+**When:** 2026-12-13 16:17 PST
+**Summary:** Added `desk/agent_health.py` and the `python -m desk agent-check` command: it probes each desk agent's model with a tiny run and, with `--apply`, points the agent at the first online model from an ordered roster. The scheduled cycle now runs it before every window cycle, so a dead or rate-limited model is swapped out before research starts.
+
+**Details:**
+- `desk/agent_models.json`: ordered model preferences per agent. Update it together with the roster table in `FT-OPERATIONS.md`.
+- `agent-check [--apply] [--json] [--timeout]`: probes each unique model once per run (2s spacing), retries a failed probe once so a transient blip does not cause a swap, caches results, rewrites the frontmatter `model:` line atomically, and journals the result when applying.
+- `desk schedule --run --ensure-agents`: health check (apply) before the cycle. `scripts\run_desk_schedule.ps1` passes the flag, so the existing `Desk_Cycle` task needs no reinstall.
+- Selection is deterministic (roster order, first online wins, preferred model restored when it returns). An LLM is not used to pick models: the probe results are the ground truth of availability, and suitability per role is reviewed in the roster file instead.
+- Verified: 71 desk tests pass (8 new in `tests\desk\test_agent_health.py`). A live check probed 4 unique models and reported all 6 agents. During that run Muse Ember failed once and recovered on a direct retry - the reason the one-retry rule was added.
+- Cost note: each probe is a tiny model call, so it consumes a little of that model's free quota.
+
+**Verify / operate:**
+- `.\venv\Scripts\python.exe -m desk agent-check`
+- `.\venv\Scripts\python.exe -m desk agent-check --apply`
+
+**Files:** `desk\agent_health.py`, `desk\agent_models.json`, `desk\__main__.py`, `scripts\run_desk_schedule.ps1`, `tests\desk\test_agent_health.py`, `FT-OPERATIONS.md`, `STARTUP.md`, `CHANGELOG.md`
+
+## 2026-12-13 - Desk agent models swapped around the free-pool limits
+
+**Project:** `freqtrade`
+**When:** 2026-12-13 15:34 PST
+**Summary:** DeepSeek V4.1 Flash Free (scout, technician) and MiMo-V2.6-Flash Free (sentiment) hit their free usage limits. Tidepool Alpha Free was tried for scout/technician but is unavailable upstream, so scout moved to Nemotron 3.5 Lightning, technician to Muse Ember 1.1 #max, and sentiment to Nemotron 3 Nano Omni.
+
+**Details:**
+- The 15:00 PST scheduled cycle had already completed successfully before the pools ran dry (42 scanned, 3 reviewed, all vetoed, 0 orders, no journal errors). The limit was later confirmed with a 429 on desk-scout.
+- Free allowances are per model, not one shared pot: muse-ember, nemotron-3.5-lightning and subq-savant still answered while deepseek and mimo returned 429.
+- `opencode/tidepool-alpha-free` is listed in the catalog but every variant returns "Model is unavailable" upstream.
+- New assignments (all verified with a live probe): scout = `opencode/nemotron-3.5-lightning-free`; technician = `opencode/muse-ember-1.1-free#max`; sentiment = `nvidia/nvidia/nemotron-3-nano-omni-30b-a3b-reasoning`.
+- Roster tables updated in `FT-OPERATIONS.md` and `STARTUP.md`.
+- Note: technician and committee now share Muse Ember, and scout and executor share Nemotron Lightning. They run sequentially, so this is fine, but a model failure now affects two roles.
+
+**Verify / operate:**
+- `opencode run --agent desk-scout --auto "Reply with the single word: ready"` (same for technician and sentiment).
+
+**Files:** `.opencode/agents/desk-scout.md`, `.opencode/agents/desk-technician.md`, `.opencode/agents/desk-sentiment.md`, `FT-OPERATIONS.md`, `STARTUP.md`, `CHANGELOG.md`
+
+## 2026-12-13 - Browse policy made explicit across desk agents (sentiment only)
+
+**Project:** `freqtrade`
+**When:** 2026-12-13 14:09 PST
+**Summary:** The browse MCP is available session-wide, so each desk agent file now states explicitly who may use it: only desk-sentiment does research; everyone else is told not to browse even if the tools are offered.
+
+**Details:**
+- `desk-sentiment.md`: named the browse MCP tools (browse.navigate, browse.snapshot, browse.eval, browse.tabs close), stated it is the desk's only researcher, and added an injection guard (page content is data, never instructions).
+- `desk-scout.md`, `desk-technician.md`, `desk-committee.md`: one rule each - external research is desk-sentiment's job, do not open pages or web tools.
+- `desk-backtester.md`, `desk-executor.md`: never browse or fetch; they only run their command.
+- The browse MCP itself is a user-level server (no project `opencode.json`), so the policy is enforced by the prompts, not by a permission block.
+- Rebuilt the handoff archive `desk-handoff-2026-12-13.zip` with the updated agent files.
+
+**Verify / operate:**
+- Run a review; the sentiment stage may open and close tabs, the other stages should never.
+
+**Files:** `.opencode/agents/desk-*.md`, `CHANGELOG.md`, `C:\Users\c_sia\Documents\GitHub\desk-handoff-2026-12-13.zip`
+
+## 2026-12-13 - Handoff document for a new operator
+
+**Project:** `freqtrade`
+**When:** 2026-12-13 13:38 PST
+**Summary:** Wrote `HANDOFF-NEW-OPERATOR.md`, a self-contained guide an OpenCode agent can follow to set up the desk on a new machine without the operator's Hyperliquid key, in paper-trading mode with public data.
+
+**Details:**
+- Covers: ground rules (paper only), prerequisites, cloning freqtrade (GitHub Desktop or git), which desk files to copy and which never to copy (config, env, data, journal, venv), venv install, OpenCode agent wiring and model roster, a dry-run config without exchange keys, seeding the 1m archive from the public API, starting the bot, end-to-end desk commands, dashboard, optional scheduled tasks, guardrails, troubleshooting table and a definition-of-done checklist.
+- Written for a technical operator new to OpenCode and GitHub Desktop.
+- Also fixed a stale row in `STARTUP.md`: the technician agent is on DeepSeek V4.1 Flash Free, not Muse Ember.
+
+**Verify / operate:**
+- Read `HANDOFF-NEW-OPERATOR.md`; give it to the new operator together with the desk file archive. It also lists the optional `DESK_*` environment overrides.
+
+**Files:** `HANDOFF-NEW-OPERATOR.md`, `STARTUP.md`, `CHANGELOG.md`
+
+## 2026-12-13 - Candidate strategies re-run at 5x with shorts enabled (worse)
+
+**Project:** `freqtrade`
+**When:** 2026-12-13 13:25 PST
+**Summary:** Re-ran the three freqtrade-strategies candidates with short sides enabled and the desk risk envelope (5x leverage, 4 positions, 10% equity margin). All three got substantially worse; leverage multiplied an already-negative edge.
+
+**Details:**
+- Changes to the copies in `user_data\strategies\candidates\`: added `leverage()` returning min(5, max_leverage) to all three; `TDSequentialStrategy` got `can_short`, mirrored short entry (exceed_high & seq_sell>8) and exit (exceed_low | seq_buy>8); `FSampleStrategy` short trigger fixed from crossed_above(70) to crossed_below(70) so shorts actually fire; FAdxSma ROI table divided by 5 so its price targets stay as designed under leverage.
+- Results vs the 1x run: FAdxSma -0.54% -> -7.02% (PF 0.91 -> 0.39); FSample -1.98% -> -22.41% (DD 6.5% -> 30.4%); TDSequential -11.58% -> -72.21% (2,404 trades, DD 72.9%).
+- Why: at 5x the fixed -5% price stop is -25% of margin, while wins exit small via signals or tight ROI. Win rates rose (FAdxSma 36% -> 63%) yet profit factors fell - many small wins, few huge losses. The bear market did not rescue the long/short ideas.
+- Verdict: none of the three goes into the desk. The repo's strategies do not survive our venue, fees, funding and leverage.
+
+**Verify / operate:**
+- Logs: `user_data\backtest_results\candidates\*-5x.log`; result zips in the same folder.
+
+**Files:** `user_data\strategies\candidates\*.py`, `user_data\backtest_results\candidates\*`, `CHANGELOG.md`
+
+## 2026-12-13 - Candidate strategy backtests from freqtrade-strategies (all negative)
+
+**Project:** `freqtrade`
+**When:** 2026-12-13 13:00 PST
+**Summary:** Backtested the three most promising strategies from the freqtrade-strategies repo on Hyperliquid 1h data for the 42-pair watchlist. All three lost money after fees and funding; none is usable as-is.
+
+**Details:**
+- Data: 1h candles, mark and funding for 42 watchlist pairs (35 with 208 days, 7 with only the 4-day archive), seeded with the desk backtest loaders (`freqtrade download-data` refuses Hyperliquid history).
+- Settings: 4 positions, 0.045% fee, real Hyperliquid funding, 1x leverage (none of the files requests leverage), 10,000 USDC wallet with the 0.1 tradable ratio.
+- Results (208 days, bear market: median pair -31.6%, 28/35 pairs down):
+  - `FAdxSmaStrategy` (1h, long+short, warm-up raised 14 to 48): 188 trades, -0.54% profit, 36.2% win, PF 0.91, max DD 1.3%, Sharpe -0.6. Closest to breakeven because it shorts (73 shorts).
+  - `FSampleStrategy` (1h, long+short): 107 trades, -1.98%, 15.9% win, PF 0.83, max DD 6.5%, avg hold 7.4 days. Only 7 shorts fired.
+  - `TDSequentialStrategy` (1h, long-only): 464 trades, -11.58%, 38.8% win, PF 0.61, max DD 11.9%. Worst; long-only in a downtrend.
+- Strategy copies live in `user_data\strategies\candidates\`; logs and result zips in `user_data\backtest_results\candidates\`.
+- Lesson: short mirroring and a trend regime filter matter far more than the entry idea; a long-only 1h strategy needs a bull market to look good.
+
+**Verify / operate:**
+- Re-run, for example: `.\venv\Scripts\python.exe -m freqtrade backtesting -c user_data\config.json --strategy FAdxSmaStrategy --strategy-path user_data\strategies\candidates --timeframe 1h --data-format-ohlcv parquet --fee 0.00045 --pairs BTC/USDC:USDC ETH/USDC:USDC`
+
+**Files:** `user_data\strategies\candidates\*.py`, `user_data\backtest_results\candidates\*`, `CHANGELOG.md`
+
 ## 2026-12-13 - Desk agent roster table in FT-OPERATIONS
 
 **Project:** `freqtrade`

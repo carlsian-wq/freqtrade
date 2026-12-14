@@ -222,6 +222,11 @@ with tab_desk:
     for review in reviews:
         brief = format_brief(review)
         headline = brief.splitlines()[0] if brief else str(review.get("cycle_id", "?"))
-        decision = str((review.get("committee") or {}).get("decision") or "?")
-        with st.expander(f"{headline} - {decision.upper()}"):
+        decision = str((review.get("committee") or {}).get("decision") or "")
+        if not decision:
+            technician = review.get("technician") or {}
+            decision = "dropped" if technician.get("valid") is False else "?"
+        stamp = _pacific(review.get("ts"))
+        label = " - ".join(part for part in (stamp, headline, decision.upper()) if part)
+        with st.expander(label):
             st.markdown(brief.replace("\n", "  \n"))

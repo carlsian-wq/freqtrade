@@ -118,6 +118,11 @@ Credentials are in `user_data\config.json` (`api_server.username` / `password`).
 .\venv\Scripts\python.exe -m desk schedule --check
 .\venv\Scripts\python.exe -m desk schedule --run --refresh
 
+# Agent health: probe each desk agent's model, swap offline ones
+.\venv\Scripts\python.exe -m desk agent-check
+.\venv\Scripts\python.exe -m desk agent-check --apply
+.\venv\Scripts\python.exe -m desk agent-check --json
+
 # Deterministic backtest of a setup: converts the 1m archive to Freqtrade
 # data, generates a strategy, runs backtesting with fees and funding.
 .\venv\Scripts\python.exe -m desk backtest --pair BTC/USDC:USDC --side long --stop 0.02 --entry-low 47550 --entry-high 47750 --target 48264
@@ -146,7 +151,9 @@ set now; restart the bot after changing it).
 
 `schedule` flags: `--list` (upcoming windows in Pacific), `--check` (exit 0
 inside a window), `--run` (run a cycle inside a window), `--days`, `--submit`,
-`--refresh`.
+`--refresh`, `--ensure-agents` (probe agent models and swap offline ones
+before the cycle; `scripts\run_desk_schedule.ps1` already passes it, so every
+scheduled window self-heals first).
 
 `backtest` flags: `--setup` (technician JSON file) or `--pair`, `--side`,
 `--stop`, `--entry-low`, `--entry-high`, `--target`; plus `--timeframe`
@@ -191,10 +198,10 @@ Last verified 2026-12-13. Every desk agent is on a free model right now.
 
 | Agent | Job | Model | Defined in |
 |---|---|---|---|
-| `desk-scout` | thesis + invalidation for each screened candidate | `opencode/deepseek-v4.1-flash-free#high` | `.opencode/agents/desk-scout.md` |
-| `desk-technician` | entry zone, stop, targets | `opencode/deepseek-v4.1-flash-free#high` | `.opencode/agents/desk-technician.md` |
+| `desk-scout` | thesis + invalidation for each screened candidate | `opencode/nemotron-3.5-lightning-free` | `.opencode/agents/desk-scout.md` |
+| `desk-technician` | entry zone, stop, targets | `opencode/muse-ember-1.1-free#max` | `.opencode/agents/desk-technician.md` |
 | `desk-backtester` | runs `desk backtest`, reports metrics | `opencode/subq-savant-1.4-free#max` | `.opencode/agents/desk-backtester.md` |
-| `desk-sentiment` | news + social score (browser tools for X/news) | `opencode/mimo-v2.6-flash-free` | `.opencode/agents/desk-sentiment.md` |
+| `desk-sentiment` | news + social score (browser tools for X/news) | `nvidia/nvidia/nemotron-3-nano-omni-30b-a3b-reasoning` | `.opencode/agents/desk-sentiment.md` |
 | `desk-committee` | agree or veto the setup | `opencode/muse-ember-1.1-free#max` | `.opencode/agents/desk-committee.md` |
 | `desk-executor` | submits the approved plan once through the risk guard | `opencode/nemotron-3.5-lightning-free` | `.opencode/agents/desk-executor.md` |
 
@@ -204,6 +211,13 @@ error. To replace it: pick an available model from the OpenCode model list,
 edit the `model:` line in that agent's file, update this table, and re-run a
 review to confirm. Suffixes (`#high`, `#max`) are reasoning variants; the model
 must exist with that variant or the call fails.
+
+`desk agent-check` automates that: it probes the models in
+`desk/agent_models.json` (ordered preferences per agent), reports which are
+online, and with `--apply` points each agent at the first online preference.
+When a preferred model comes back it is restored on the next run. It probes
+each model once per run with one retry, so it takes seconds per model; the
+scheduled cycle runs it first, inside the window.
 
 ## 5. Hyperliquid candle archive
 
