@@ -8,10 +8,13 @@ tags:
   - powershell
 lifecycle: permanent
 createdAt: '2026-12-14T02:46:45.476Z'
-updatedAt: '2026-12-14T02:46:45.476Z'
+updatedAt: '2026-12-14T02:46:46.132Z'
 alwaysLoad: false
 project: github-com-carlsian-wq-freqtrade
 projectName: freqtrade
+relatedTo:
+  - id: freqtrade-ai-perps-desk-build-state-b2b3ed4d
+    type: related-to
 memoryVersion: 1
 ---
 # Windows console UTF-8 rules
