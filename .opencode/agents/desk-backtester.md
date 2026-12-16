@@ -1,7 +1,7 @@
 ---
 description: Runs the deterministic backtest for a setup and reports the normalized metrics
 mode: all
-model: opencode/subq-savant-1.4-free#max
+model: nvidia/thinkingmachines/inkling-2-mini
 permissions:
   - action: edit
     resource: "*"

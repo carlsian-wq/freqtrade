@@ -39,9 +39,13 @@ class AgentRunner:
         self.cwd = Path(cwd)
         self.timeout = timeout
 
-    def command(self, agent: str, prompt: str) -> list[str]:
+    def command(self, agent: str, prompt: str, model: str | None = None) -> list[str]:
         exe = resolve_cli(shutil.which(self.opencode_bin) or self.opencode_bin)
-        cmd = [exe, "run", "--agent", agent, "--format", "json", "--archived", "--auto", prompt]
+        cmd = [exe, "run", "--agent", agent, "--format", "json", "--archived", "--auto"]
+        if model:
+            # Per-run override; the agent file keeps its own model.
+            cmd += ["-m", model]
+        cmd.append(prompt)
         if exe.lower().endswith((".cmd", ".bat")):
             cmd = ["cmd", "/c", *cmd]
         return cmd
@@ -54,20 +58,27 @@ class AgentRunner:
         env["VIRTUAL_ENV"] = str(ROOT / "venv")
         return env
 
-    def run(self, agent: str, prompt: str) -> str:
+    def run(
+        self,
+        agent: str,
+        prompt: str,
+        model: str | None = None,
+        timeout: int | None = None,
+    ) -> str:
+        limit = timeout or self.timeout
         try:
             proc = subprocess.run(
-                self.command(agent, prompt),
+                self.command(agent, prompt, model=model),
                 cwd=self.cwd,
                 env=self._env(),
                 capture_output=True,
                 text=True,
                 encoding="utf-8",
                 errors="replace",
-                timeout=self.timeout,
+                timeout=limit,
             )
         except subprocess.TimeoutExpired as exc:
-            raise AgentError(f"{agent} timed out after {self.timeout}s") from exc
+            raise AgentError(f"{agent} timed out after {limit}s") from exc
 
         if proc.returncode != 0:
             detail = (proc.stderr or proc.stdout or "").strip()[-800:]

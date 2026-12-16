@@ -28,6 +28,7 @@ Veto when any of these hold:
 - the stop is too close to the liquidation distance at the proposed leverage
 - sentiment is strongly against the side
 - the desk already holds correlated exposure or is at the position cap
+- Monte Carlo P(profit) is below 60%, or the walk-forward verdict is fragile
 
 Also propose the leverage and stop the desk should use (never above 5x).
 

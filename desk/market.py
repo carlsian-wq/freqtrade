@@ -6,6 +6,8 @@ from pathlib import Path
 
 import pandas as pd
 
+from .analytics import classify_regime
+
 ROOT = Path(__file__).resolve().parents[1]
 ARCHIVE_DIR = ROOT / "user_data" / "data" / "archive" / "hyperliquid" / "1m"
 
@@ -57,6 +59,14 @@ def snapshot(pair: str, hours: int = 24) -> dict:
         .dropna()
     )
     atr = _atr(hourly, 14)
+    # Regime reads the full archive, not just the 24h window, so EMA50 has history.
+    full_hourly = (
+        frame.set_index("open_time")
+        .resample("1h")
+        .agg({"open": "first", "high": "max", "low": "min", "close": "last", "volume": "sum"})
+        .dropna()
+    )
+    regime = classify_regime(full_hourly["close"], full_hourly["high"], full_hourly["low"])
     bars = [
         f"{ts.strftime('%m-%d %Hh')} O{row.open:.6g} H{row.high:.6g} "
         f"L{row.low:.6g} C{row.close:.6g} V{row.volume:.0f}"
@@ -71,6 +81,7 @@ def snapshot(pair: str, hours: int = 24) -> dict:
         "volume": volume,
         "atr": atr,
         "age_min": round(age_min, 1),
+        "regime": regime["label"],
         "hourly": bars,
     }
 
@@ -94,7 +105,8 @@ def snapshot_text(pair: str, hours: int = 24) -> str:
     header = (
         f"{snap['pair']} last={snap['last']:.6g} change_{hours}h={snap['change']:+.2%} "
         f"high={snap['high']:.6g} low={snap['low']:.6g} volume={snap['volume']:.0f} "
-        f"atr_1h={snap['atr']:.6g} archive_age={snap['age_min']:.0f}m"
+        f"atr_1h={snap['atr']:.6g} archive_age={snap['age_min']:.0f}m "
+        f"regime={snap['regime']}"
     )
     return "\n".join([header, "recent 1h bars:", *[f"  {bar}" for bar in snap["hourly"]]])
 
@@ -107,5 +119,5 @@ def snapshot_line(pair: str, hours: int = 24) -> str:
     return (
         f"{snap['pair']} last={snap['last']:.6g} chg={snap['change']:+.2%} "
         f"hi={snap['high']:.6g} lo={snap['low']:.6g} vol={snap['volume']:.0f} "
-        f"atr={snap['atr']:.6g} age={snap['age_min']:.0f}m"
+        f"atr={snap['atr']:.6g} age={snap['age_min']:.0f}m regime={snap['regime']}"
     )

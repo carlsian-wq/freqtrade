@@ -1,36 +1,45 @@
 {
-  "comment": "Ordered model preferences per desk agent. AgentHealth probes them in order and points the agent at the first one that answers; the first online entry is kept/restored automatically. Update together with the roster table in FT-OPERATIONS.md.",
+  "comment": "Ordered model preferences per desk agent. AgentHealth probes them in order and points the agent at the first one that answers; the first online entry is kept/restored automatically. Update together with the roster table in FT-OPERATIONS.md. Metered models (Cloudflare Workers AI) stay last and only on light stages.",
   "agents": {
     "desk-scout": [
+      "nvidia/poolside/laguna-xs-2.1",
       "opencode/nemotron-3.5-lightning-free",
       "opencode/muse-ember-1.1-free#max",
       "opencode/subq-savant-1.4-free#max",
       "opencode/deepseek-v4.1-flash-free#high",
-      "opencode/tidepool-alpha-free#high"
+      "opencode/tidepool-alpha-free#high",
+      "cloudflare-workers-ai/@cf/meta/llama-3.3-70b-instruct-fp8-fast"
     ],
     "desk-technician": [
+      "google/gemini-3-flash-preview#high",
       "opencode/muse-ember-1.1-free#max",
       "opencode/subq-savant-1.4-free#max",
       "opencode/nemotron-3.5-lightning-free",
       "opencode/deepseek-v4.1-flash-free#high"
     ],
     "desk-backtester": [
+      "nvidia/thinkingmachines/inkling-2-mini",
       "opencode/subq-savant-1.4-free#max",
       "opencode/nemotron-3.5-lightning-free",
-      "opencode/muse-ember-1.1-free#max"
+      "opencode/muse-ember-1.1-free#max",
+      "cloudflare-workers-ai/@cf/meta/llama-3.3-70b-instruct-fp8-fast"
     ],
     "desk-sentiment": [
-      "nvidia/nvidia/nemotron-3-nano-omni-30b-a3b-reasoning",
-      "opencode/mimo-v2.6-flash-free",
+      "nvidia/qwen/qwen4-35b-a3b",
       "opencode/muse-ember-1.1-free#max",
-      "opencode/nemotron-3.5-lightning-free"
+      "opencode/nemotron-3.5-lightning-free",
+      "opencode/flint-v1.1-free",
+      "nvidia/nvidia/nemotron-3-nano-omni-30b-a3b-reasoning",
+      "opencode/mimo-v2.6-flash-free"
     ],
     "desk-committee": [
+      "nvidia/z-ai/glm-5.3-flash",
       "opencode/muse-ember-1.1-free#max",
       "opencode/subq-savant-1.4-free#max",
       "opencode/nemotron-3.5-lightning-free"
     ],
     "desk-executor": [
+      "nvidia/minimaxai/minimax-m3.1-flash",
       "opencode/nemotron-3.5-lightning-free",
       "opencode/muse-ember-1.1-free#max",
       "opencode/subq-savant-1.4-free#max"

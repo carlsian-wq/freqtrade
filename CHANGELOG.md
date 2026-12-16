@@ -1,5 +1,131 @@
 # Changelog
 
+## 2026-12-15 - Cloudflare Llama moved from sentiment to light-stage fallbacks
+
+**Project:** `freqtrade`
+**When:** 2026-12-15 19:09 PST
+**Summary:** The metered Cloudflare Workers AI model was taken out of the sentiment and committee rosters and is now the last fallback only for the light stages (scout, backtester). Sentiment runs long browser loops and burns thousands of neurons per stage, so it should stay on zero-price models.
+
+**Details:**
+- Context: the 10k neurons/day Workers AI free allocation was measured at ~510 for just two one-word probes, because every agent call carries the full system prompt and each tool round-trip bills again.
+- `desk/agent_models.json`: removed `cloudflare-workers-ai/.../llama-3.3-70b-instruct-fp8-fast` from `desk-sentiment` and `desk-committee`; appended it as last fallback for `desk-scout` and `desk-backtester`.
+- The executor deliberately stays free-model only - it places orders.
+
+**Verify / operate:**
+- `.\venv\Scripts\python.exe -m desk agent-check` shows each chain.
+
+**Files:** `desk\agent_models.json`, `CHANGELOG.md`
+
+## 2026-12-15 - Cloudflare Workers AI connected; roster fallbacks added
+
+**Project:** `freqtrade`
+**When:** 2026-12-15 18:54 PST
+**Summary:** The Cloudflare Workers AI provider now works from OpenCode, and its Llama 3.3 70B was added as a last-resort fallback for sentiment and committee.
+
+**Details:**
+- Root cause of the earlier "Unauthorized" / "configure AI Gateway" errors: the AI Gateway is named `opencode-connect` (lowercase) while the config URL used `OpenCode-Connect`; the gateway path is case-sensitive. Also the desktop app inherited a pre-`CF_AIG_TOKEN` environment, so the token never reached the service.
+- Fix: the token was written literally into the global `opencode.jsonc` header (backup at `opencode.jsonc.bak` keeps the `{env:CF_AIG_TOKEN}` form), and both gateway URLs were renamed to `opencode-connect`. Config reloads live, so no restart was needed.
+- The deprecated `@cf/qwen/qwq-32b` entry (retired by Cloudflare 2026-11-20) was replaced with `@cf/google/gemma-4-26b-a4b-it`, which probes ok. `@cf/meta/llama-3.3-70b-instruct-fp8-fast` also probes ok.
+- `desk/agent_models.json`: `cloudflare-workers-ai/@cf/meta/llama-3.3-70b-instruct-fp8-fast` appended as the last fallback for `desk-sentiment` and `desk-committee`. Workers AI bills per token after Cloudflare's daily free allocation, so it is only reached when every free model is down.
+
+**Verify / operate:**
+- `opencode run -m cloudflare-workers-ai/@cf/meta/llama-3.3-70b-instruct-fp8-fast "ready"`
+
+**Files:** global `~/.config/opencode/opencode.jsonc` (not in the repo), `desk\agent_models.json`, `CHANGELOG.md`
+
+## 2026-12-15 - Desk agents moved to the six active Nvidia/Google models
+
+**Project:** `freqtrade`
+**When:** 2026-12-15 14:42 PST
+**Summary:** Replaced every desk agent model with the six models the operator confirmed active, keeping the previous models as fallbacks in the roster.
+
+**Details:**
+- Assignments: scout `nvidia/poolside/laguna-xs-2.1`; technician `google/gemini-3-flash-preview#high`; backtester `nvidia/thinkingmachines/inkling-2-mini`; sentiment `nvidia/qwen/qwen4-35b-a3b`; committee `nvidia/z-ai/glm-5.3-flash`; executor `nvidia/minimaxai/minimax-m3.1-flash`.
+- All six were probed from this shell first (all ok). Two were then tested in role: the technician with its `#high` variant, and sentiment end to end (Qwen4 used the browser tools and returned valid JSON in 32s).
+- `desk/agent_models.json`: each roster starts with the new primary, followed by the previous free models as fallbacks for the retry-with-fallback path.
+- Roster tables updated in `FT-OPERATIONS.md` and `STARTUP.md` (last verified 2026-12-15).
+
+**Verify / operate:**
+- `.\venv\Scripts\python.exe -m desk agent-check`
+- `opencode run --agent desk-sentiment --auto "Pair: BTC/USDC:USDC, side: long. Score the sentiment."`
+
+**Files:** `.opencode\agents\desk-*.md`, `desk\agent_models.json`, `FT-OPERATIONS.md`, `STARTUP.md`, `CHANGELOG.md`
+
+## 2026-12-15 - Nemotron 3 Ultra removed from sentiment (daily rate limit)
+
+**Project:** `freqtrade`
+**When:** 2026-12-15 07:39 PST
+**Summary:** Nemotron 3 Ultra Free hit its daily rate limit after barely any use, so it is out of the sentiment roster. desk-sentiment now runs on Muse Ember 1.1 #max, with Nemotron Lightning, Flint 1.1, Nano Omni and MiMo as fallbacks in that order.
+
+**Details:**
+- `desk-sentiment.md`: model is `opencode/muse-ember-1.1-free#max`.
+- `desk/agent_models.json`: removed `openrouter/nvidia/nemotron-3-ultra-550b-a55b:free` from the sentiment list.
+- Trade-off to watch: Muse Ember now serves technician, committee and sentiment. They run sequentially so this is fine, but a Muse outage hits three stages - the retry chain is what covers it.
+- Roster tables updated in `FT-OPERATIONS.md` and `STARTUP.md`.
+
+**Verify / operate:**
+- `.\venv\Scripts\python.exe -m desk agent-check` shows the sentiment chain.
+
+**Files:** `.opencode\agents\desk-sentiment.md`, `desk\agent_models.json`, `FT-OPERATIONS.md`, `STARTUP.md`, `CHANGELOG.md`
+
+## 2026-12-15 - Sentiment model replaced: Nemotron 3 Ultra, Nano Omni demoted
+
+**Project:** `freqtrade`
+**When:** 2026-12-15 07:10 PST
+**Summary:** Nemotron 3 Nano Omni was unreliable for sentiment (repeated multi-minute runs and hangs), so the sentiment agent now runs on Nemotron 3 Ultra 550B (OpenRouter free), with Muse Ember as the first fallback and Nano Omni at the bottom of the roster.
+
+**Details:**
+- Probed every free model of the catalog that had not been tried: Flint 1.1, Hy4 flash, Iceman and Nemotron 3 Ultra answered; GLM 5.3 (OpenRouter) returned a provider error.
+- In-role test with the real sentiment agent: Nemotron 3 Ultra 172s, Flint 1.1 293s - both valid JSON. Nemotron 3 Ultra wins on speed and reasoning size.
+- `desk-sentiment.md` model is now `openrouter/nvidia/nemotron-3-ultra-550b-a55b:free`.
+- `desk/agent_models.json` sentiment roster: Nemotron 3 Ultra, Muse Ember #max, Nemotron Lightning, Flint 1.1, Nano Omni, MiMo. The retry-with-fallback walk uses this order.
+- Roster tables updated in `FT-OPERATIONS.md` and `STARTUP.md`.
+
+**Verify / operate:**
+- `.\venv\Scripts\python.exe -m desk agent-check` shows the sentiment chain.
+
+**Files:** `.opencode\agents\desk-sentiment.md`, `desk\agent_models.json`, `FT-OPERATIONS.md`, `STARTUP.md`, `CHANGELOG.md`
+
+## 2026-12-15 - Retry-with-fallback for stalled agent stages
+
+**Project:** `freqtrade`
+**When:** 2026-12-15 06:04 PST
+**Summary:** An analysis stage that times out or errors now retries on the next model from the desk roster instead of burning the full 600s timeout, with a per-attempt cap. The executor is excluded so a timeout can never double-submit an order.
+
+**Details:**
+- Motivation: two sentiment stages on 2026-12-15 hung for 600s each with upstream "no ready backends" errors.
+- `AgentRunner.command/run` accept a per-run model override (`-m`) and a per-call timeout; the agent file keeps its own model.
+- `Orchestrator._agent` retries scout, technician, backtest, sentiment and committee stages across up to `DESK_AGENT_MAX_ATTEMPTS` (default 3) models from `desk/agent_models.json`, each attempt capped at `DESK_AGENT_ATTEMPT_TIMEOUT_SEC` (default 180s). A hung model costs ~3 minutes before a healthy one gets the same prompt.
+- The executor stage is never retried (double-submit safety), covered by a test.
+- Journal ok entries now record `model` and `attempts`.
+- Verified: 85 desk tests pass (4 new retry/safety tests) and a live `opencode run --agent desk-scout -m <model>` override works.
+- Follow-up fix (06:53 PST): the first attempt is now capped by the same 180s limit. The initial version only capped retries, so a hung first attempt still kept the 600s default - exposed by a 306s successful sentiment run on the MEME review.
+
+**Verify / operate:**
+- Watch `user_data\desk\journal.jsonl` for entries with `"attempts": 2` or more after an upstream failure.
+
+**Files:** `desk\config.py`, `desk\agent_runner.py`, `desk\agent_health.py`, `desk\orchestrator.py`, `tests\desk\test_orchestrator.py`, `FT-OPERATIONS.md`, `STARTUP.md`, `CHANGELOG.md`
+
+## 2026-12-14 - Backtest analytics: walk-forward, Monte Carlo, regime label
+
+**Project:** `freqtrade`
+**When:** 2026-12-14 18:31 PST
+**Summary:** Added `desk/analytics.py` and wired it in: every desk backtest now reports walk-forward stability and Monte Carlo confidence, and every market snapshot carries a 1h regime label (trend_up / trend_down / range). The committee vetoes fragile results.
+
+**Details:**
+- Walk-forward: trades split into 4 chronological windows (out-of-sample style, since the setup encoding is fixed), reporting per-window expectancy, win rate and profit factor, plus a consistency share and verdict (stable / mixed / fragile).
+- Monte Carlo: 2000 seeded bootstrap resamples, reporting P(profit), P(ruin at 20% drawdown), return percentiles (5/50/95) and drawdown percentiles.
+- Regime: `classify_regime` uses EMA20 slope, price vs EMA50 and ATR% (threshold based, no sklearn). The snapshot reads the full archive so EMA50 has history; the label appears in scan lines and the candidate JSON the scout and technician receive.
+- Committee: new veto rule - Monte Carlo P(profit) below 60% or a fragile walk-forward verdict.
+- Ideas adapted from MaverickMCP's backtesting analysis (MIT license), reimplemented for this desk.
+- Verified end-to-end with a real BTC backtest: regime trend_down, walk-forward stable (75% consistency), Monte Carlo P(profit) 70%, 95% drawdown 8.1%. 82 desk tests pass (11 new in `tests\desk\test_analytics.py`).
+
+**Verify / operate:**
+- `.\venv\Scripts\python.exe -m desk backtest ...` now includes `walk_forward` and `monte_carlo` in the JSON.
+- `.\venv\Scripts\python.exe -m desk scan ...` lines end with `regime=...`.
+
+**Files:** `desk\analytics.py`, `desk\backtest.py`, `desk\market.py`, `desk\screen.py`, `desk\report.py`, `.opencode\agents\desk-committee.md`, `tests\desk\test_analytics.py`, `FT-OPERATIONS.md`, `STARTUP.md`, `CHANGELOG.md`
+
 ## 2026-12-14 - Dropped setups show DROPPED instead of a question mark
 
 **Project:** `freqtrade`

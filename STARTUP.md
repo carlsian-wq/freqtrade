@@ -58,17 +58,19 @@ Command reference for everything runnable: `FT-OPERATIONS.md`.
 - Journal: `user_data/desk/journal.jsonl` (gitignored).
 - Dashboard: `dashboard.py` on port 8510 (`streamlit run dashboard.py --server.port 8510`).
 - Agent health: `python -m desk agent-check [--apply]` probes the models in `desk/agent_models.json` and swaps offline ones; scheduled cycles run it first (`--ensure-agents`).
+- Agent retries: analysis stages fall back to the next model in `desk/agent_models.json` on a timeout or error (180s per attempt, max 3); the executor never retries.
+- Backtest analytics: `desk/analytics.py` adds walk-forward stability and seeded Monte Carlo to every backtest result, and a 1h regime label (trend_up / trend_down / range) to every market snapshot.
 - Risk guard: 5x leverage, 10% of equity as total margin (split over 4 slots), 4 positions, 2.5% risk per trade.
 - Agent definitions: `.opencode/agents/desk-*.md`.
 
 | Agent | Role | Free model |
 |-------|------|------------|
-| `desk-scout` | market scan and ranking | Nemotron 3.5 Lightning Free |
-| `desk-technician` | setup, entry, stop, targets | Muse Ember 1.1 Free #max |
-| `desk-backtester` | strategy encode and backtest | SubQ Savant 1.4 Free #max |
-| `desk-sentiment` | news and social score | Nemotron 3 Nano Omni (nvidia) |
-| `desk-committee` | agree or veto | Muse Ember 1.1 Free #max |
-| `desk-executor` | submit the approved plan | Nemotron 3.5 Lightning Free |
+| `desk-scout` | market scan and ranking | Laguna XS 2.1 (nvidia) |
+| `desk-technician` | setup, entry, stop, targets | Gemini 3 Flash Preview #high |
+| `desk-backtester` | strategy encode and backtest | Inkling 2 Mini (nvidia) |
+| `desk-sentiment` | news and social score | Qwen4 35B-A3B (nvidia) |
+| `desk-committee` | agree or veto | GLM-5.3-Flash (nvidia) |
+| `desk-executor` | submit the approved plan | MiniMax-M3.1-Flash (nvidia) |
 
 ## Next steps
 

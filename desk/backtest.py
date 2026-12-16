@@ -23,6 +23,7 @@ from pathlib import Path
 import pandas as pd
 import requests
 
+from .analytics import extract_returns, monte_carlo, walk_forward
 from .market import load_1m
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -456,7 +457,7 @@ def run_backtest(
     stats = (payload.get("strategy") or {}).get(class_name)
     if not stats:
         raise BacktestError(f"no stats for {class_name} in backtest result")
-    return normalize_metrics(
+    metrics = normalize_metrics(
         stats,
         strategy_name=class_name,
         strategy_file=strategy_path,
@@ -468,3 +469,7 @@ def run_backtest(
         history_source=history_source,
         bars=len(candles),
     )
+    returns = extract_returns(stats.get("trades") or [])
+    metrics["walk_forward"] = walk_forward(returns)
+    metrics["monte_carlo"] = monte_carlo(returns)
+    return metrics

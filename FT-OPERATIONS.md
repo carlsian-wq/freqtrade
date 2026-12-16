@@ -170,6 +170,11 @@ scheduled window self-heals first).
   overlap; if the API fails it falls back to the archive only.
 - Funding comes from Hyperliquid hourly funding history, with a constant
   fallback (0.0000125/hour) when the API is unavailable.
+- Each result also carries `walk_forward` (trades split into 4 chronological
+  windows: consistency, average expectancy, verdict stable/mixed/fragile) and
+  `monte_carlo` (2000 seeded bootstrap resamples: P(profit), P(ruin), return
+  and drawdown percentiles). The committee vetoes when P(profit) is below 60%
+  or the walk-forward verdict is fragile.
 
 Watchlist (`watchlist.json` in the repo root):
 - JSON list, or an object with `coins`, `pairs` or `watchlist`.
@@ -182,28 +187,37 @@ Watchlist (`watchlist.json` in the repo root):
   |24h change| >= 1%, 24h range >= 1.5x ATR, volume > 0). The scout only writes
   thesis and invalidation for that fixed shortlist, so the set is stable across
   runs; `passed` lists rejected pairs with reasons.
+- Each snapshot also carries a 1h regime label (trend_up / trend_down / range)
+  computed from the full archive (EMA20 slope, price vs EMA50, ATR%). It is
+  context for the scout and technician and does not change the chosen side.
 
 Desk environment overrides (`DESK_` variables, all optional):
 `DESK_FT_API_URL`, `DESK_FT_API_USER`, `DESK_FT_API_PASSWORD`,
 `DESK_JOURNAL_PATH`, `DESK_OPENCODE_BIN`, `DESK_AGENT_TIMEOUT_SEC` (default 600),
-`DESK_MAX_LEVERAGE`, `DESK_MAX_EQUITY_FRACTION`, `DESK_MAX_POSITIONS`,
-`DESK_MAX_RISK_PER_TRADE`, `DESK_SUBMIT_ORDERS`.
+`DESK_AGENT_ATTEMPT_TIMEOUT_SEC` (default 180), `DESK_AGENT_MAX_ATTEMPTS`
+(default 3), `DESK_MAX_LEVERAGE`, `DESK_MAX_EQUITY_FRACTION`,
+`DESK_MAX_POSITIONS`, `DESK_MAX_RISK_PER_TRADE`, `DESK_SUBMIT_ORDERS`.
 
 Agent calls run with `--auto` (non-denied permissions approved) and fail closed:
 a failed stage is journaled and the review returns a veto instead of crashing.
+Analysis stages (scout, technician, backtest, sentiment, committee) retry on
+the next model in `desk/agent_models.json` when an attempt times out or
+errors: each attempt is capped by `DESK_AGENT_ATTEMPT_TIMEOUT_SEC`, up to
+`DESK_AGENT_MAX_ATTEMPTS` models. The executor is never retried, so a timeout
+can never double-submit an order.
 
 ### Desk agent roster (model assignments)
 
-Last verified 2026-12-13. Every desk agent is on a free model right now.
+Last verified 2026-12-15.
 
 | Agent | Job | Model | Defined in |
 |---|---|---|---|
-| `desk-scout` | thesis + invalidation for each screened candidate | `opencode/nemotron-3.5-lightning-free` | `.opencode/agents/desk-scout.md` |
-| `desk-technician` | entry zone, stop, targets | `opencode/muse-ember-1.1-free#max` | `.opencode/agents/desk-technician.md` |
-| `desk-backtester` | runs `desk backtest`, reports metrics | `opencode/subq-savant-1.4-free#max` | `.opencode/agents/desk-backtester.md` |
-| `desk-sentiment` | news + social score (browser tools for X/news) | `nvidia/nvidia/nemotron-3-nano-omni-30b-a3b-reasoning` | `.opencode/agents/desk-sentiment.md` |
-| `desk-committee` | agree or veto the setup | `opencode/muse-ember-1.1-free#max` | `.opencode/agents/desk-committee.md` |
-| `desk-executor` | submits the approved plan once through the risk guard | `opencode/nemotron-3.5-lightning-free` | `.opencode/agents/desk-executor.md` |
+| `desk-scout` | thesis + invalidation for each screened candidate | `nvidia/poolside/laguna-xs-2.1` | `.opencode/agents/desk-scout.md` |
+| `desk-technician` | entry zone, stop, targets | `google/gemini-3-flash-preview#high` | `.opencode/agents/desk-technician.md` |
+| `desk-backtester` | runs `desk backtest`, reports metrics | `nvidia/thinkingmachines/inkling-2-mini` | `.opencode/agents/desk-backtester.md` |
+| `desk-sentiment` | news + social score (browser tools for X/news) | `nvidia/qwen/qwen4-35b-a3b` | `.opencode/agents/desk-sentiment.md` |
+| `desk-committee` | agree or veto the setup | `nvidia/z-ai/glm-5.3-flash` | `.opencode/agents/desk-committee.md` |
+| `desk-executor` | submits the approved plan once through the risk guard | `nvidia/minimaxai/minimax-m3.1-flash` | `.opencode/agents/desk-executor.md` |
 
 When a model is retired or renamed in OpenCode, the agent call fails and the
 review vetoes (fail-closed) - check `user_data\desk\journal.jsonl` for the

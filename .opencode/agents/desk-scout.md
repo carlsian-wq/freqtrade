@@ -1,7 +1,7 @@
 ---
 description: Writes thesis and invalidation for a pre-screened pair shortlist
 mode: all
-model: opencode/nemotron-3.5-lightning-free
+model: nvidia/poolside/laguna-xs-2.1
 permissions:
   - action: edit
     resource: "*"

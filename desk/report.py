@@ -72,6 +72,24 @@ def format_brief(review: dict) -> str:
     else:
         lines.append("Backtest: not run")
 
+    walk = review.get("walk_forward") or {}
+    if walk.get("windows"):
+        lines.append(
+            f"Walk-forward: {len(walk['windows'])} windows, "
+            f"consistency {walk['consistency']:.0%}, "
+            f"avg expectancy {_pct(walk['avg_expectancy'])} ({walk.get('verdict', '?')})"
+        )
+    monte = review.get("monte_carlo") or {}
+    if monte.get("iterations"):
+        ret = monte.get("total_return") or {}
+        dd = monte.get("max_drawdown") or {}
+        lines.append(
+            f"Monte Carlo: {monte['iterations']} runs, "
+            f"P(profit) {monte['prob_positive']:.0%}, "
+            f"median return {_pct(ret.get('p50'))}, "
+            f"95% drawdown {_pct(dd.get('p95'))} ({monte.get('verdict', '?')})"
+        )
+
     sentiment = review.get("sentiment") or {}
     if sentiment:
         summary = str(sentiment.get("summary") or "").strip()

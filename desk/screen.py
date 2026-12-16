@@ -10,7 +10,9 @@ Rules (all must pass to become a candidate):
 - 24h range >= 1.5x ATR(1h)
 - volume > 0
 
-Side is long for a positive 24h change, short for a negative one.
+Side is long for a positive 24h change, short for a negative one. The 1h
+regime label (trend_up / trend_down / range) rides along as context for the
+scout and technician; it does not change the side.
 """
 
 from __future__ import annotations
@@ -32,6 +34,7 @@ class ScreenResult:
     thesis: str
     invalidation: str
     reason: str | None
+    regime: str = "unknown"
 
     @property
     def is_candidate(self) -> bool:
@@ -42,6 +45,7 @@ class ScreenResult:
             "pair": self.pair,
             "side": self.side,
             "score": self.score,
+            "regime": self.regime,
             "thesis": self.thesis,
             "invalidation": self.invalidation,
         }
@@ -62,6 +66,7 @@ def screen_snapshot(snap: dict) -> ScreenResult:
     volume = float(snap.get("volume") or 0.0)
     atr = float(snap.get("atr") or 0.0)
     age = float(snap.get("age_min") or 0.0)
+    regime = str(snap.get("regime") or "unknown")
 
     if age > MAX_ARCHIVE_AGE_MIN:
         return ScreenResult(pair, None, 0.0, "", "", f"stale archive ({age:.0f}m old)")
@@ -86,13 +91,13 @@ def screen_snapshot(snap: dict) -> ScreenResult:
     mid = (high + low) / 2
     thesis = (
         f"{change:+.2%} over 24h on a {range_atr:.1f}x ATR range, "
-        f"last {last:.6g} in a {low:.6g}-{high:.6g} range"
+        f"last {last:.6g} in a {low:.6g}-{high:.6g} range, regime {regime}"
     )
     if side == "long":
         invalidation = f"1h close below the 24h mid {mid:.6g}"
     else:
         invalidation = f"1h close above the 24h mid {mid:.6g}"
-    return ScreenResult(pair, side, round(score, 4), thesis, invalidation, None)
+    return ScreenResult(pair, side, round(score, 4), thesis, invalidation, None, regime)
 
 
 def screen_pairs(pairs: list[str]) -> dict:

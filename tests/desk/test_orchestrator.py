@@ -10,16 +10,19 @@ class StubRunner:
     def __init__(self, outputs: dict):
         self.outputs = outputs
         self.calls: list[str] = []
+        self.models: list[str | None] = []
 
-    def run(self, agent: str, prompt: str) -> str:
+    def run(self, agent: str, prompt: str, **kwargs) -> str:
         self.calls.append(agent)
+        self.models.append(kwargs.get("model"))
         value = self.outputs[agent]
         if isinstance(value, Exception):
             raise value
         return value
 
 
-def test_review_vetoes_when_backtester_fails(tmp_path):
+def test_review_vetoes_when_backtester_fails(tmp_path, monkeypatch):
+    monkeypatch.setattr(Orchestrator, "_model_chain", lambda self, agent: ["model/only"])
     journal = DecisionJournal(tmp_path / "journal.jsonl")
     runner = StubRunner(
         {
@@ -137,3 +140,63 @@ def test_cycle_with_no_candidates(tmp_path, monkeypatch):
     assert result["candidates"] == 0
     assert result["reviewed"] == 0
     assert result["results"] == []
+
+
+class FlakyRunner:
+    """Fails the first call, succeeds afterwards."""
+
+    def __init__(self):
+        self.calls: list[dict] = []
+
+    def run(self, agent: str, prompt: str, **kwargs) -> str:
+        self.calls.append({"agent": agent, **kwargs})
+        if len(self.calls) == 1:
+            raise AgentError("timed out")
+        return "ok"
+
+
+def test_analysis_stage_retries_next_model(tmp_path, monkeypatch):
+    journal = DecisionJournal(tmp_path / "journal.jsonl")
+    runner = FlakyRunner()
+    desk = Orchestrator(config=DeskConfig(), journal=journal, runner=runner)
+    monkeypatch.setattr(Orchestrator, "_model_chain", lambda self, agent: ["model/a", "model/b"])
+
+    text = desk._agent("desk-sentiment", "prompt", cycle_id="c", stage="sentiment")
+
+    assert text == "ok"
+    assert runner.calls[0]["model"] == "model/a"
+    assert runner.calls[0]["timeout"] > 0
+    assert runner.calls[1]["model"] == "model/b"
+    assert runner.calls[1]["timeout"] > 0
+    entry = journal.read()[-1]
+    assert entry["payload"]["attempts"] == 2
+    assert entry["payload"]["model"] == "model/b"
+
+
+def test_executor_is_never_retried(tmp_path, monkeypatch):
+    import pytest
+
+    journal = DecisionJournal(tmp_path / "journal.jsonl")
+    runner = FlakyRunner()
+    desk = Orchestrator(config=DeskConfig(), journal=journal, runner=runner)
+    monkeypatch.setattr(Orchestrator, "_model_chain", lambda self, agent: ["model/a", "model/b"])
+
+    with pytest.raises(AgentError):
+        desk._agent("desk-executor", "prompt", cycle_id="c", stage="execute")
+
+    assert len(runner.calls) == 1
+
+
+def test_model_chain_puts_current_first(tmp_path, monkeypatch):
+    monkeypatch.setattr("desk.orchestrator.read_model", lambda path: "model/current")
+    monkeypatch.setattr(
+        "desk.orchestrator.load_preferences",
+        lambda: {"desk-scout": ["model/current", "model/b"]},
+    )
+    desk = Orchestrator(
+        config=DeskConfig(),
+        journal=DecisionJournal(tmp_path / "journal.jsonl"),
+        runner=StubRunner({}),
+    )
+
+    assert desk._model_chain("desk-scout") == ["model/current", "model/b"]

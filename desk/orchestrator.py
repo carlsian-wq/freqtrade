@@ -6,9 +6,11 @@ import json
 import re
 import subprocess
 import sys
+import time
 from dataclasses import asdict
 from pathlib import Path
 
+from .agent_health import AGENTS_DIR, load_preferences, read_model
 from .agent_runner import AgentError, AgentRunner
 from .config import DeskConfig
 from .ft_api import FreqtradeAPI
@@ -19,6 +21,10 @@ from .screen import screen_pairs
 
 _JSON_OBJECT = re.compile(r"\{.*\}", re.DOTALL)
 ROOT = Path(__file__).resolve().parents[1]
+# Only analysis stages retry on another model. Never the executor: a timeout
+# after a real submission must not place a second order.
+RETRYABLE_STAGES = {"scout", "technician", "backtest", "sentiment", "committee"}
+MIN_RETRY_SECONDS = 45
 
 
 class Orchestrator:
@@ -45,16 +51,58 @@ class Orchestrator:
         pair: str | None = None,
         side: str | None = None,
     ) -> str:
-        text = self.runner.run(agent, prompt)
+        """Run an agent, retrying analysis stages on the next roster model.
+
+        The executor is never retried: a timeout after a real submission must
+        not place a second order.
+        """
+        chain = self._model_chain(agent) if stage in RETRYABLE_STAGES else []
+        max_attempts = min(self.config.agent_max_attempts, len(chain)) if chain else 1
+        deadline = time.monotonic() + self.config.agent_attempt_timeout_sec * max_attempts
+        errors: list[str] = []
+        text: str | None = None
+        used_model = chain[0] if chain else None
+        attempts = 0
+        for index in range(max_attempts):
+            model = chain[index] if chain else None
+            timeout: int | None = None
+            if max_attempts > 1:
+                remaining = deadline - time.monotonic()
+                if index and remaining < MIN_RETRY_SECONDS:
+                    break
+                timeout = max(MIN_RETRY_SECONDS, int(min(self.config.agent_attempt_timeout_sec, remaining)))
+            attempts += 1
+            try:
+                text = self.runner.run(agent, prompt, model=model, timeout=timeout)
+                used_model = model
+                break
+            except AgentError as exc:
+                errors.append(f"{model}: {exc}")
+        if text is None:
+            raise AgentError("; ".join(errors)[-800:] or f"{agent} failed")
         self.journal.append(
             cycle_id=cycle_id,
             stage=stage,
             status="ok",
             pair=pair,
             side=side,
-            payload={"agent": agent, "output": text},
+            payload={
+                "agent": agent,
+                "model": used_model,
+                "attempts": attempts,
+                "output": text,
+            },
         )
         return text
+
+    def _model_chain(self, agent: str) -> list[str]:
+        """Current model first, then the roster fallbacks in preference order."""
+        try:
+            current = read_model(AGENTS_DIR / f"{agent}.md")
+        except OSError:
+            current = None
+        chain = [current] if current else []
+        return chain + [m for m in load_preferences().get(agent, []) if m not in chain]
 
     @staticmethod
     def parse_json(text: str) -> dict:

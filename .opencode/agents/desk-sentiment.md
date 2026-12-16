@@ -1,7 +1,7 @@
 ---
 description: Collects news and social sentiment for a pair and scores it for the desk
 mode: all
-model: nvidia/nvidia/nemotron-3-nano-omni-30b-a3b-reasoning
+model: nvidia/qwen/qwen4-35b-a3b
 permissions:
   - action: edit
     resource: "*"

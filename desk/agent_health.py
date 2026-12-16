@@ -106,6 +106,15 @@ def probe_model(model: str, timeout: int = DEFAULT_TIMEOUT) -> tuple[bool, str]:
     return True, "ok"
 
 
+def load_preferences(roster_path: Path = ROSTER_PATH) -> dict[str, list[str]]:
+    """Ordered model preferences per agent from the roster file."""
+    path = Path(roster_path)
+    if not path.exists():
+        return {}
+    data = json.loads(path.read_text(encoding="utf-8"))
+    return {k: [m for m in v if m] for k, v in (data.get("agents") or {}).items()}
+
+
 class AgentHealth:
     def __init__(
         self,
@@ -141,10 +150,7 @@ class AgentHealth:
         return result
 
     def _preferences(self) -> dict[str, list[str]]:
-        if not self.roster_path.exists():
-            return {}
-        data = json.loads(self.roster_path.read_text(encoding="utf-8"))
-        return {k: [m for m in v if m] for k, v in (data.get("agents") or {}).items()}
+        return load_preferences(self.roster_path)
 
     def check(self, apply: bool = False) -> dict:
         preferences = self._preferences()
