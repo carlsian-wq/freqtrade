@@ -1,7 +1,7 @@
 ---
 description: Turns a scout candidate into a concrete trade setup with entry, stop and targets
 mode: all
-model: google/gemini-3-flash-preview#high
+model: nvidia/qwen/qwen4-35b-a3b
 permissions:
   - action: edit
     resource: "*"

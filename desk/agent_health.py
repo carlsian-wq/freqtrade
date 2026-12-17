@@ -153,18 +153,31 @@ class AgentHealth:
         return load_preferences(self.roster_path)
 
     def check(self, apply: bool = False) -> dict:
+        """Probe the model each agent uses now; only fall back when it is offline.
+
+        A working current model is never replaced by a roster preference, so
+        the check does not ping models that are not in active use.
+        """
         preferences = self._preferences()
         statuses: list[AgentStatus] = []
         for path in agent_files(self.agents_dir):
             agent = path.stem
             current = read_model(path)
-            order = preferences.get(agent, [])
-            if current and current not in order:
-                order = order + [current]
 
             target: str | None = None
             reason = "no roster entry"
-            for model in order:
+            if current:
+                online, detail = self._probe(current)
+                if online:
+                    target = current
+                    reason = "current model online"
+                else:
+                    reason = f"{current} offline: {detail}"
+            for model in preferences.get(agent, []):
+                if target is not None:
+                    break
+                if model == current:
+                    continue
                 online, detail = self._probe(model)
                 if online:
                     target = model

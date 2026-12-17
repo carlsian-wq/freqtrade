@@ -42,7 +42,9 @@ def format_brief(review: dict) -> str:
         lines.append(f"Decision: {decision} by committee{suffix}")
     else:
         stage = review.get("stage")
-        if decision == "?" and tech.get("valid") is False:
+        if review.get("drop_reason"):
+            lines.append(f"Decision: DROPPED at backtest ({review['drop_reason']})")
+        elif decision == "?" and tech.get("valid") is False:
             lines.append("Decision: DROPPED by technician")
         else:
             lines.append(f"Decision: {decision} at the {stage or '?'} stage")
@@ -133,8 +135,17 @@ def latest_cycle(entries: list[dict]) -> dict:
             tech = _parsed(payload)
             if "valid" in tech:
                 review["technician"] = tech
+            if entry.get("status") == "dropped":
+                review["decision"] = "dropped"
+                review["stage"] = "technician"
         elif stage == "backtest" and entry.get("status") == "ok":
             review["backtest"] = _parsed(payload)
+        elif stage == "backtest" and entry.get("status") == "dropped":
+            review["decision"] = "dropped"
+            review["stage"] = "backtester"
+            review["drop_reason"] = str(payload.get("reason") or "low sample")
+            if payload.get("backtest"):
+                review["backtest"] = payload["backtest"]
         elif stage == "sentiment":
             review["sentiment"] = _parsed(payload)
         elif stage == "committee":

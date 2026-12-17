@@ -72,6 +72,51 @@ def test_format_brief_handles_technician_drop():
     assert "Decision: DROPPED by technician" in text
 
 
+def test_format_brief_handles_backtest_drop():
+    review = {
+        "cycle_id": "z",
+        "decision": "veto",
+        "stage": "backtester",
+        "drop_reason": "only 8 trades, below the 30-trade bar",
+        "backtest": {"trades": 8},
+    }
+    text = format_brief(review)
+    assert "Decision: DROPPED at backtest (only 8 trades, below the 30-trade bar)" in text
+
+
+def test_cycle_reviews_reconstructs_backtest_drop():
+    entries = [
+        {
+            "ts": "2026-12-16T05:31:00+00:00",
+            "cycle_id": "d",
+            "stage": "technician",
+            "status": "ok",
+            "payload": {
+                "agent": "desk-technician",
+                "output": '{"pair": "TRUMP/USDC:USDC", "side": "long", "valid": true}',
+            },
+        },
+        {
+            "ts": "2026-12-16T05:32:00+00:00",
+            "cycle_id": "d",
+            "stage": "backtest",
+            "status": "ok",
+            "payload": {"agent": "desk-backtester", "output": '{"trades": 10, "low_sample": true}'},
+        },
+        {
+            "ts": "2026-12-16T05:32:25+00:00",
+            "cycle_id": "d",
+            "stage": "backtest",
+            "status": "dropped",
+            "payload": {"reason": "only 10 trades, below the 30-trade bar", "backtest": {"trades": 10}},
+        },
+    ]
+    reviews = cycle_reviews(entries)
+    assert reviews[0]["decision"] == "dropped"
+    assert reviews[0]["drop_reason"] == "only 10 trades, below the 30-trade bar"
+    assert "DROPPED at backtest" in format_brief(reviews[0])
+
+
 def test_latest_cycle_parses_journal_entries():
     entries = [
         {

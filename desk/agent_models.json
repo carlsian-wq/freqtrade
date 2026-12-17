@@ -11,11 +11,12 @@
       "cloudflare-workers-ai/@cf/meta/llama-3.3-70b-instruct-fp8-fast"
     ],
     "desk-technician": [
-      "google/gemini-3-flash-preview#high",
+      "nvidia/qwen/qwen4-35b-a3b",
       "opencode/muse-ember-1.1-free#max",
       "opencode/subq-savant-1.4-free#max",
       "opencode/nemotron-3.5-lightning-free",
-      "opencode/deepseek-v4.1-flash-free#high"
+      "opencode/deepseek-v4.1-flash-free#high",
+      "google/gemini-3-flash-preview#high"
     ],
     "desk-backtester": [
       "nvidia/thinkingmachines/inkling-2-mini",
@@ -33,10 +34,10 @@
       "opencode/mimo-v2.6-flash-free"
     ],
     "desk-committee": [
-      "nvidia/z-ai/glm-5.3-flash",
       "opencode/muse-ember-1.1-free#max",
       "opencode/subq-savant-1.4-free#max",
-      "opencode/nemotron-3.5-lightning-free"
+      "opencode/nemotron-3.5-lightning-free",
+      "google/gemini-3-flash-preview#high"
     ],
     "desk-executor": [
       "nvidia/minimaxai/minimax-m3.1-flash",

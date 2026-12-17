@@ -66,9 +66,9 @@ def _cycle_runner(committee: str) -> StubRunner:
                 '"stop_distance": 0.02, "rationale": "x"}'
             ),
             "desk-backtester": (
-                '{"trades": 8, "win_rate": 0.5, "profit_factor": 1.1, '
+                '{"trades": 40, "win_rate": 0.5, "profit_factor": 1.1, '
                 '"expectancy": 0.001, "max_drawdown": 0.01, "sharpe": 1.0, '
-                '"avg_duration_min": 10, "low_sample": true}'
+                '"avg_duration_min": 10, "low_sample": false}'
             ),
             "desk-sentiment": '{"score": 0.0, "summary": "none"}',
             "desk-committee": committee,
@@ -140,6 +140,25 @@ def test_cycle_with_no_candidates(tmp_path, monkeypatch):
     assert result["candidates"] == 0
     assert result["reviewed"] == 0
     assert result["results"] == []
+
+
+def test_low_sample_backtest_is_dropped_before_sentiment(tmp_path, monkeypatch):
+    monkeypatch.setattr("desk.orchestrator.has_archive", lambda pair: True)
+    monkeypatch.setattr(
+        "desk.orchestrator.screen_pairs", lambda pairs: _screen_result([_CANDIDATE])
+    )
+    journal = DecisionJournal(tmp_path / "journal.jsonl")
+    runner = _cycle_runner('{"decision": "agree"}')
+    runner.outputs["desk-backtester"] = '{"trades": 8, "low_sample": true, "expectancy": 0.001}'
+    desk = Orchestrator(config=DeskConfig(), journal=journal, runner=runner)
+
+    result = desk.cycle(["BTC/USDC:USDC"])
+
+    assert "desk-sentiment" not in runner.calls
+    assert "desk-committee" not in runner.calls
+    dropped = [e for e in journal.read() if e["status"] == "dropped" and e["stage"] == "backtest"]
+    assert dropped and "below the 30-trade bar" in dropped[0]["payload"]["reason"]
+    assert result["agreed"] == 0
 
 
 class FlakyRunner:

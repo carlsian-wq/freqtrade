@@ -1,5 +1,91 @@
 # Changelog
 
+## 2026-12-15 - Backtest drops show DROPPED in the journal and dashboard
+
+**Project:** `freqtrade`
+**When:** 2026-12-15 21:43 PST
+**Summary:** Setups dropped after the backtest for a low sample still showed a question mark in the dashboard and the report brief, because the journal reconstruction ignored `dropped` backtest entries. They now show DROPPED with the reason.
+
+**Details:**
+- `desk/report.py`: `latest_cycle` reconstructs dropped technician and backtest entries (`decision: dropped`, `stage`, `drop_reason`, and the backtest metrics when present); `format_brief` prints "Decision: DROPPED at backtest (only N trades, below the 30-trade bar)".
+- `desk/orchestrator.py`: the early-drop return now includes `drop_reason` so a direct (non-reconstructed) review reads the same.
+- `dashboard.py`: the expander label falls back to DROPPED when the review was dropped, not only when the technician returned invalid.
+- Verified: dashboard labels for TRUMP and LTC now read "DROPPED"; 88 desk tests pass (2 new).
+
+**Verify / operate:**
+- Reload the dashboard journal tab.
+
+**Files:** `desk\report.py`, `desk\orchestrator.py`, `dashboard.py`, `tests\desk\test_report.py`, `CHANGELOG.md`
+
+## 2026-12-15 - Gemini 3 Flash demoted (20 requests/day free limit); technician to Qwen4
+
+**Project:** `freqtrade`
+**When:** 2026-12-15 21:34 PST
+**Summary:** Gemini 3 Flash Preview hit a free limit of 20 requests per day, which one desk cycle would exhaust, so it was moved to last resort and desk-technician now runs on Qwen4 35B-A3B.
+
+**Details:**
+- Error seen: "Rate limit exceeded for model gemini-3-flash (limit: 20 requests per day on Free)" with an 844s retry backoff. The desk's 180s per-attempt timeout cuts such a backoff and moves on, but a 20/day budget is useless as a primary regardless.
+- `desk-technician.md`: model is `nvidia/qwen/qwen4-35b-a3b` (2s probe).
+- `desk/agent_models.json`: technician roster is Qwen4, Muse Ember, SubQ Savant, Nemotron Lightning, DeepSeek, Gemini last; committee roster keeps Gemini last too.
+- Roster tables updated in `FT-OPERATIONS.md` and `STARTUP.md`.
+
+**Verify / operate:**
+- `opencode run --agent desk-technician --auto "Reply ready"`
+
+**Files:** `.opencode\agents\desk-technician.md`, `desk\agent_models.json`, `FT-OPERATIONS.md`, `STARTUP.md`, `CHANGELOG.md`
+
+## 2026-12-15 - Low-sample backtests are dropped before sentiment and committee
+
+**Project:** `freqtrade`
+**When:** 2026-12-15 20:42 PST
+**Summary:** A setup whose backtest has fewer than 30 trades was still sent through sentiment and committee, which always vetoed it on the sample rule - wasting two agent calls. The review now drops it immediately after the backtest stage.
+
+**Details:**
+- `desk/orchestrator.py`: after the backtest, if `trades < min_backtest_trades`, journal a `dropped` entry with the reason ("only N trades, below the 30-trade bar") and return a veto without calling sentiment or committee.
+- `desk/config.py`: new `min_backtest_trades` (default 30, env `DESK_MIN_BACKTEST_TRADES`), so the bar is one setting shared with the committee rule.
+- Behavior change: a low-sample setup no longer gets a sentiment score or committee reasoning recorded. That is the point (the outcome was an automatic veto), but the journal entry is now shorter for those.
+- Tests: new `test_low_sample_backtest_is_dropped_before_sentiment`; 86 desk tests pass.
+
+**Verify / operate:**
+- Watch a cycle: low-sample candidates end at stage backtest with status dropped.
+
+**Files:** `desk\orchestrator.py`, `desk\config.py`, `tests\desk\test_orchestrator.py`, `FT-OPERATIONS.md`, `CHANGELOG.md`
+
+## 2026-12-15 - agent-check probes the live model first; committee back on Muse
+
+**Project:** `freqtrade`
+**When:** 2026-12-15 20:27 PST
+**Summary:** `desk agent-check` used to probe the whole roster preference list even when the agent's current model was healthy, which is why it kept pinging GLM-5.3-Flash while the committee actually ran on Muse Ember. It now probes the current model first and only walks the roster when that model is offline. The committee was returned to Muse Ember.
+
+**Details:**
+- `desk/agent_health.py`: `check()` probes the current model; if online it keeps it and pings nothing else. If offline it tries the roster entries in order (skipping the current one) and applies the first online one.
+- Trade-off: a model that was swapped out during an outage is no longer restored automatically when the preferred one recovers - the agent stays on the working fallback until someone edits it. This matches the operator's preference for not churning a working assignment.
+- `desk-committee.md`: back to `opencode/muse-ember-1.1-free#max` (the Gemini swap was based on the misunderstanding that GLM was the live model).
+- Committee roster: Muse Ember, Gemini 3 Flash, SubQ Savant, Nemotron Lightning. GLM stays out.
+- Tests updated for the new probe order; 85 pass.
+
+**Verify / operate:**
+- `.\venv\Scripts\python.exe -m desk agent-check` - a healthy desk probes only each agent's current model.
+
+**Files:** `desk\agent_health.py`, `.opencode\agents\desk-committee.md`, `desk\agent_models.json`, `tests\desk\test_agent_health.py`, `FT-OPERATIONS.md`, `STARTUP.md`, `CHANGELOG.md`
+
+## 2026-12-15 - Committee moved off GLM-5.3-Flash to Gemini 3 Flash
+
+**Project:** `freqtrade`
+**When:** 2026-12-15 20:21 PST
+**Summary:** GLM-5.3-Flash was too slow for the committee stage, so desk-committee now runs on Gemini 3 Flash Preview #high and GLM was removed from the roster.
+
+**Details:**
+- `desk-committee.md`: model is `google/gemini-3-flash-preview#high` (verified in role: answered in 2s).
+- `desk/agent_models.json`: committee roster is Gemini 3 Flash #high, Muse Ember #max, SubQ Savant #max, Nemotron Lightning.
+- Note: the file had been auto-swapped to Muse Ember by the scheduled agent-health check, which is why the initial edit did not match the previous GLM line.
+- Roster tables updated in `FT-OPERATIONS.md` and `STARTUP.md`.
+
+**Verify / operate:**
+- `opencode run --agent desk-committee --auto "Reply ready"`
+
+**Files:** `.opencode\agents\desk-committee.md`, `desk\agent_models.json`, `FT-OPERATIONS.md`, `STARTUP.md`, `CHANGELOG.md`
+
 ## 2026-12-15 - Cloudflare Llama moved from sentiment to light-stage fallbacks
 
 **Project:** `freqtrade`

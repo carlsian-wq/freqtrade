@@ -66,10 +66,10 @@ Command reference for everything runnable: `FT-OPERATIONS.md`.
 | Agent | Role | Free model |
 |-------|------|------------|
 | `desk-scout` | market scan and ranking | Laguna XS 2.1 (nvidia) |
-| `desk-technician` | setup, entry, stop, targets | Gemini 3 Flash Preview #high |
+| `desk-technician` | setup, entry, stop, targets | Qwen4 35B-A3B (nvidia) |
 | `desk-backtester` | strategy encode and backtest | Inkling 2 Mini (nvidia) |
 | `desk-sentiment` | news and social score | Qwen4 35B-A3B (nvidia) |
-| `desk-committee` | agree or veto | GLM-5.3-Flash (nvidia) |
+| `desk-committee` | agree or veto | Muse Ember 1.1 Free #max |
 | `desk-executor` | submit the approved plan | MiniMax-M3.1-Flash (nvidia) |
 
 ## Next steps

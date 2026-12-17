@@ -225,7 +225,10 @@ with tab_desk:
         decision = str((review.get("committee") or {}).get("decision") or "")
         if not decision:
             technician = review.get("technician") or {}
-            decision = "dropped" if technician.get("valid") is False else "?"
+            if review.get("decision") == "dropped" or technician.get("valid") is False:
+                decision = "dropped"
+            else:
+                decision = "?"
         stamp = _pacific(review.get("ts"))
         label = " - ".join(part for part in (stamp, headline, decision.upper()) if part)
         with st.expander(label):

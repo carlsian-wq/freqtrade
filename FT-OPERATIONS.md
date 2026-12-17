@@ -129,6 +129,7 @@ Credentials are in `user_data\config.json` (`api_server.username` / `password`).
 .\venv\Scripts\python.exe -m desk backtest --setup user_data\desk\setup.json
 
 # Full review: technician -> backtester -> sentiment -> committee
+# (a backtest with fewer than 30 trades is dropped right after the backtest)
 .\venv\Scripts\python.exe -m desk review --pair BTC/USDC:USDC --side long
 .\venv\Scripts\python.exe -m desk review --pair ETH/USDC:USDC --side short
 
@@ -196,7 +197,8 @@ Desk environment overrides (`DESK_` variables, all optional):
 `DESK_JOURNAL_PATH`, `DESK_OPENCODE_BIN`, `DESK_AGENT_TIMEOUT_SEC` (default 600),
 `DESK_AGENT_ATTEMPT_TIMEOUT_SEC` (default 180), `DESK_AGENT_MAX_ATTEMPTS`
 (default 3), `DESK_MAX_LEVERAGE`, `DESK_MAX_EQUITY_FRACTION`,
-`DESK_MAX_POSITIONS`, `DESK_MAX_RISK_PER_TRADE`, `DESK_SUBMIT_ORDERS`.
+`DESK_MAX_POSITIONS`, `DESK_MAX_RISK_PER_TRADE`, `DESK_MIN_BACKTEST_TRADES`
+(default 30), `DESK_SUBMIT_ORDERS`.
 
 Agent calls run with `--auto` (non-denied permissions approved) and fail closed:
 a failed stage is journaled and the review returns a veto instead of crashing.
@@ -213,10 +215,10 @@ Last verified 2026-12-15.
 | Agent | Job | Model | Defined in |
 |---|---|---|---|
 | `desk-scout` | thesis + invalidation for each screened candidate | `nvidia/poolside/laguna-xs-2.1` | `.opencode/agents/desk-scout.md` |
-| `desk-technician` | entry zone, stop, targets | `google/gemini-3-flash-preview#high` | `.opencode/agents/desk-technician.md` |
+| `desk-technician` | entry zone, stop, targets | `nvidia/qwen/qwen4-35b-a3b` | `.opencode/agents/desk-technician.md` |
 | `desk-backtester` | runs `desk backtest`, reports metrics | `nvidia/thinkingmachines/inkling-2-mini` | `.opencode/agents/desk-backtester.md` |
 | `desk-sentiment` | news + social score (browser tools for X/news) | `nvidia/qwen/qwen4-35b-a3b` | `.opencode/agents/desk-sentiment.md` |
-| `desk-committee` | agree or veto the setup | `nvidia/z-ai/glm-5.3-flash` | `.opencode/agents/desk-committee.md` |
+| `desk-committee` | agree or veto the setup | `opencode/muse-ember-1.1-free#max` | `.opencode/agents/desk-committee.md` |
 | `desk-executor` | submits the approved plan once through the risk guard | `nvidia/minimaxai/minimax-m3.1-flash` | `.opencode/agents/desk-executor.md` |
 
 When a model is retired or renamed in OpenCode, the agent call fails and the
@@ -226,12 +228,12 @@ edit the `model:` line in that agent's file, update this table, and re-run a
 review to confirm. Suffixes (`#high`, `#max`) are reasoning variants; the model
 must exist with that variant or the call fails.
 
-`desk agent-check` automates that: it probes the models in
-`desk/agent_models.json` (ordered preferences per agent), reports which are
-online, and with `--apply` points each agent at the first online preference.
-When a preferred model comes back it is restored on the next run. It probes
-each model once per run with one retry, so it takes seconds per model; the
-scheduled cycle runs it first, inside the window.
+`desk agent-check` automates that: it probes the model each agent is using
+now, and only when that model is offline does it walk the ordered preferences
+in `desk/agent_models.json` and (with `--apply`) point the agent at the first
+online one. A working model is never replaced, so the check does not ping
+models that are not in active use. It probes each model once per run with one
+retry; the scheduled cycle runs it first, inside the window.
 
 ## 5. Hyperliquid candle archive
 

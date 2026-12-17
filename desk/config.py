@@ -70,6 +70,7 @@ class DeskConfig:
     max_equity_fraction: float = 0.10
     max_positions: int = 4
     max_risk_per_trade: float = 0.025
+    min_backtest_trades: int = 30
     submit_orders: bool = True
 
     @classmethod

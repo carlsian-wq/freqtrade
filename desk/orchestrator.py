@@ -238,6 +238,33 @@ class Orchestrator:
         )
         if backtest is None:
             return {"cycle_id": cycle_id, "decision": "veto", "stage": "backtester", "error": "backtester failed"}
+        if int(backtest.get("trades") or 0) < self.config.min_backtest_trades:
+            # A low sample is an automatic committee veto, so drop it here
+            # instead of spending sentiment and committee calls on it.
+            self.journal.append(
+                cycle_id=cycle_id,
+                stage="backtest",
+                status="dropped",
+                pair=pair,
+                side=side,
+                payload={
+                    "reason": (
+                        f"only {backtest.get('trades')} trades, below the "
+                        f"{self.config.min_backtest_trades}-trade bar"
+                    ),
+                    "backtest": backtest,
+                },
+            )
+            return {
+                "cycle_id": cycle_id,
+                "decision": "veto",
+                "stage": "backtester",
+                "drop_reason": (
+                    f"only {backtest.get('trades')} trades, below the "
+                    f"{self.config.min_backtest_trades}-trade bar"
+                ),
+                "backtest": backtest,
+            }
 
         sent_prompt = (
             f"Pair: {pair}, side: {side}.\n"

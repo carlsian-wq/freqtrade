@@ -50,7 +50,7 @@ def test_read_and_write_model_round_trip(tmp_path):
     assert "Body text stays untouched." in text
 
 
-def test_check_restores_first_preference(tmp_path):
+def test_check_keeps_working_current(tmp_path):
     agents = tmp_path / "agents"
     agents.mkdir()
     make_agent(agents, "desk-scout", "fallback/model")
@@ -58,18 +58,21 @@ def test_check_restores_first_preference(tmp_path):
         tmp_path / "roster.json",
         {"desk-scout": ["preferred/model", "fallback/model"]},
     )
-    health = AgentHealth(
-        agents_dir=agents,
-        roster_path=roster,
-        probe=probe_with({"preferred/model", "fallback/model"}),
-        pause=0,
-    )
+    probed: list[str] = []
+
+    def probe(model: str):
+        probed.append(model)
+        return True, "ok"
+
+    health = AgentHealth(agents_dir=agents, roster_path=roster, probe=probe, pause=0)
 
     result = health.check(apply=True)
 
-    assert result["swapped"] == ["desk-scout"]
-    assert read_model(agents / "desk-scout.md") == "preferred/model"
-    assert result["agents"][0]["action"] == "swap"
+    assert result["swapped"] == []
+    assert result["agents"][0]["action"] == "keep"
+    assert read_model(agents / "desk-scout.md") == "fallback/model"
+    # A working current model is never replaced, and no other model is pinged.
+    assert probed == ["fallback/model"]
 
 
 def test_check_swaps_when_preferred_offline(tmp_path):
@@ -133,19 +136,21 @@ def test_check_reports_offline_when_nothing_online(tmp_path):
 def test_check_does_not_write_without_apply(tmp_path):
     agents = tmp_path / "agents"
     agents.mkdir()
-    make_agent(agents, "desk-scout", "fallback/model")
-    roster = make_roster(tmp_path / "roster.json", {"desk-scout": ["preferred/model"]})
+    make_agent(agents, "desk-scout", "dead/model")
+    roster = make_roster(
+        tmp_path / "roster.json", {"desk-scout": ["dead/model", "backup/model"]}
+    )
     health = AgentHealth(
         agents_dir=agents,
         roster_path=roster,
-        probe=probe_with({"preferred/model", "fallback/model"}),
+        probe=probe_with({"backup/model"}),
         pause=0,
     )
 
     result = health.check(apply=False)
 
     assert result["swapped"] == ["desk-scout"]
-    assert read_model(agents / "desk-scout.md") == "fallback/model"
+    assert read_model(agents / "desk-scout.md") == "dead/model"
 
 
 def test_check_probes_each_model_once(tmp_path):
