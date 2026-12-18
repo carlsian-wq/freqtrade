@@ -8,7 +8,7 @@ tags:
   - backtest
 lifecycle: permanent
 createdAt: '2026-12-13T05:48:31.597Z'
-updatedAt: '2026-12-14T02:46:46.132Z'
+updatedAt: '2026-12-18T03:27:10.812Z'
 role: summary
 alwaysLoad: false
 project: github-com-freqtrade-freqtrade
@@ -16,6 +16,9 @@ projectName: freqtrade
 relatedTo:
   - id: windows-console-utf-8-rules-for-the-freqtrade-desk-cli-2b3a822b
     type: related-to
+  - id: opencode-update-breaks-the-cli-shim-every-desk-agent-appears-82cf4d99
+    type: related-to
+    vaultPath: 'C:\Users\c_sia\mnemonic-vault'
 memoryVersion: 1
 ---
 # Freqtrade AI perps desk - build state (updated 2026-12-13)
