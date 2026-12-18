@@ -1,7 +1,7 @@
 ---
 description: Turns a scout candidate into a concrete trade setup with entry, stop and targets
 mode: all
-model: nvidia/qwen/qwen4-35b-a3b
+model: opencode/muse-ember-1.1-free#max
 permissions:
   - action: edit
     resource: "*"

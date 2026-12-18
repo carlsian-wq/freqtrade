@@ -31,7 +31,11 @@ def _orchestrator(config: DeskConfig) -> Orchestrator:
     return Orchestrator(
         config=config,
         journal=DecisionJournal(config.journal_path),
-        runner=AgentRunner(config.opencode_bin, timeout=config.agent_timeout_sec),
+        runner=AgentRunner(
+            config.opencode_bin,
+            timeout=config.agent_timeout_sec,
+            archive_sessions=config.archive_agent_sessions,
+        ),
         api=_api(config),
     )
 
@@ -76,6 +80,12 @@ def build_parser() -> argparse.ArgumentParser:
     bt.add_argument("--fee", type=float, default=0.00045)
     bt.add_argument("--wallet", type=float, default=10000.0)
     bt.add_argument("--timerange", default=None)
+    bt.add_argument(
+        "--basket",
+        type=int,
+        default=None,
+        help="watchlist pairs pooled into one backtest (1 = setup pair only; default 6)",
+    )
     bt.add_argument("--funding-rate", type=float, default=None, help="constant hourly funding override")
 
     submit = sub.add_parser("submit", help="risk-check and submit an approved order")
@@ -240,6 +250,7 @@ def main(argv: list[str] | None = None) -> int:
                 wallet=args.wallet,
                 timerange=args.timerange,
                 funding_rate=args.funding_rate,
+                basket=args.basket,
             ),
             indent=2,
         ))

@@ -3,7 +3,6 @@
 from __future__ import annotations
 
 import json
-import re
 import subprocess
 import sys
 import time
@@ -19,7 +18,6 @@ from .market import has_archive, snapshot_line, snapshot_text
 from .risk import OrderPlan, evaluate
 from .screen import screen_pairs
 
-_JSON_OBJECT = re.compile(r"\{.*\}", re.DOTALL)
 ROOT = Path(__file__).resolve().parents[1]
 # Only analysis stages retry on another model. Never the executor: a timeout
 # after a real submission must not place a second order.
@@ -63,6 +61,9 @@ class Orchestrator:
         text: str | None = None
         used_model = chain[0] if chain else None
         attempts = 0
+        started = time.monotonic()
+        label = " ".join(part for part in (stage, pair, side) if part)
+        title = f"desk {label}"
         for index in range(max_attempts):
             model = chain[index] if chain else None
             timeout: int | None = None
@@ -72,14 +73,29 @@ class Orchestrator:
                     break
                 timeout = max(MIN_RETRY_SECONDS, int(min(self.config.agent_attempt_timeout_sec, remaining)))
             attempts += 1
+            print(
+                f"[desk] {label} -> {agent} via {model or 'agent default'} (attempt {attempts})",
+                file=sys.stderr,
+                flush=True,
+            )
             try:
-                text = self.runner.run(agent, prompt, model=model, timeout=timeout)
+                text = self.runner.run(agent, prompt, model=model, timeout=timeout, title=title)
                 used_model = model
                 break
             except AgentError as exc:
                 errors.append(f"{model}: {exc}")
+                print(
+                    f"[desk] {label} failed on {model or 'default'}: {str(exc)[:200]}",
+                    file=sys.stderr,
+                    flush=True,
+                )
         if text is None:
             raise AgentError("; ".join(errors)[-800:] or f"{agent} failed")
+        print(
+            f"[desk] {label} ok in {time.monotonic() - started:.0f}s",
+            file=sys.stderr,
+            flush=True,
+        )
         self.journal.append(
             cycle_id=cycle_id,
             stage=stage,
@@ -106,10 +122,26 @@ class Orchestrator:
 
     @staticmethod
     def parse_json(text: str) -> dict:
-        match = _JSON_OBJECT.search(text)
-        if not match:
-            raise ValueError(f"agent output has no JSON object: {text[:200]}")
-        return json.loads(match.group(0))
+        """First valid JSON object anywhere in the text.
+
+        Models wrap the contract in prose and sometimes emit a broken object
+        before the real one, so scan each "{" for a decodable object instead of
+        taking the first-to-last brace span.
+        """
+        decoder = json.JSONDecoder()
+        last_error: str | None = None
+        for index, char in enumerate(text):
+            if char != "{":
+                continue
+            try:
+                value, _ = decoder.raw_decode(text, index)
+            except json.JSONDecodeError as exc:
+                last_error = str(exc)
+                continue
+            if isinstance(value, dict):
+                return value
+        detail = f" ({last_error})" if last_error else ""
+        raise ValueError(f"agent output has no valid JSON object{detail}: {text[:200]}")
 
     def _json_agent(
         self,

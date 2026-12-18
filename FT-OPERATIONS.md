@@ -127,6 +127,8 @@ Credentials are in `user_data\config.json` (`api_server.username` / `password`).
 # data, generates a strategy, runs backtesting with fees and funding.
 .\venv\Scripts\python.exe -m desk backtest --pair BTC/USDC:USDC --side long --stop 0.02 --entry-low 47550 --entry-high 47750 --target 48264
 .\venv\Scripts\python.exe -m desk backtest --setup user_data\desk\setup.json
+# Pool the setup geometry across 6 watchlist pairs for a usable sample
+.\venv\Scripts\python.exe -m desk backtest --setup user_data\desk\setup.json --basket 6
 
 # Full review: technician -> backtester -> sentiment -> committee
 # (a backtest with fewer than 30 trades is dropped right after the backtest)
@@ -159,8 +161,15 @@ scheduled window self-heals first).
 `backtest` flags: `--setup` (technician JSON file) or `--pair`, `--side`,
 `--stop`, `--entry-low`, `--entry-high`, `--target`; plus `--timeframe`
 (default `auto`: 5m when the archive spans 30+ days, 15m at 7+ days, else 1h),
+`--basket` (default 6: the setup pair plus the most liquid watchlist pairs,
+each re-anchored to the setup's zone/target geometry; 1 = setup pair only),
 `--fee` (default 0.00045), `--wallet` (default 10000), `--timerange`,
 `--funding-rate` (constant hourly override).
+- The basket runs every pair in ONE freqtrade invocation, so trades,
+  walk-forward and Monte Carlo use the pooled sample (a 6-pair COMP setup gave
+  122 trades instead of 1). `trades_per_pair` in the result shows where they
+  came from; the setup pair keeps its exact levels and the siblings only
+  borrow the relative geometry.
 - Reads the 1m archive, writes Freqtrade data under
   `user_data\data\hyperliquid\futures\`, generates a strategy under
   `user_data\strategies\desk\`, and stores results under
@@ -198,7 +207,9 @@ Desk environment overrides (`DESK_` variables, all optional):
 `DESK_AGENT_ATTEMPT_TIMEOUT_SEC` (default 180), `DESK_AGENT_MAX_ATTEMPTS`
 (default 3), `DESK_MAX_LEVERAGE`, `DESK_MAX_EQUITY_FRACTION`,
 `DESK_MAX_POSITIONS`, `DESK_MAX_RISK_PER_TRADE`, `DESK_MIN_BACKTEST_TRADES`
-(default 30), `DESK_SUBMIT_ORDERS`.
+(default 30), `DESK_SUBMIT_ORDERS`, `DESK_ARCHIVE_SESSIONS` (default off; the
+scheduled runner sets it so its agent sessions stay out of the app's session
+lists).
 
 Agent calls run with `--auto` (non-denied permissions approved) and fail closed:
 a failed stage is journaled and the review returns a veto instead of crashing.
@@ -207,6 +218,11 @@ the next model in `desk/agent_models.json` when an attempt times out or
 errors: each attempt is capped by `DESK_AGENT_ATTEMPT_TIMEOUT_SEC`, up to
 `DESK_AGENT_MAX_ATTEMPTS` models. The executor is never retried, so a timeout
 can never double-submit an order.
+
+Every agent call prints a `[desk] <stage> -> <agent> via <model> (attempt N)`
+line to stderr and titles its session `desk <stage> <pair>`, so a manual run
+shows progress and its sessions stay visible in the OpenCode sidebar unless
+`DESK_ARCHIVE_SESSIONS` is on.
 
 ### Desk agent roster (model assignments)
 
@@ -217,7 +233,7 @@ Last verified 2026-12-15.
 | `desk-scout` | thesis + invalidation for each screened candidate | `nvidia/poolside/laguna-xs-2.1` | `.opencode/agents/desk-scout.md` |
 | `desk-technician` | entry zone, stop, targets | `nvidia/qwen/qwen4-35b-a3b` | `.opencode/agents/desk-technician.md` |
 | `desk-backtester` | runs `desk backtest`, reports metrics | `nvidia/thinkingmachines/inkling-2-mini` | `.opencode/agents/desk-backtester.md` |
-| `desk-sentiment` | news + social score (browser tools for X/news) | `nvidia/qwen/qwen4-35b-a3b` | `.opencode/agents/desk-sentiment.md` |
+| `desk-sentiment` | news + social score (browser tools for X/news) | `opencode/muse-ember-1.1-free#max` | `.opencode/agents/desk-sentiment.md` |
 | `desk-committee` | agree or veto the setup | `opencode/muse-ember-1.1-free#max` | `.opencode/agents/desk-committee.md` |
 | `desk-executor` | submits the approved plan once through the risk guard | `nvidia/minimaxai/minimax-m3.1-flash` | `.opencode/agents/desk-executor.md` |
 

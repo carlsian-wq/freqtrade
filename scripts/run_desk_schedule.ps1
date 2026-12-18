@@ -18,6 +18,8 @@ if (-not (Test-Path $Python)) {
 }
 
 Set-Location $ProjectRoot
+# Scheduled runs stay out of the app's session lists; manual runs are visible.
+$env:DESK_ARCHIVE_SESSIONS = "1"
 $argList = @("-m", "desk", "schedule", "--run", "--refresh", "--ensure-agents")
 if ($Submit) { $argList += "--submit" }
 & $Python @argList

@@ -1,5 +1,44 @@
 # Changelog
 
+## 2026-12-18 - Basket backtests, market entry, sentiment on Muse, JSON parse hardening
+
+**Project:** `freqtrade`
+**When:** 2026-12-18 08:19 PST
+**Summary:** Five days of journal showed 62 committee reviews, 62 vetoes and 0 agreements: single-pair backtests produced 1-26 trades, never the 30 the committee requires, so every setup died on the low-sample rule. Backtests now pool the setup's geometry across up to 6 watchlist pairs in one freqtrade run (122 trades on the first live check, walk-forward stable, Monte Carlo P(profit) 0.81). The one order that ever got through never filled because of a 10-minute limit timeout, so entry is now a market order. Sentiment moves to Muse (free) and stops expecting a paid web search provider.
+
+**Details:**
+- `desk/backtest.py`: `basket_setups()` (setup pair + most liquid watchlist siblings by 24h archive volume, each re-anchored to the setup's zone/target geometry at its own last price), `scale_setup()`, `setup_levels()`, and a per-pair-levels strategy template. `run_backtest(..., basket=)` runs every pair in ONE freqtrade invocation (`--pairs A B C`, `--max-open-trades` = pair count) so walk-forward and Monte Carlo are computed on the pooled trades. `trades_per_pair` included in the result. `--basket 1` restores the old single-pair behavior; the CLI exposes `--basket` (default 6).
+- Why: absolute technician levels only fit their own pair and get touched once or twice, so history length or time stops cannot raise the sample (tested: 5m/15m/1h gave 3/1/1 trades; a 48h time stop changed nothing).
+- `user_data/strategies/DeskStrategy.py`: entry order type is `market` - the 2026-12-13 BTC long was a limit order that timed out unfilled after `unfilledtimeout.entry` = 10 minutes, leaving nothing in the trade DB.
+- `.opencode/agents/desk-sentiment.md` + `desk/agent_models.json`: sentiment prefers `opencode/muse-ember-1.1-free#max` then `opencode/subq-savant-1.4-free#max`; the prompt no longer asks for web search (no provider is configured and the operator wants free tools only) and uses webfetch/browse directly.
+- `desk/orchestrator.py`: `parse_json()` scans for the first decodable JSON object (`JSONDecoder.raw_decode`) instead of the first-to-last brace span, so scout prose with a malformed object no longer kills the scan stage.
+- Verified: 97 desk tests pass; live basket backtest on the COMP short setup returned 122 trades across 6 pairs (COMP 1, PUMP 34, ENA 12, PENGU 19, DOGE 12, STRK 44), win rate 55.7%, expectancy +0.19%/trade after fees, walk-forward stable in 4 windows of ~30 trades.
+
+**Verify / operate:**
+- `.\venv\Scripts\python.exe -m desk backtest --pair COMP/USDC:USDC --side short --stop 0.021 --entry-low 10.06 --entry-high 10.15 --target 9.93 --basket 6`
+- `.\venv\Scripts\python.exe -m pytest tests\desk -q` -> 97 passed.
+
+**Files:** `desk\backtest.py`, `desk\orchestrator.py`, `desk\__main__.py`, `desk\agent_models.json`, `user_data\strategies\DeskStrategy.py`, `.opencode\agents\desk-sentiment.md`, `tests\desk\test_backtest.py`, `tests\desk\test_orchestrator.py`, `FT-OPERATIONS.md`, `STARTUP.md`, `CHANGELOG.md`
+
+## 2026-12-17 - Desk agent sessions visible again, progress lines in the terminal
+
+**Project:** `freqtrade`
+**When:** 2026-12-17 19:34 PST
+**Summary:** After the OpenCode V2 update the operator could no longer watch desk agents work: every agent call was launched with `--archived`, which keeps sessions out of the sidebar, and a manual cycle printed nothing until it finished. Manual runs now keep their sessions visible (titled `desk <stage> <pair>`) and print a progress line per agent attempt; the scheduled runner still archives.
+
+**Details:**
+- `desk/agent_runner.py`: `AgentRunner(archive_sessions=False)` - `--archived` is only added when enabled; new `title` argument adds `--title`.
+- `desk/config.py`: `archive_agent_sessions` (env `DESK_ARCHIVE_SESSIONS`, default off).
+- `scripts/run_desk_schedule.ps1`: sets `DESK_ARCHIVE_SESSIONS=1` so unattended runs stay out of the session list.
+- `desk/orchestrator.py`: each attempt prints `[desk] <stage> -> <agent> via <model> (attempt N)` and the outcome (`ok in Ns` or the failure) to stderr, so a manual cycle is no longer a blinking prompt and `--json` output stays clean on stdout.
+- Note: the update also moved `opencode-cli.exe` and broke the launcher shim; see the memory note "OpenCode update breaks the CLI shim".
+- Verified: 90 desk tests pass (2 new runner tests) and a live scout call printed the progress line and answered in 1s.
+
+**Verify / operate:**
+- `.\venv\Scripts\python.exe -m desk cycle --watchlist --refresh` - progress lines on stderr, sessions in the sidebar.
+
+**Files:** `desk\agent_runner.py`, `desk\config.py`, `desk\orchestrator.py`, `scripts\run_desk_schedule.ps1`, `tests\desk\test_agent_runner.py`, `FT-OPERATIONS.md`, `STARTUP.md`, `CHANGELOG.md`
+
 ## 2026-12-15 - Backtest drops show DROPPED in the journal and dashboard
 
 **Project:** `freqtrade`

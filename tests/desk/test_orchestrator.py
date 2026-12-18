@@ -1,5 +1,7 @@
 """Orchestrator fail-closed tests."""
 
+import pytest
+
 from desk.agent_runner import AgentError
 from desk.config import DeskConfig
 from desk.journal import DecisionJournal
@@ -219,3 +221,18 @@ def test_model_chain_puts_current_first(tmp_path, monkeypatch):
     )
 
     assert desk._model_chain("desk-scout") == ["model/current", "model/b"]
+
+
+def test_parse_json_skips_broken_object_before_valid_one():
+    text = 'notes {"broken": } then the real one {"pair": "BTC/USDC:USDC", "score": 0.5}'
+    assert Orchestrator.parse_json(text) == {"pair": "BTC/USDC:USDC", "score": 0.5}
+
+
+def test_parse_json_reads_fenced_block():
+    text = 'Here you go:\n\`\`\`json\n{"decision": "veto", "reasons": ["a"]}\n\`\`\`\nDone.'
+    assert Orchestrator.parse_json(text) == {"decision": "veto", "reasons": ["a"]}
+
+
+def test_parse_json_rejects_text_without_object():
+    with pytest.raises(ValueError):
+        Orchestrator.parse_json("no json here")

@@ -41,20 +41,87 @@ def test_generate_strategy_compiles(tmp_path, monkeypatch):
         "entry_zone": [100.0, 110.0],
         "targets": [120.0],
     }
-    class_name, path = bt.generate_strategy(setup, "5m", "abc123")
+    class_name, path = bt.generate_strategy([setup], "5m", "abc123")
     assert class_name == "Desk_BTC_long_abc123"
     assert path.exists()
     source = path.read_text(encoding="utf-8")
     compile(source, str(path), "exec")
-    assert "target_price = 120.0" in source
+    assert "'target': 120.0" in source
 
 
 def test_generate_strategy_rejects_bad_stop(tmp_path, monkeypatch):
     monkeypatch.setattr(bt, "STRATEGY_DIR", tmp_path)
     with pytest.raises(bt.BacktestError):
         bt.generate_strategy(
-            {"pair": "BTC/USDC:USDC", "side": "long", "stop_distance": 0}, "5m", "x"
+            [{"pair": "BTC/USDC:USDC", "side": "long", "stop_distance": 0}], "5m", "x"
         )
+
+
+def test_setup_levels_disarms_target_inside_zone():
+    levels = bt.setup_levels(
+        {"pair": "BTC/USDC:USDC", "side": "long", "entry_zone": [100.0, 110.0], "targets": [105.0]}
+    )
+    assert levels["target"] == 0.0
+    assert levels["use_zone"] is True
+    assert levels["is_long"] is True
+
+
+def test_scale_setup_keeps_geometry():
+    setup = {
+        "pair": "BTC/USDC:USDC",
+        "side": "short",
+        "stop_distance": 0.02,
+        "entry_zone": [100.0, 110.0],
+        "targets": [96.0],
+    }
+    scaled = bt.scale_setup(setup, 200.0)
+    mid = 105.0
+    assert scaled["entry_zone"][0] == pytest.approx(200.0 * 100.0 / mid)
+    assert scaled["entry_zone"][1] == pytest.approx(200.0 * 110.0 / mid)
+    assert scaled["targets"][0] == pytest.approx(200.0 * 96.0 / mid)
+    assert scaled["stop_distance"] == 0.02
+    assert setup["entry_zone"] == [100.0, 110.0]  # original untouched
+
+
+def test_basket_setups_ranks_by_volume_and_caps(monkeypatch):
+    primary = {
+        "pair": "BTC/USDC:USDC",
+        "side": "long",
+        "stop_distance": 0.02,
+        "entry_zone": [100.0, 110.0],
+        "targets": [120.0],
+    }
+    watch = ["BTC/USDC:USDC", "ETH/USDC:USDC", "SOL/USDC:USDC", "XRP/USDC:USDC"]
+    volumes = {"ETH/USDC:USDC": 5.0, "SOL/USDC:USDC": 9.0}
+
+    def fake_load(pair):
+        t0 = pd.Timestamp("2026-12-01", tz="UTC")
+        return pd.DataFrame(
+            {
+                "open_time": [t0],
+                "open": [200.0],
+                "high": [201.0],
+                "low": [199.0],
+                "close": [200.0],
+                "volume": [volumes[pair]],
+            }
+        )
+
+    monkeypatch.setattr(bt, "has_archive", lambda pair: pair != "XRP/USDC:USDC")
+    monkeypatch.setattr(bt, "load_1m", fake_load)
+    setups = bt.basket_setups(primary, 3, watchlist=watch)
+    assert [item["pair"] for item in setups] == [
+        "BTC/USDC:USDC",
+        "SOL/USDC:USDC",
+        "ETH/USDC:USDC",
+    ]
+    assert setups[0] == primary
+    assert setups[1]["entry_zone"][0] == pytest.approx(200.0 * 100.0 / 105.0)
+
+
+def test_basket_setups_single_pair_is_passthrough():
+    primary = {"pair": "BTC/USDC:USDC", "side": "long", "stop_distance": 0.02}
+    assert bt.basket_setups(primary, 1) == [primary]
 
 
 def test_normalize_metrics():

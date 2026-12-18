@@ -59,7 +59,9 @@ Command reference for everything runnable: `FT-OPERATIONS.md`.
 - Dashboard: `dashboard.py` on port 8510 (`streamlit run dashboard.py --server.port 8510`).
 - Agent health: `python -m desk agent-check [--apply]` probes the models in `desk/agent_models.json` and swaps offline ones; scheduled cycles run it first (`--ensure-agents`).
 - Agent retries: analysis stages fall back to the next model in `desk/agent_models.json` on a timeout or error (180s per attempt, max 3); the executor never retries.
+- Agent sessions: titled `desk <stage> <pair>` and visible in the OpenCode sidebar for manual runs; the scheduled runner archives them (`DESK_ARCHIVE_SESSIONS`). Progress lines print to stderr.
 - Backtest analytics: `desk/analytics.py` adds walk-forward stability and seeded Monte Carlo to every backtest result, and a 1h regime label (trend_up / trend_down / range) to every market snapshot.
+- Backtest sample: runs pool the setup geometry across up to 6 watchlist pairs (`--basket`, default 6) in one freqtrade run, so the 30-trade committee bar is reachable; `--basket 1` disables pooling.
 - Risk guard: 5x leverage, 10% of equity as total margin (split over 4 slots), 4 positions, 2.5% risk per trade.
 - Agent definitions: `.opencode/agents/desk-*.md`.
 
@@ -68,7 +70,7 @@ Command reference for everything runnable: `FT-OPERATIONS.md`.
 | `desk-scout` | market scan and ranking | Laguna XS 2.1 (nvidia) |
 | `desk-technician` | setup, entry, stop, targets | Qwen4 35B-A3B (nvidia) |
 | `desk-backtester` | strategy encode and backtest | Inkling 2 Mini (nvidia) |
-| `desk-sentiment` | news and social score | Qwen4 35B-A3B (nvidia) |
+| `desk-sentiment` | news and social score | Muse Ember 1.1 Free #max |
 | `desk-committee` | agree or veto | Muse Ember 1.1 Free #max |
 | `desk-executor` | submit the approved plan | MiniMax-M3.1-Flash (nvidia) |
 

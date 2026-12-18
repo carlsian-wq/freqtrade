@@ -66,6 +66,7 @@ class DeskConfig:
     # next model in desk/agent_models.json. Never applied to the executor.
     agent_attempt_timeout_sec: int = 180
     agent_max_attempts: int = 3
+    archive_agent_sessions: bool = False
     max_leverage: float = 5.0
     max_equity_fraction: float = 0.10
     max_positions: int = 4
@@ -84,6 +85,7 @@ class DeskConfig:
             agent_timeout_sec=_env_int("DESK_AGENT_TIMEOUT_SEC", 600),
             agent_attempt_timeout_sec=_env_int("DESK_AGENT_ATTEMPT_TIMEOUT_SEC", 180),
             agent_max_attempts=_env_int("DESK_AGENT_MAX_ATTEMPTS", 3),
+            archive_agent_sessions=_env_bool("DESK_ARCHIVE_SESSIONS", False),
             max_leverage=_env_float("DESK_MAX_LEVERAGE", 5.0),
             max_equity_fraction=_env_float("DESK_MAX_EQUITY_FRACTION", 0.10),
             max_positions=_env_int("DESK_MAX_POSITIONS", 4),

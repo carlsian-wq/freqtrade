@@ -34,14 +34,32 @@ class AgentError(RuntimeError):
 
 
 class AgentRunner:
-    def __init__(self, opencode_bin: str = "opencode", cwd: Path = ROOT, timeout: int = 300):
+    def __init__(
+        self,
+        opencode_bin: str = "opencode",
+        cwd: Path = ROOT,
+        timeout: int = 300,
+        archive_sessions: bool = False,
+    ):
         self.opencode_bin = opencode_bin
         self.cwd = Path(cwd)
         self.timeout = timeout
+        self.archive_sessions = archive_sessions
 
-    def command(self, agent: str, prompt: str, model: str | None = None) -> list[str]:
+    def command(
+        self,
+        agent: str,
+        prompt: str,
+        model: str | None = None,
+        title: str | None = None,
+    ) -> list[str]:
         exe = resolve_cli(shutil.which(self.opencode_bin) or self.opencode_bin)
-        cmd = [exe, "run", "--agent", agent, "--format", "json", "--archived", "--auto"]
+        cmd = [exe, "run", "--agent", agent, "--format", "json", "--auto"]
+        if self.archive_sessions:
+            # Archived sessions stay out of the app's session lists.
+            cmd.append("--archived")
+        if title:
+            cmd += ["--title", title]
         if model:
             # Per-run override; the agent file keeps its own model.
             cmd += ["-m", model]
@@ -64,11 +82,12 @@ class AgentRunner:
         prompt: str,
         model: str | None = None,
         timeout: int | None = None,
+        title: str | None = None,
     ) -> str:
         limit = timeout or self.timeout
         try:
             proc = subprocess.run(
-                self.command(agent, prompt, model=model),
+                self.command(agent, prompt, model=model, title=title),
                 cwd=self.cwd,
                 env=self._env(),
                 capture_output=True,
