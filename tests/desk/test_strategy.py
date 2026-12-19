@@ -26,8 +26,9 @@ def strategy(strategy_cls):
 
 def _trade(open_rate=100.0, is_short=False, stop="0.02", leverage=5.0):
     tag = f"desk:abc:sl={stop}" if stop else "desk:abc"
+    # Freqtrade's Trade object exposes the tag as enter_tag, not entry_tag.
     return SimpleNamespace(
-        open_rate=open_rate, is_short=is_short, entry_tag=tag, leverage=leverage
+        open_rate=open_rate, is_short=is_short, enter_tag=tag, leverage=leverage
     )
 
 

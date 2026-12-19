@@ -1,49 +1,61 @@
 {
-  "comment": "Ordered model preferences per desk agent. AgentHealth probes them in order and points the agent at the first one that answers; the first online entry is kept/restored automatically. Update together with the roster table in FT-OPERATIONS.md. Metered models (Cloudflare Workers AI) stay last and only on light stages.",
+  "comment": "Ordered model preferences per desk agent. AgentHealth probes them in order and points the agent at the first one that answers; the first online entry is kept/restored automatically. Update together with the roster table in FT-OPERATIONS.md. Policy: free models first (NVIDIA NIM, Google free tier with Gemma 4 26B at the 14,400 RPD tier on no-tool stages, OpenCode free pool after its ~00:00 UTC reset), metered Cloudflare Workers AI next-to-last, and Grok Build (the operator's subscription) as the final fallback on every list. qwen4-35b-a3b was removed on 2026-12-19 (~180s turns on NIM). Gemma 4 26B has no working #thinking variant here.",
   "agents": {
     "desk-scout": [
+      "nvidia/poolside/laguna-xs-2.1",
+      "google/gemini-3.5-flash-lite#high",
+      "google/gemma-4-26b-a4b-it",
+      "opencode/muse-ember-1.1-free#max",
+      "opencode/subq-savant-1.4-free#max",
+      "opencode/nemotron-3.5-lightning-free",
+      "opencode/deepseek-v4.1-flash-free#high",
+      "opencode/tidepool-alpha-free#high",
+      "cloudflare-workers-ai/@cf/meta/llama-3.3-70b-instruct-fp8-fast",
+      "grok-build/grok-4.3#low"
+    ],
+    "desk-technician": [
+      "google/gemma-4-26b-a4b-it",
+      "google/gemini-3-flash-preview#high",
+      "opencode/muse-ember-1.1-free#max",
+      "opencode/subq-savant-1.4-free#max",
+      "opencode/nemotron-3.5-lightning-free",
+      "opencode/deepseek-v4.1-flash-free#high",
+      "grok-build/grok-4.7#high"
+    ],
+    "desk-backtester": [
+      "nvidia/thinkingmachines/inkling-2-mini",
+      "google/gemini-3.5-flash-lite#high",
+      "opencode/subq-savant-1.4-free#max",
+      "opencode/nemotron-3.5-lightning-free",
+      "opencode/muse-ember-1.1-free#max",
+      "cloudflare-workers-ai/@cf/meta/llama-3.3-70b-instruct-fp8-fast",
+      "grok-build/grok-4.3#low"
+    ],
+    "desk-sentiment": [
+      "google/gemini-3.5-flash-lite#high",
+      "opencode/muse-ember-1.1-free#max",
+      "opencode/subq-savant-1.4-free#max",
+      "opencode/nemotron-3.5-lightning-free",
+      "opencode/flint-v1.1-free",
+      "opencode/mimo-v2.6-flash-free",
+      "grok-build/grok-4.7#medium"
+    ],
+    "desk-committee": [
+      "google/gemma-4-26b-a4b-it",
+      "google/gemini-3-flash-preview#high",
+      "opencode/muse-ember-1.1-free#max",
+      "opencode/subq-savant-1.4-free#max",
+      "opencode/nemotron-3.5-lightning-free",
+      "grok-build/grok-4.7#xhigh"
+    ],
+    "desk-executor": [
+      "google/gemini-3.5-flash-lite#high",
+      "nvidia/minimaxai/minimax-m3.1-flash",
       "nvidia/poolside/laguna-xs-2.1",
       "opencode/nemotron-3.5-lightning-free",
       "opencode/muse-ember-1.1-free#max",
       "opencode/subq-savant-1.4-free#max",
-      "opencode/deepseek-v4.1-flash-free#high",
-      "opencode/tidepool-alpha-free#high",
-      "cloudflare-workers-ai/@cf/meta/llama-3.3-70b-instruct-fp8-fast"
-    ],
-    "desk-technician": [
-      "nvidia/qwen/qwen4-35b-a3b",
-      "opencode/muse-ember-1.1-free#max",
-      "opencode/subq-savant-1.4-free#max",
-      "opencode/nemotron-3.5-lightning-free",
-      "opencode/deepseek-v4.1-flash-free#high",
-      "google/gemini-3-flash-preview#high"
-    ],
-    "desk-backtester": [
-      "nvidia/thinkingmachines/inkling-2-mini",
-      "opencode/subq-savant-1.4-free#max",
-      "opencode/nemotron-3.5-lightning-free",
-      "opencode/muse-ember-1.1-free#max",
-      "cloudflare-workers-ai/@cf/meta/llama-3.3-70b-instruct-fp8-fast"
-    ],
-    "desk-sentiment": [
-      "opencode/muse-ember-1.1-free#max",
-      "opencode/subq-savant-1.4-free#max",
-      "opencode/nemotron-3.5-lightning-free",
-      "nvidia/qwen/qwen4-35b-a3b",
-      "opencode/flint-v1.1-free",
-      "opencode/mimo-v2.6-flash-free"
-    ],
-    "desk-committee": [
-      "opencode/muse-ember-1.1-free#max",
-      "opencode/subq-savant-1.4-free#max",
-      "opencode/nemotron-3.5-lightning-free",
-      "google/gemini-3-flash-preview#high"
-    ],
-    "desk-executor": [
-      "nvidia/minimaxai/minimax-m3.1-flash",
-      "opencode/nemotron-3.5-lightning-free",
-      "opencode/muse-ember-1.1-free#max",
-      "opencode/subq-savant-1.4-free#max"
+      "grok-build/grok-4.7#medium"
     ]
   }
 }

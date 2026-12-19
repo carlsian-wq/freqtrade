@@ -62,17 +62,17 @@ Command reference for everything runnable: `FT-OPERATIONS.md`.
 - Agent sessions: titled `desk <stage> <pair>` and visible in the OpenCode sidebar for manual runs; the scheduled runner archives them (`DESK_ARCHIVE_SESSIONS`). Progress lines print to stderr.
 - Backtest analytics: `desk/analytics.py` adds walk-forward stability and seeded Monte Carlo to every backtest result, and a 1h regime label (trend_up / trend_down / range) to every market snapshot.
 - Backtest sample: runs pool the setup geometry across up to 6 watchlist pairs (`--basket`, default 6) in one freqtrade run, so the 30-trade committee bar is reachable; `--basket 1` disables pooling.
-- Risk guard: 5x leverage, 10% of equity as total margin (split over 4 slots), 4 positions, 2.5% risk per trade.
+- Risk guard: 5x leverage, 10% of equity as total margin (split over 4 slots), 4 positions (max 2 per side), 2.5% risk per trade.
 - Agent definitions: `.opencode/agents/desk-*.md`.
 
 | Agent | Role | Free model |
 |-------|------|------------|
 | `desk-scout` | market scan and ranking | Laguna XS 2.1 (nvidia) |
-| `desk-technician` | setup, entry, stop, targets | Qwen4 35B-A3B (nvidia) |
+| `desk-technician` | setup, entry, stop, targets | Gemma 4 26B A4B (google) |
 | `desk-backtester` | strategy encode and backtest | Inkling 2 Mini (nvidia) |
-| `desk-sentiment` | news and social score | Muse Ember 1.1 Free #max |
-| `desk-committee` | agree or veto | Muse Ember 1.1 Free #max |
-| `desk-executor` | submit the approved plan | MiniMax-M3.1-Flash (nvidia) |
+| `desk-sentiment` | news and social score | Gemini 3.5 Flash-Lite #high |
+| `desk-committee` | agree or veto | Gemma 4 26B A4B (google) |
+| `desk-executor` | submit the approved plan | Gemini 3.5 Flash-Lite #high |
 
 ## Next steps
 

@@ -148,7 +148,7 @@ Credentials are in `user_data\config.json` (`api_server.username` / `password`).
 
 `cycle` flags: `--pairs`, `--watchlist`, `--watchlist-file`, `--refresh`
 (pull fresh candles first), `--submit` (send agreed setups through the risk
-guard), `--max-candidates` (default 3), `--json`. Without `--submit` it only
+guard), `--max-candidates` (default 6), `--json`. Without `--submit` it only
 proposes. `--submit` needs `force_entry_enable: true` in the bot config (it is
 set now; restart the bot after changing it).
 
@@ -226,16 +226,29 @@ shows progress and its sessions stay visible in the OpenCode sidebar unless
 
 ### Desk agent roster (model assignments)
 
-Last verified 2026-12-15.
+Last verified 2026-12-19.
 
 | Agent | Job | Model | Defined in |
 |---|---|---|---|
 | `desk-scout` | thesis + invalidation for each screened candidate | `nvidia/poolside/laguna-xs-2.1` | `.opencode/agents/desk-scout.md` |
-| `desk-technician` | entry zone, stop, targets | `nvidia/qwen/qwen4-35b-a3b` | `.opencode/agents/desk-technician.md` |
+| `desk-technician` | entry zone, stop, targets | `google/gemma-4-26b-a4b-it` | `.opencode/agents/desk-technician.md` |
 | `desk-backtester` | runs `desk backtest`, reports metrics | `nvidia/thinkingmachines/inkling-2-mini` | `.opencode/agents/desk-backtester.md` |
-| `desk-sentiment` | news + social score (browser tools for X/news) | `opencode/muse-ember-1.1-free#max` | `.opencode/agents/desk-sentiment.md` |
-| `desk-committee` | agree or veto the setup | `opencode/muse-ember-1.1-free#max` | `.opencode/agents/desk-committee.md` |
-| `desk-executor` | submits the approved plan once through the risk guard | `nvidia/minimaxai/minimax-m3.1-flash` | `.opencode/agents/desk-executor.md` |
+| `desk-sentiment` | news + social score (browser tools for X/news) | `google/gemini-3.5-flash-lite#high` | `.opencode/agents/desk-sentiment.md` |
+| `desk-committee` | agree or veto the setup | `google/gemma-4-26b-a4b-it` | `.opencode/agents/desk-committee.md` |
+| `desk-executor` | submits the approved plan once through the risk guard | `google/gemini-3.5-flash-lite#high` | `.opencode/agents/desk-executor.md` |
+
+`desk/agent_models.json` holds the ordered model preferences. qwen4-35b-a3b
+was removed on 2026-12-19 (about 180s per turn and one masked failure on
+NIM). Free-first lineup: scout on laguna, backtester on inkling, technician
+and committee on Gemini 3 Flash, sentiment and executor on Flash-Lite
+(Google free tier - Flash is ~5 RPM and 20-500 RPD shared per project, RPD
+resets at midnight Pacific, and free-tier prompts are used for training);
+Gemma 4 26B is a scout backup (14,400 RPD tier). Catalog-listed but unusable
+from this install: glm-5.3-flash and step-5-preview (timeouts at 120s and
+180s), gemma-4-31b-it, nemotron-3.5-bolt-e4b, kimi-k3.1-pro. The OpenCode
+free pool (per-model daily caps, resets ~00:00 UTC) and metered Cloudflare
+Workers AI are late fallbacks, and Grok Build (operator subscription) is the
+final fallback on every roster.
 
 When a model is retired or renamed in OpenCode, the agent call fails and the
 review vetoes (fail-closed) - check `user_data\desk\journal.jsonl` for the

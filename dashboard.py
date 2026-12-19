@@ -198,7 +198,9 @@ metric_cols[4].metric(
     "Win rate", f"{float(winrate):.1%}" if isinstance(winrate, (int, float)) else "n/a"
 )
 
-tab_open, tab_closed, tab_desk = st.tabs(["Open trades", "Closed trades", "Desk journal"])
+tab_open, tab_closed, tab_desk, tab_agents = st.tabs(
+    ["Open trades", "Closed trades", "Desk journal", "Agents"]
+)
 
 with tab_open:
     if open_trades:
@@ -233,3 +235,68 @@ with tab_desk:
         label = " - ".join(part for part in (stamp, headline, decision.upper()) if part)
         with st.expander(label):
             st.markdown(brief.replace("\n", "  \n"))
+
+with tab_agents:
+    journal_entries = DecisionJournal(CONFIG.journal_path).read(limit=500)
+    health_entries = [e for e in journal_entries if e.get("stage") == "agent_health"]
+    if health_entries:
+        latest = health_entries[-1]
+        payload = latest.get("payload") or {}
+        st.caption(
+            f"Last check {_pacific(latest.get('ts'))} - "
+            f"{payload.get('checked', 0)} agents, "
+            f"swapped {payload.get('swapped') or 'none'}, "
+            f"offline {payload.get('offline') or 'none'}"
+        )
+        rows = [
+            {
+                "Agent": item.get("agent"),
+                "Action": item.get("action"),
+                "Current": item.get("current") or "-",
+                "Target": item.get("target") or "-",
+                "Reason": item.get("reason"),
+            }
+            for item in payload.get("agents") or []
+        ]
+        if rows:
+            st.dataframe(pd.DataFrame(rows), width="stretch", hide_index=True)
+        probes = payload.get("probes") or {}
+        if probes:
+            st.markdown("**Model probes**")
+            st.dataframe(
+                pd.DataFrame([{"Model": m, "Result": d} for m, d in probes.items()]),
+                width="stretch",
+                hide_index=True,
+            )
+    else:
+        st.info(
+            "No agent health runs yet - run `python -m desk agent-check --apply` "
+            "or wait for a scheduled cycle."
+        )
+
+    errors = [
+        e
+        for e in journal_entries
+        if e.get("status") in ("error", "warning") and e.get("stage") != "agent_health"
+    ][-10:]
+    if errors:
+        st.markdown("**Recent agent errors**")
+        st.dataframe(
+            pd.DataFrame(
+                [
+                    {
+                        "When (Pacific)": _pacific(e.get("ts")),
+                        "Stage": e.get("stage"),
+                        "Pair": e.get("pair") or "-",
+                        "Detail": str(
+                            (e.get("payload") or {}).get("error")
+                            or (e.get("payload") or {}).get("reason")
+                            or ""
+                        )[:160],
+                    }
+                    for e in reversed(errors)
+                ]
+            ),
+            width="stretch",
+            hide_index=True,
+        )

@@ -13,10 +13,12 @@ class StubRunner:
         self.outputs = outputs
         self.calls: list[str] = []
         self.models: list[str | None] = []
+        self.prompts: list[str] = []
 
     def run(self, agent: str, prompt: str, **kwargs) -> str:
         self.calls.append(agent)
         self.models.append(kwargs.get("model"))
+        self.prompts.append(prompt)
         value = self.outputs[agent]
         if isinstance(value, Exception):
             raise value
@@ -236,3 +238,33 @@ def test_parse_json_reads_fenced_block():
 def test_parse_json_rejects_text_without_object():
     with pytest.raises(ValueError):
         Orchestrator.parse_json("no json here")
+
+
+def test_parse_json_required_key_skips_fragment():
+    text = '{"pair": "BTC/USDC:USDC"} then {"candidates": [{"pair": "ETH/USDC:USDC"}]}'
+    assert Orchestrator.parse_json(text, required="candidates") == {
+        "candidates": [{"pair": "ETH/USDC:USDC"}]
+    }
+
+
+def test_scan_caps_candidates_before_prompting_scout(tmp_path, monkeypatch):
+    monkeypatch.setattr("desk.orchestrator.has_archive", lambda pair: True)
+    many = [{**_CANDIDATE, "pair": f"C{i}/USDC:USDC"} for i in range(8)]
+    monkeypatch.setattr(
+        "desk.orchestrator.screen_pairs", lambda pairs: _screen_result(many)
+    )
+    journal = DecisionJournal(tmp_path / "journal.jsonl")
+    runner = StubRunner({"desk-scout": '{"candidates": []}'})
+    desk = Orchestrator(config=DeskConfig(), journal=journal, runner=runner)
+
+    result = desk.scan(["C0/USDC:USDC"], limit=6)
+
+    assert len(result["candidates"]) == 6
+    prompt = runner.prompts[-1]
+    assert "C5/USDC:USDC" in prompt
+    assert "C6/USDC:USDC" not in prompt
+
+
+def test_side_counts_splits_long_and_short():
+    trades = [{"is_short": True}, {"is_short": False}, {}, {"is_short": False}]
+    assert Orchestrator.side_counts(trades) == (3, 1)

@@ -124,6 +124,22 @@ def test_basket_setups_single_pair_is_passthrough():
     assert bt.basket_setups(primary, 1) == [primary]
 
 
+def test_pair_metrics_from_results_per_pair():
+    stats = {
+        "results_per_pair": [
+            {"key": "BTC/USDC:USDC", "trades": 6, "winrate": 0.5, "profit_mean": 0.01},
+            {"key": "ETH/USDC:USDC", "trades": 30, "winrate": 0.4, "profit_mean": -0.002},
+            {"key": "TOTAL", "trades": 36},
+        ]
+    }
+    assert bt.pair_metrics(stats, "BTC/USDC:USDC") == {
+        "trades": 6,
+        "win_rate": 0.5,
+        "expectancy": 0.01,
+    }
+    assert bt.pair_metrics(stats, "SOL/USDC:USDC") is None
+
+
 def test_normalize_metrics():
     stats = {
         "total_trades": 12,

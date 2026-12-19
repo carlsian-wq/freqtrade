@@ -448,6 +448,21 @@ def normalize_metrics(
     }
 
 
+def pair_metrics(stats: dict, pair: str) -> dict | None:
+    """One pair's own numbers out of the aggregated backtest stats."""
+    base = str(pair).split("/")[0].upper()
+    for row in stats.get("results_per_pair") or []:
+        key = str(row.get("key") or "")
+        if key != pair and key.split("/")[0].upper() != base:
+            continue
+        return {
+            "trades": int(row.get("trades") or 0),
+            "win_rate": float(row.get("winrate") or 0.0),
+            "expectancy": float(row.get("profit_mean") or 0.0),
+        }
+    return None
+
+
 # -- runner ---------------------------------------------------------------
 def run_backtest(
     setup: dict,
@@ -583,6 +598,12 @@ def run_backtest(
             continue
     if trades_per_pair:
         metrics["trades_per_pair"] = trades_per_pair
+        total = sum(trades_per_pair.values())
+        if total:
+            metrics["primary_share"] = round(trades_per_pair.get(primary, 0) / total, 4)
+    primary_metrics = pair_metrics(stats, primary)
+    if primary_metrics:
+        metrics["primary"] = primary_metrics
     returns = extract_returns(stats.get("trades") or [])
     metrics["walk_forward"] = walk_forward(returns)
     metrics["monte_carlo"] = monte_carlo(returns)

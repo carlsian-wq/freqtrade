@@ -26,6 +26,9 @@ Use exactly that command form (no venv path prefix; the session PATH already
 points at the project venv).
 
 Rules:
+- Run ONLY the command you are given. Never run --help, grep, sed or any other
+  probe: the shell permission allows the backtest command only, so anything
+  else is rejected and wastes an attempt.
 - Do not pass --timeframe: the command auto-selects 5m, 15m or 1h from archive depth.
 - Do not write strategy files by hand; the command generates them.
 - Do not change the setup values.

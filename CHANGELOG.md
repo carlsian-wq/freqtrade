@@ -1,5 +1,280 @@
 # Changelog
 
+## 2026-12-19 - Committee gets the primary pair's own numbers alongside the basket
+
+**Project:** `freqtrade`
+**When:** 2026-12-19 11:31 PST
+**Summary:** The committee kept raising "only N of M basket trades were the pair itself" on nearly every manual run. The basket metrics now include the primary pair's own block (trades, win rate, expectancy) and its share of the sample, and the committee prompt explains how to weigh family evidence against pair evidence instead of treating dilution as a standing veto.
+
+**Details:**
+- `desk/backtest.py`: `pair_metrics(stats, pair)` pulls the pair's row from `results_per_pair`; `run_backtest` adds `primary` (that block) and `primary_share` (primary trades / total) to the result.
+- `.opencode/agents/desk-committee.md`: basket rule - a small primary share is expected, never veto only because of it; weigh `primary` for pair-specific consistency and the pooled numbers for statistical power; call out a strongly negative primary pair against a positive family.
+- Why: with 6 pairs the primary often contributes under 15% of the trades, so the critique repeated without changing the decision.
+- Tests: 103 passed (1 new).
+
+**Verify / operate:**
+- Run `.\venv\Scripts\python.exe -m desk review --pair WLD/USDC:USDC --side long` - the backtest JSON should now show `primary` and `primary_share`.
+- `.\venv\Scripts\python.exe -m pytest tests\desk -q` -> 103 passed.
+
+**Files:** `desk\backtest.py`, `.opencode\agents\desk-committee.md`, `tests\desk\test_backtest.py`, `CHANGELOG.md`
+
+## 2026-12-19 - Technician and committee on Gemma 4 26B for the big RPD allowance
+
+**Project:** `freqtrade`
+**When:** 2026-12-19 11:25 PST
+**Summary:** Gemini Flash kept hanging to the 180s attempt timeout under the shared 5 RPM free-tier pool (a finished cycle had 4 technician and 3 committee timeouts), so the two no-tool reasoning agents moved to Gemma 4 26B A4B - the Google model with the 14,400 RPD allowance - which answers in 1.6s. Sentiment and executor stay on Flash-Lite because they need tools (browsing, shell).
+
+**Details:**
+- Probes: `google/gemma-4-26b-a4b-it` -> ok in 1.6s; `#thinking` variant -> timeout at 120s, so the plain model is used; `gemma-4-31b-it` timed out earlier.
+- `.opencode/agents/desk-technician.md` and `desk-committee.md`: model `google/gemma-4-26b-a4b-it`; rosters put it first with Gemini Flash second.
+- Trade-off noted: Gemma 26B is smaller than Gemini Flash, but the committee is a checklist over supplied numbers and the alternative was repeated 180s hangs. Tool-using stages were not moved.
+- The preceding cycle (old lineup): 6 reviewed, 0 agreed, 1 real committee verdict (WLD long - 48 basket trades, PF 0.25, MC 0%, vetoed, with the sharp note that only 5 of 48 basket trades were WLD itself).
+- `agent-check`: 6 checked, 0 swapped, 0 offline.
+
+**Verify / operate:**
+- `.\venv\Scripts\python.exe -m desk agent-check` - all keep.
+- `.\venv\Scripts\python.exe -m pytest tests\desk -q` -> 102 passed.
+
+**Files:** `.opencode\agents\desk-technician.md`, `.opencode\agents\desk-committee.md`, `desk\agent_models.json`, `FT-OPERATIONS.md`, `STARTUP.md`, `CHANGELOG.md`
+
+## 2026-12-19 - First complete order round trip; stop-tag bug; retry chain reachable
+
+**Project:** `freqtrade`
+**When:** 2026-12-19 11:09 PST
+**Summary:** The paper bot completed its first full open -> fill -> close round trip (BTC long, 2x, closed by a forced limit exit). Along the way three real bugs surfaced: market entry needs `entry_pricing.price_side = "other"` or the bot refuses to start; `DeskStrategy.custom_stoploss` read `trade.entry_tag`, which does not exist, so the per-trade stop never armed; and with a 3-attempt cap the committee chain never reached the one online model (Grok) when Gemini rate-limited.
+
+**Details:**
+- A strategy change needs a bot restart: the running process keeps the old DeskStrategy loaded (a submitted order stayed a limit order until restart).
+- `user_data/config.json`: `entry_pricing.price_side` now `"other"` - freqtrade rejects market entry orders with `"same"` ("Market entry orders require entry_pricing.price_side = other").
+- `user_data/strategies/DeskStrategy.py`: `custom_stoploss` uses `trade.enter_tag` (the Trade attribute; `entry_tag` raised AttributeError every candle, leaving only the -10% guard stop).
+- `desk/config.py`: `agent_max_attempts` default 3 -> 6 so the retry chain can reach its last entry (committee chain has 6 models; Grok is last and was never tried).
+- `tests/desk/test_strategy.py`: stub trade uses `enter_tag`.
+- Note: Gemini Flash free tier is 5 RPM shared across four Google agents; a 429 makes the provider retry with backoff until the 180s attempt timeout, which is what made the committee stage look stuck for many minutes. The running cycle keeps the old attempt cap until it restarts.
+
+**Verify / operate:**
+- `.\venv\Scripts\python.exe -m desk status` - trade 1 closed, wallet back.
+- `.\venv\Scripts\python.exe -m pytest tests\desk -q` -> 102 passed.
+
+**Files:** `user_data\config.json`, `user_data\strategies\DeskStrategy.py`, `desk\config.py`, `tests\desk\test_strategy.py`, `CHANGELOG.md`
+
+## 2026-12-19 - Verified RSS source list for sentiment
+
+**Project:** `freqtrade`
+**When:** 2026-12-19 10:32 PST
+**Summary:** Tested seven candidate RSS feeds with the same webfetch tool the sentiment agent uses. CoinDesk (feedburner), The Block, CryptoSlate, The Defiant and CCN work; the CoinDesk arc feed fails and cryptocurrency.cv is a website, not a feed. The prompt now lists the verified feeds and tells the agent to read titles/dates/sources only and dedupe.
+
+**Details:**
+- Working: `https://feeds.feedburner.com/CoinDesk`, `https://www.theblock.co/rss.xml`, `https://cryptoslate.com/feed/`, `https://thedefiant.io/feed/`, `https://www.ccn.com/rss-feeds/crypto/` - plus the existing Google News per coin and CoinTelegraph.
+- Not added: `https://www.coindesk.com/arc/outboundfeeds/rss/?outputType=xml` (fetch failed - the feedburner URL covers CoinDesk) and `cryptocurrency.cv` (returns an HTML page; no feed path was given).
+- Filtering tip applied: ignore descriptions and media tags, dedupe syndicated stories. The User-Agent/Accept and conditional-GET tips do not apply to this path: the agent's webfetch sets no custom headers and does one-shot fetches rather than polling.
+- `.opencode/agents/desk-sentiment.md` updated.
+
+**Verify / operate:**
+- `.\venv\Scripts\python.exe -m desk review --pair ETH/USDC:USDC --side long` - the sentiment session should fetch an RSS feed first.
+- `.\venv\Scripts\python.exe -m pytest tests\desk -q` -> 102 passed.
+
+**Files:** `.opencode\agents\desk-sentiment.md`, `CHANGELOG.md`
+
+## 2026-12-19 - Sentiment research: RSS-first, browse only for interactive pages
+
+**Project:** `freqtrade`
+**When:** 2026-12-19 10:11 PST
+**Summary:** The sentiment agent now researches via RSS feeds fetched with webfetch (Google News per coin + CoinTelegraph), reserves browse MCP for pages that need a real browser, and never calls web search. Verified live: an ETH long scored 0.8 in 9s on Flash-Lite with real headlines, where earlier runs returned 0.0 with no data.
+
+**Details:**
+- `.opencode/agents/desk-sentiment.md` rewritten around a research order: (1) RSS - `https://news.google.com/rss/search?q=<COIN>+crypto&hl=en-US&gl=US&ceid=US:en` and `https://cointelegraph.com/rss` (both verified to return XML via a plain fetch); (2) project blog/docs or exchange announcement pages when the feed raises a question; (3) browse MCP only for a page that needs JavaScript or login - it drives the operator's browser, which may not be connected in unattended runs, so skip it instead of waiting and close tabs; (4) never web search (no provider configured on this desk).
+- Budget stays at 3 fetches total; never retry a dead site; feeds are read for titles/dates/sources only.
+- Live smoke: `[desk] sentiment ETH/USDC:USDC long -> desk-sentiment via google/gemini-3.5-flash-lite#high` ok in 9s, score 0.8 with ETH ETF-inflow and S&P DeFi-risk headlines.
+
+**Verify / operate:**
+- `.\venv\Scripts\python.exe -m desk review --pair ETH/USDC:USDC --side long` - the sentiment session should fetch an RSS feed first.
+- `.\venv\Scripts\python.exe -m pytest tests\desk -q` -> 102 passed.
+
+**Files:** `.opencode\agents\desk-sentiment.md`, `CHANGELOG.md`
+
+## 2026-12-19 - Free-first restored; Grok Build back to final fallback
+
+**Project:** `freqtrade`
+**When:** 2026-12-19 09:15 PST
+**Summary:** After the qwen removal the committee and executor briefly ran on the Grok Build subscription. The operator wants the experiment as free as possible, so the desk is back on free models: committee on Gemini Flash, executor on Flash-Lite, Gemma 4 26B added to the scout, and Grok Build closes every roster as the final fallback again.
+
+**Details:**
+- Probed the suggested free candidates: `glm-5.3-flash` and `step-5-preview` timed out at 120s and again at a 180s retry; `gemma-4-31b-it`, `nemotron-3.5-bolt-e4b` and `kimi-k3.1-pro` timed out at 120s; `gemma-4-26b-a4b-it` answered in 2.8s and `laguna-xs-2.1` in 14.5s.
+- `desk/agent_models.json`: committee and executor rosters start with Google and end with `grok-4.7#xhigh` / `#medium`; scout gained `google/gemma-4-26b-a4b-it` (14,400 RPD tier) after Flash-Lite.
+- `.opencode/agents/desk-committee.md` -> `google/gemini-3-flash-preview#high`; `desk-executor.md` -> `google/gemini-3.5-flash-lite#high`.
+- Caveat: all Google models share one project quota, so technician, committee, sentiment and executor draw from the same RPM/RPD pool; when it runs dry, Grok Build is the backstop.
+- `agent-check`: 6 checked, 0 swapped, 0 offline.
+
+**Verify / operate:**
+- `.\venv\Scripts\python.exe -m desk agent-check` - all keep.
+- `.\venv\Scripts\python.exe -m pytest tests\desk -q` -> 102 passed.
+
+**Files:** `desk\agent_models.json`, `.opencode\agents\desk-committee.md`, `.opencode\agents\desk-executor.md`, `FT-OPERATIONS.md`, `STARTUP.md`, `CHANGELOG.md`
+
+## 2026-12-19 - qwen removed: committee/executor on Grok Build, technician/sentiment on Google
+
+**Project:** `freqtrade`
+**When:** 2026-12-19 08:39 PST
+**Summary:** qwen4-35b-a3b was taking up to 180s per turn on NIM and failed once with a masked error, so it is gone from every roster and agent file. Probe latencies at decision time: Gemini Flash 1.6s, Flash-Lite 1.7s, Grok 4.7 1.7s. The committee and executor now run on the Grok Build subscription, the technician and sentiment on Google's free tier.
+
+**Details:**
+- `desk/agent_models.json`: qwen removed everywhere; rosters reordered around the new assignments (scout laguna, backtester inkling, technician Gemini Flash, sentiment Flash-Lite, committee Grok 4.7 #xhigh, executor Grok 4.7 #medium).
+- `.opencode/agents/desk-{technician,sentiment,committee,executor}.md`: model lines updated.
+- This supersedes the earlier "Grok Build last" rule for the committee and executor: with qwen gone, the subscription models are the reliable workhorse while Google keeps its small shared RPD pool.
+- `agent-check` afterwards: 6 checked, 0 swapped, 0 offline.
+
+**Verify / operate:**
+- `.\venv\Scripts\python.exe -m desk agent-check` - all keep.
+- `.\venv\Scripts\python.exe -m pytest tests\desk -q` -> 102 passed.
+
+**Files:** `desk\agent_models.json`, `.opencode\agents\desk-technician.md`, `.opencode\agents\desk-sentiment.md`, `.opencode\agents\desk-committee.md`, `.opencode\agents\desk-executor.md`, `FT-OPERATIONS.md`, `STARTUP.md`, `CHANGELOG.md`
+
+## 2026-12-19 - Rosters ordered by reliability, capped free models last
+
+**Project:** `freqtrade`
+**When:** 2026-12-19 08:27 PST
+**Summary:** A cycle still hit "Free usage limit reached" on muse and subq even after the health check had swapped the current models: the swap changes the current model only, and the retry chain still walked into the capped OpenCode free pool. Every roster is now ordered nvidia -> Google (Flash-Lite before Flash) -> OpenCode free pool -> Cloudflare -> Grok Build, so retries land on working models first.
+
+**Details:**
+- Evidence from the journal: muse served 97 calls today before its cap (it was the current model on technician/sentiment/committee until 06:02 PST), the sentiment stage failed on the cap at 05:49 PST, and the technician at 08:22 PST failed over qwen -> muse (capped) -> subq (capped), reporting the free-limit error as its final message.
+- `desk/agent_models.json`: reordered all six rosters. Flash-Lite moved ahead of the free pool; the committee and technician keep Flash as a late fallback; the executor starts with qwen, then minimax, laguna, Flash-Lite, the free pool and Grok.
+- Note: the daily free messages are per model across the account, so the desktop chat (subq-savant) and the desk share subq's allowance.
+- `agent-check` afterwards: 6 checked, 0 swapped, 0 offline.
+
+**Verify / operate:**
+- `.\venv\Scripts\python.exe -m desk agent-check` - all keep.
+- `.\venv\Scripts\python.exe -m pytest tests\desk -q` -> 102 passed.
+
+**Files:** `desk\agent_models.json`, `FT-OPERATIONS.md`, `CHANGELOG.md`
+
+## 2026-12-19 - Google free-tier limits mapped onto the rosters
+
+**Project:** `freqtrade`
+**When:** 2026-12-19 07:59 PST
+**Summary:** The operator shared Google's free-tier limits (Flash ~5 RPM and 20-500 RPD shared per project, Flash-Lite ~15 RPM / ~500 RPD, RPD resets at midnight Pacific, free-tier prompts used for training). Flash-Lite was verified online and added to the light, volume-heavy rosters ahead of the Grok fallback, and the committee moved off Gemini Flash onto Qwen, leaving Flash only as a late fallback.
+
+**Details:**
+- `desk/agent_models.json`: `google/gemini-3.5-flash-lite#high` added before the Grok fallback on scout, backtester and sentiment. Gemini Flash remains only as a late fallback on technician and committee.
+- `.opencode/agents/desk-committee.md`: model `google/gemini-3-flash-preview#high` -> `nvidia/qwen/qwen4-35b-a3b`. The committee runs most often and sees account state, so it should not burn a small shared RPD pool or send trading data to free-tier training.
+- Probe: `google/gemini-3.5-flash-lite#high` -> ok.
+- Not added: Gemma 4 (14,400 RPD is attractive, but its tool-calling is unverified).
+- Pacing: no throttle needed - the desk is sequential and peaked at 5 calls in any 60s window over 5 days, far under every RPM cap (NVIDIA account 40 RPM, Google Flash 5 RPM).
+
+**Verify / operate:**
+- `.\venv\Scripts\python.exe -m desk agent-check` -> 6 checked, 0 swapped, 0 offline.
+- `.\venv\Scripts\python.exe -m pytest tests\desk -q` -> 102 passed.
+
+**Files:** `desk\agent_models.json`, `.opencode\agents\desk-committee.md`, `FT-OPERATIONS.md`, `STARTUP.md`, `CHANGELOG.md`
+
+## 2026-12-19 - Grok Build final fallbacks and a mid-tier NVIDIA committee fallback
+
+**Project:** `freqtrade`
+**When:** 2026-12-19 06:27 PST
+**Summary:** Every desk agent's roster now ends with a Grok Build model as the last-resort fallback, chosen for the stage's needs, and the committee gained qwen4-35b-a3b ahead of Gemini. Both Grok models were probed successfully from the desk.
+
+**Details:**
+- `desk/agent_models.json`: scout and backtester end with `grok-build/grok-4.3#low` (light annotation and command relay); sentiment and executor with `grok-build/grok-4.7#medium` (browsing judgment, strict JSON reliability); technician with `grok-build/grok-4.7#high` (setup design); committee with `grok-build/grok-4.7#xhigh` (the final risk decision).
+- Committee mid-tier: `nvidia/qwen/qwen4-35b-a3b` inserted after the OpenCode free models and before `google/gemini-3-flash-preview#high`, whose free tier is about 20 requests/day.
+- Probes: `grok-build/grok-4.3#low` -> ok and `grok-build/grok-4.7#xhigh` -> ok.
+- `agent-check`: 6 checked, 0 swapped, 0 offline.
+
+**Verify / operate:**
+- `.\venv\Scripts\python.exe -m desk agent-check` - all agents keep.
+- `.\venv\Scripts\python.exe -m pytest tests\desk -q` -> 102 passed.
+
+**Files:** `desk\agent_models.json`, `FT-OPERATIONS.md`, `CHANGELOG.md`
+
+## 2026-12-19 - Agent health visible: probe reasons, dashboard Agents tab, executor fallback
+
+**Project:** `freqtrade`
+**When:** 2026-12-19 06:19 PST
+**Summary:** The OpenCode free pool hit its daily cap and the desk-executor had no usable model left in its chain, with no way to see why from the plain output. `agent-check` now prints the probe reason for swapped or offline agents, the dashboard has an Agents tab (latest health run, per-model probes, recent agent errors) fed from the journal, and the executor roster gained fallbacks so it can swap instead of going dark.
+
+**Details:**
+- `desk/agent_health.py`: a swap reason now keeps the failure detail, e.g. "nemotron-3.5-lightning-free offline: Free usage limit reached -> qwen4-35b-a3b online", instead of just "first online preference".
+- `desk/__main__.py`: `agent-check` plain output appends the reason when the action is swap or offline.
+- `dashboard.py`: new Agents tab - latest `agent_health` journal entry as a table (agent, action, current, target, reason), the model probe results, and the last 10 stage errors from the journal.
+- `desk/agent_models.json`: executor roster is now minimax-m3.1-flash -> qwen4-35b-a3b -> laguna-xs-2.1 -> the OpenCode free models. Applied `agent-check --apply`: executor swapped nemotron -> qwen (0 offline). The committee sits on Gemini 3 Flash (last resort, ~20 requests/day) because the free pool is capped - expect it to fall back again after heavy use.
+- Observation: the free limits appeared to reset around 00:00 UTC, so the capped models come back on their own.
+
+**Verify / operate:**
+- Dashboard on 8510 -> Agents tab shows the last check, probes and recent errors.
+- `.\venv\Scripts\python.exe -m desk agent-check` - reasons now print next to swaps/offline.
+- `.\venv\Scripts\python.exe -m pytest tests\desk -q` -> 102 passed.
+
+**Files:** `desk\agent_health.py`, `desk\__main__.py`, `desk\agent_models.json`, `dashboard.py`, `FT-OPERATIONS.md`, `STARTUP.md`, `CHANGELOG.md`
+
+## 2026-12-18 - Scout annotates only the capped shortlist and stops probing
+
+**Project:** `freqtrade`
+**When:** 2026-12-18 20:08 PST
+**Summary:** The scout was asked to annotate every screened pair (38-39 today) while the cycle kept only 6, so its JSON ran to thousands of characters and got truncated - the source of the recurring malformed-JSON scan errors. It also wasted turns exploring the repository and feeding JSON to the `execute` tool as JavaScript. The cap now applies before the prompt, and the scout is told to answer immediately with the contract.
+
+**Details:**
+- `desk/orchestrator.py`: `scan()` slices the screened candidates to `limit` BEFORE building the snapshot context and scout prompt (the return value uses the same list). Previously the full 38-pair list went into the prompt and only the final result was capped.
+- `.opencode/agents/desk-scout.md`: new rule - never use glob, grep, read, shell or execute; the snapshot and contract are all the input it needs.
+- Evidence from the scout session on 2026-12-18: `execute` called with JSON lines (SyntaxError "Code must be plain JavaScript"), globs for `**/desk/scouts/**/*.json` and `**/desk/**/*.py`, a grep for thesis|invalidation|scout, a mistyped path (`d desk\screen.py`), and a plan to write theses "for each of the 39 pairs".
+
+**Verify / operate:**
+- `.\venv\Scripts\python.exe -m pytest tests\desk -q` -> 102 passed (new test asserts the scout prompt lists 6 of 8 screened pairs).
+
+**Files:** `desk\orchestrator.py`, `.opencode\agents\desk-scout.md`, `tests\desk\test_orchestrator.py`, `CHANGELOG.md`
+
+## 2026-12-18 - Agent prompt tuning from a journal review
+
+**Project:** `freqtrade`
+**When:** 2026-12-18 19:31 PST
+**Summary:** Reviewed five days of agent turns. The technician contract is clean (120 outputs, every field present, drops are genuine market rejections). The scout sometimes wraps its JSON in tool-call tags or fences; the sentiment agent wasted ~40% of runs on the unavailable web search and twice hung for 600s; the committee three times claimed its inputs were missing when they were present. Prompt rules and a required-key parser guard address each.
+
+**Details:**
+- `desk/orchestrator.py`: `parse_json(text, required=...)` keeps scanning until an object carries the key; `_json_agent` forwards it and `scan()` requires `"candidates"` - a preamble fragment can no longer silently produce an empty scan. Replaying the stored scout outputs: 10 of 12 past failures now parse; the other 2 are genuinely malformed (truncated) JSON.
+- `.opencode/agents/desk-scout.md`: emit the JSON once as plain text - no fences, no `<tool_call>`/`<arg_value>` tags, no commentary; short sentences to avoid truncation.
+- `.opencode/agents/desk-sentiment.md`: at most 3 pages or one failed attempt, then return; never retry a dead site; 0.0 with empty headlines when nothing is reachable (the browsing cap targets the 600s hangs).
+- `.opencode/agents/desk-committee.md`: every input section is always in the prompt; never claim one is missing - name the empty field instead.
+- `desk-executor` had a single turn ever, so nothing to tune there.
+
+**Verify / operate:**
+- `.\venv\Scripts\python.exe -m pytest tests\desk -q` -> 101 passed.
+- Watch a cycle: `.\venv\Scripts\python.exe -m desk cycle --watchlist --refresh`.
+
+**Files:** `desk\orchestrator.py`, `.opencode\agents\desk-scout.md`, `.opencode\agents\desk-sentiment.md`, `.opencode\agents\desk-committee.md`, `tests\desk\test_orchestrator.py`, `CHANGELOG.md`
+
+## 2026-12-18 - Backtester gets the exact command, stops probing the CLI
+
+**Project:** `freqtrade`
+**When:** 2026-12-18 19:15 PST
+**Summary:** The desk-backtester often burned attempts running `--help`, grep and sed to discover the backtest CLI - and since its shell permission only allows `*desk backtest*`, every probe except `--help` was rejected with "Permission denied: shell". The orchestrator now sends the fully built command (setup values filled in) and the agent is told never to probe.
+
+**Details:**
+- `desk/orchestrator.py`: the backtest prompt includes the literal `python -m desk backtest --pair ... --side ... --stop ... --entry-low ... --entry-high ... --target ...` command built from the technician setup (missing zone/targets fall back to 0.0), plus an explicit "nothing else" rule. The archive-path line was dropped: the agent cannot inspect files anyway.
+- `.opencode/agents/desk-backtester.md`: rule added - run only the given command; `--help`, grep, sed and other probes are rejected by the shell permission and waste an attempt.
+- Root cause of the confusing errors: the agent's permissions are `shell * deny` plus `shell *desk backtest* allow`, so probes partially succeed (`--help`) and mostly fail, which invites more probing.
+
+**Verify / operate:**
+- `.\venv\Scripts\python.exe -m desk review --pair APT/USDC:USDC --side long` - the backtester session should run one command and return the JSON.
+- `.\venv\Scripts\python.exe -m pytest tests\desk -q` -> 100 passed.
+
+**Files:** `desk\orchestrator.py`, `.opencode\agents\desk-backtester.md`, `CHANGELOG.md`
+
+## 2026-12-18 - Wider candidate cap (6) and a per-side correlation cap
+
+**Project:** `freqtrade`
+**When:** 2026-12-18 18:33 PST
+**Summary:** The desk reviewed only 3 candidates per cycle while 4 position slots were open and 38 of 42 pairs passed the screen, and the risk guard had no rule against stacking the same direction - on a trending day every candidate is the same side (all 38 were long), so four filled slots could be one correlated ~10% bet. Cycles now review up to 6 candidates, stop early once the position cap is reached, and the risk guard allows at most 2 open positions per side.
+
+**Details:**
+- `desk/__main__.py`: `cycle --max-candidates` default 3 -> 6.
+- `desk/orchestrator.py`: `scan(..., limit=6)` no longer hard-caps the shortlist at 3; `cycle()` passes the limit, and breaks out of the review loop (journal `cycle/skipped` "position cap reached") when open positions >= `max_positions`.
+- `desk/risk.py`: `OrderPlan` carries `open_long`/`open_short`; `RiskEnvelope.max_positions_per_side = 2`; `evaluate()` rejects a third same-side position with "<side> position cap reached (n/2)". Total cap, margin and per-trade risk checks are unchanged.
+- `desk/orchestrator.py`: `account_trades()` and `side_counts()` feed the plan and the committee prompt (`open_positions=N (long=X, short=Y)`), so the committee can weigh correlated exposure with real numbers.
+- Rationale: with more candidates the chance of correlated stacking grows, so the widening and the cap ship together.
+
+**Verify / operate:**
+- `.\venv\Scripts\python.exe -m desk cycle --watchlist --refresh` - up to 6 candidates reviewed, stops at the 4-position cap.
+- `.\venv\Scripts\python.exe -m pytest tests\desk -q` -> 100 passed.
+
+**Files:** `desk\risk.py`, `desk\orchestrator.py`, `desk\__main__.py`, `tests\desk\test_risk.py`, `tests\desk\test_orchestrator.py`, `FT-OPERATIONS.md`, `STARTUP.md`, `CHANGELOG.md`
+
 ## 2026-12-18 - Basket backtests, market entry, sentiment on Muse, JSON parse hardening
 
 **Project:** `freqtrade`

@@ -73,3 +73,14 @@ def test_rejects_bad_side_and_stop():
     assert not decision.approved
     assert any("side" in item for item in decision.violations)
     assert any("stop_distance" in item for item in decision.violations)
+
+
+def test_rejects_when_side_cap_reached():
+    decision = evaluate(plan(side="long", open_positions=2, open_long=2, open_margin=500.0))
+    assert not decision.approved
+    assert any("long position cap" in item for item in decision.violations)
+
+
+def test_opposite_side_allowed_at_side_cap():
+    decision = evaluate(plan(side="short", open_positions=2, open_long=2, open_margin=500.0))
+    assert decision.approved

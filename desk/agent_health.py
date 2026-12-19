@@ -181,7 +181,11 @@ class AgentHealth:
                 online, detail = self._probe(model)
                 if online:
                     target = model
-                    reason = "first online preference"
+                    reason = (
+                        f"{reason} -> {model} online"
+                        if reason.startswith(f"{current} offline")
+                        else "first online preference"
+                    )
                     break
                 reason = f"{model} offline: {detail}"
 

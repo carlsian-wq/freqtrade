@@ -121,12 +121,14 @@ class Orchestrator:
         return chain + [m for m in load_preferences().get(agent, []) if m not in chain]
 
     @staticmethod
-    def parse_json(text: str) -> dict:
+    def parse_json(text: str, required: str | None = None) -> dict:
         """First valid JSON object anywhere in the text.
 
         Models wrap the contract in prose and sometimes emit a broken object
         before the real one, so scan each "{" for a decodable object instead of
-        taking the first-to-last brace span.
+        taking the first-to-last brace span. With `required`, keep scanning
+        until an object carries that key (a fragment must not win over the
+        real contract).
         """
         decoder = json.JSONDecoder()
         last_error: str | None = None
@@ -138,7 +140,7 @@ class Orchestrator:
             except json.JSONDecodeError as exc:
                 last_error = str(exc)
                 continue
-            if isinstance(value, dict):
+            if isinstance(value, dict) and (required is None or required in value):
                 return value
         detail = f" ({last_error})" if last_error else ""
         raise ValueError(f"agent output has no valid JSON object{detail}: {text[:200]}")
@@ -152,11 +154,13 @@ class Orchestrator:
         stage: str,
         pair: str | None = None,
         side: str | None = None,
+        required: str | None = None,
     ) -> dict | None:
         """Run an agent and parse JSON. None means the stage failed (fail closed)."""
         try:
             return self.parse_json(
-                self._agent(agent, prompt, cycle_id=cycle_id, stage=stage, pair=pair, side=side)
+                self._agent(agent, prompt, cycle_id=cycle_id, stage=stage, pair=pair, side=side),
+                required=required,
             )
         except (AgentError, ValueError) as exc:
             self.journal.append(
@@ -175,6 +179,20 @@ class Orchestrator:
             return 0.0, 0, 0.0
         return FreqtradeAPI.equity(balance), len(trades), FreqtradeAPI.open_margin(trades)
 
+    def account_trades(self) -> list[dict]:
+        if self.api is None:
+            return []
+        try:
+            return self.api.open_trades()
+        except Exception:
+            return []
+
+    @staticmethod
+    def side_counts(trades: list[dict]) -> tuple[int, int]:
+        """Open positions as (long, short); correlated stacking is capped per side."""
+        longs = sum(1 for trade in trades if not trade.get("is_short"))
+        return longs, len(trades) - longs
+
     def envelope_text(self) -> str:
         return (
             f"max {self.config.max_leverage:g}x leverage, "
@@ -184,7 +202,7 @@ class Orchestrator:
         )
 
     # -- pipeline --------------------------------------------------------
-    def scan(self, pairs: list[str], cycle_id: str | None = None) -> dict:
+    def scan(self, pairs: list[str], cycle_id: str | None = None, limit: int = 6) -> dict:
         cycle_id = cycle_id or new_cycle_id()
         available = [pair for pair in pairs if has_archive(pair)]
         skipped = [pair for pair in pairs if pair not in available]
@@ -193,7 +211,9 @@ class Orchestrator:
                 "no archived candles for the requested pairs; run scripts\\hl_1m_archive.py first"
             )
         screened = screen_pairs(available)
-        candidates = screened["candidates"]
+        # Cap before prompting: the scout must annotate a short list, not all
+        # 38 screened pairs - its JSON gets truncated past a few thousand chars.
+        candidates = screened["candidates"][:limit]
         if candidates:
             context = "\n".join(snapshot_line(item["pair"]) for item in candidates)
             prompt = (
@@ -206,7 +226,8 @@ class Orchestrator:
                 "your JSON contract."
             )
             data = self._json_agent(
-                "desk-scout", prompt, cycle_id=cycle_id, stage="scan"
+                "desk-scout", prompt, cycle_id=cycle_id, stage="scan",
+                required="candidates",
             ) or {}
             annotations = {
                 str(item.get("pair")): item
@@ -230,7 +251,7 @@ class Orchestrator:
             "cycle_id": cycle_id,
             "scanned": available,
             "skipped": skipped,
-            "candidates": candidates[:3],
+            "candidates": candidates,
             "passed": screened["passed"],
         }
 
@@ -257,12 +278,21 @@ class Orchestrator:
             )
             return {"cycle_id": cycle_id, "decision": "veto", "stage": "technician", "technician": tech}
 
+        zone = [float(value) for value in (tech.get("entry_zone") or [0.0, 0.0])]
+        zone = (zone + [0.0, 0.0])[:2]
+        targets = [float(value) for value in (tech.get("targets") or []) if float(value) > 0]
+        command = (
+            f"python -m desk backtest --pair {pair} --side {side} "
+            f"--stop {float(tech.get('stop_distance') or 0.0)} "
+            f"--entry-low {zone[0]} --entry-high {zone[1]} "
+            f"--target {targets[0] if targets else 0.0}"
+        )
         bt_prompt = (
             f"Setup: {json.dumps(tech)}\n"
-            f"Archive: user_data/data/archive/hyperliquid/1m/"
-            f"{pair.split('/')[0]}.parquet\n"
-            "Run the deterministic backtest (do NOT pass --timeframe; it is "
-            "automatic) and return your JSON contract."
+            f"Run exactly this command, nothing else:\n{command}\n"
+            "Do not pass --timeframe (it is automatic). Do not run --help, grep, "
+            "sed or any other probe: the shell permission allows the backtest "
+            "command only. Return your JSON contract from the JSON it prints."
         )
         backtest = self._json_agent(
             "desk-backtester", bt_prompt, cycle_id=cycle_id, stage="backtest",
@@ -312,10 +342,11 @@ class Orchestrator:
             return {"cycle_id": cycle_id, "decision": "veto", "stage": "sentiment", "error": "sentiment failed"}
 
         equity, open_positions, open_margin = self.account_state()
+        open_long, open_short = self.side_counts(self.account_trades())
         committee_prompt = (
             f"Risk envelope: {self.envelope_text()}.\n"
-            f"Account: equity={equity:.2f} USDC, open_positions={open_positions}, "
-            f"open_margin={open_margin:.2f} USDC.\n"
+            f"Account: equity={equity:.2f} USDC, open_positions={open_positions} "
+            f"(long={open_long}, short={open_short}), open_margin={open_margin:.2f} USDC.\n"
             f"Technician setup: {json.dumps(tech)}\n"
             f"Backtest metrics: {json.dumps(backtest)}\n"
             f"Sentiment: {json.dumps(sentiment)}\n"
@@ -351,6 +382,7 @@ class Orchestrator:
     ) -> dict:
         cycle_id = cycle_id or new_cycle_id()
         equity, open_positions, open_margin = self.account_state()
+        open_long, open_short = self.side_counts(self.account_trades())
         plan = OrderPlan(
             pair=pair,
             side=side,
@@ -360,6 +392,8 @@ class Orchestrator:
             leverage=leverage,
             stop_distance=stop_distance,
             requested_margin=requested_margin,
+            open_long=open_long,
+            open_short=open_short,
         )
         decision = evaluate(plan, self.config.envelope())
         self.journal.append(
@@ -435,14 +469,23 @@ class Orchestrator:
         *,
         submit: bool = False,
         refresh: bool = False,
-        max_candidates: int = 3,
+        max_candidates: int = 6,
     ) -> dict:
         """Scan, review every candidate, and optionally submit agreed setups."""
         cycle_id = new_cycle_id()
         refresh_result = self.refresh_archive(pairs, cycle_id) if refresh else None
-        scan = self.scan(pairs, cycle_id=cycle_id)
+        scan = self.scan(pairs, cycle_id=cycle_id, limit=max_candidates)
         results = []
         for candidate in scan["candidates"][:max_candidates]:
+            _, open_positions, _ = self.account_state()
+            if open_positions >= self.config.max_positions:
+                self.journal.append(
+                    cycle_id=cycle_id,
+                    stage="cycle",
+                    status="skipped",
+                    payload={"reason": "position cap reached", "open_positions": open_positions},
+                )
+                break
             pair = str(candidate.get("pair") or "")
             side = str(candidate.get("side") or "")
             if not pair or side not in ("long", "short"):

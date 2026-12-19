@@ -18,6 +18,8 @@ class RiskEnvelope:
     max_leverage: float = 5.0
     max_equity_fraction: float = 0.10
     max_positions: int = 4
+    # Correlated alt setups behave as one bet; half the book per direction.
+    max_positions_per_side: int = 2
     max_risk_per_trade: float = 0.025
     # Keep the stop this fraction inside the naive liquidation distance.
     liquidation_buffer: float = 0.20
@@ -33,6 +35,8 @@ class OrderPlan:
     leverage: float
     stop_distance: float
     requested_margin: float | None = None
+    open_long: int = 0
+    open_short: int = 0
 
 
 @dataclass(frozen=True)
@@ -59,7 +63,7 @@ def evaluate(plan: OrderPlan, envelope: RiskEnvelope = RiskEnvelope()) -> RiskDe
         violations.append("stop_distance must be between 0 and 1")
     if plan.leverage <= 0:
         violations.append("leverage must be positive")
-    if plan.open_positions < 0 or plan.open_margin < 0:
+    if plan.open_positions < 0 or plan.open_margin < 0 or plan.open_long < 0 or plan.open_short < 0:
         violations.append("account state cannot be negative")
     if envelope.max_positions <= 0:
         violations.append("max_positions must be positive")
@@ -68,6 +72,12 @@ def evaluate(plan: OrderPlan, envelope: RiskEnvelope = RiskEnvelope()) -> RiskDe
 
     if plan.open_positions >= envelope.max_positions:
         violations.append(f"position cap reached ({plan.open_positions}/{envelope.max_positions})")
+
+    per_side = plan.open_long if plan.side == "long" else plan.open_short
+    if envelope.max_positions_per_side > 0 and per_side >= envelope.max_positions_per_side:
+        violations.append(
+            f"{plan.side} position cap reached ({per_side}/{envelope.max_positions_per_side})"
+        )
 
     total_margin_cap = envelope.max_equity_fraction * plan.equity
     remaining_margin = total_margin_cap - plan.open_margin

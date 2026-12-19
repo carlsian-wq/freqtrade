@@ -61,7 +61,7 @@ def build_parser() -> argparse.ArgumentParser:
     cycle.add_argument("--watchlist-file", default=None)
     cycle.add_argument("--refresh", action="store_true", help="refresh candles first")
     cycle.add_argument("--submit", action="store_true", help="submit agreed setups")
-    cycle.add_argument("--max-candidates", type=int, default=3)
+    cycle.add_argument("--max-candidates", type=int, default=6)
     cycle.add_argument("--json", action="store_true", help="raw JSON instead of briefs")
 
     review = sub.add_parser("review", help="technician, backtester, sentiment and committee")
@@ -177,9 +177,14 @@ def main(argv: list[str] | None = None) -> int:
             print(json.dumps(result, indent=2))
         else:
             for item in result["agents"]:
+                suffix = (
+                    f" - {str(item['reason'])[:160]}"
+                    if item["action"] != "keep"
+                    else ""
+                )
                 print(
                     f"{item['agent']}: {item['action']} "
-                    f"({item['current']} -> {item['target'] or 'none'})"
+                    f"({item['current']} -> {item['target'] or 'none'}){suffix}"
                 )
             print(
                 f"{result['checked']} checked, {len(result['swapped'])} swapped, "

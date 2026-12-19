@@ -1,7 +1,7 @@
 ---
 description: Turns a scout candidate into a concrete trade setup with entry, stop and targets
 mode: all
-model: opencode/muse-ember-1.1-free#max
+model: google/gemma-4-26b-a4b-it
 permissions:
   - action: edit
     resource: "*"
