@@ -9,10 +9,13 @@ tags:
   - borrowable
 lifecycle: permanent
 createdAt: '2026-12-19T23:38:40.532Z'
-updatedAt: '2026-12-19T23:38:40.532Z'
+updatedAt: '2026-12-19T23:38:41.681Z'
 alwaysLoad: false
 project: github-com-carlsian-wq-freqtrade
 projectName: freqtrade
+relatedTo:
+  - id: freqtrade-ai-perps-desk-build-state-b2b3ed4d
+    type: related-to
 memoryVersion: 1
 ---
 # Deterministic bot trade-management inventory

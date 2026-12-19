@@ -8,7 +8,7 @@ tags:
   - backtest
 lifecycle: permanent
 createdAt: '2026-12-13T05:48:31.597Z'
-updatedAt: '2026-12-19T16:07:55.839Z'
+updatedAt: '2026-12-19T23:38:41.681Z'
 role: summary
 alwaysLoad: false
 project: github-com-freqtrade-freqtrade
@@ -20,6 +20,8 @@ relatedTo:
     type: related-to
     vaultPath: 'C:\Users\c_sia\mnemonic-vault'
   - id: desk-agent-model-roster-rules-limits-providers-and-model-typ-123fa397
+    type: related-to
+  - id: deterministic-bot-trade-management-inventory-hyperliquid-bot-d5f9ec22
     type: related-to
 memoryVersion: 1
 ---
