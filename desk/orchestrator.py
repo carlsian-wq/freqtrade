@@ -11,6 +11,7 @@ from pathlib import Path
 
 from .agent_health import AGENTS_DIR, load_preferences, read_model
 from .agent_runner import AgentError, AgentRunner
+from .backtest import apply_variant
 from .config import DeskConfig
 from .ft_api import FreqtradeAPI
 from .journal import DecisionJournal, new_cycle_id
@@ -278,6 +279,19 @@ class Orchestrator:
             )
             return {"cycle_id": cycle_id, "decision": "veto", "stage": "technician", "technician": tech}
 
+        faded_note = ""
+        if self.config.fade_setups:
+            original_side = tech.get("side")
+            tech = apply_variant(tech, fade=True)
+            tech["faded"] = True
+            side = str(tech.get("side") or side)
+            faded_note = (
+                f"Note: this setup is FADED (technician said {original_side}, desk "
+                f"trades {side}, target mirrored). Continuation reads from the "
+                "technician have been consistently anti-predictive, so weigh the "
+                "evidence on the faded side.\n"
+            )
+
         zone = [float(value) for value in (tech.get("entry_zone") or [0.0, 0.0])]
         zone = (zone + [0.0, 0.0])[:2]
         targets = [float(value) for value in (tech.get("targets") or []) if float(value) > 0]
@@ -348,6 +362,7 @@ class Orchestrator:
             f"Account: equity={equity:.2f} USDC, open_positions={open_positions} "
             f"(long={open_long}, short={open_short}), open_margin={open_margin:.2f} USDC.\n"
             f"Technician setup: {json.dumps(tech)}\n"
+            f"{faded_note}"
             f"Backtest metrics: {json.dumps(backtest)}\n"
             f"Sentiment: {json.dumps(sentiment)}\n"
             "Decide agree or veto using your JSON contract."
@@ -509,7 +524,9 @@ class Orchestrator:
                 elif not submit:
                     action = {"submitted": False, "reason": "submit disabled"}
                 else:
-                    action = self.execute(pair, side, stop, leverage)
+                    action = self.execute(
+                        pair, str(technician.get("side") or side), stop, leverage
+                    )
             results.append({"candidate": candidate, "review": review, "action": action})
 
         summary = {

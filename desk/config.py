@@ -67,6 +67,9 @@ class DeskConfig:
     agent_attempt_timeout_sec: int = 180
     agent_max_attempts: int = 6
     archive_agent_sessions: bool = False
+    # The technician's continuation reads have been anti-predictive, so the
+    # desk trades the mirrored setup (same zone, inverted side and target).
+    fade_setups: bool = True
     max_leverage: float = 5.0
     max_equity_fraction: float = 0.10
     max_positions: int = 4
@@ -86,6 +89,7 @@ class DeskConfig:
             agent_attempt_timeout_sec=_env_int("DESK_AGENT_ATTEMPT_TIMEOUT_SEC", 180),
             agent_max_attempts=_env_int("DESK_AGENT_MAX_ATTEMPTS", 6),
             archive_agent_sessions=_env_bool("DESK_ARCHIVE_SESSIONS", False),
+            fade_setups=_env_bool("DESK_FADE_SETUPS", True),
             max_leverage=_env_float("DESK_MAX_LEVERAGE", 5.0),
             max_equity_fraction=_env_float("DESK_MAX_EQUITY_FRACTION", 0.10),
             max_positions=_env_int("DESK_MAX_POSITIONS", 4),

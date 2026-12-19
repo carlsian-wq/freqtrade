@@ -140,6 +140,32 @@ def test_pair_metrics_from_results_per_pair():
     assert bt.pair_metrics(stats, "SOL/USDC:USDC") is None
 
 
+def test_apply_variant_fade_flips_and_mirrors():
+    setup = {
+        "pair": "BTC/USDC:USDC",
+        "side": "long",
+        "stop_distance": 0.02,
+        "entry_zone": [100.0, 110.0],
+        "targets": [120.0],
+    }
+    faded = bt.apply_variant(setup, fade=True)
+    assert faded["side"] == "short"
+    assert faded["targets"] == [90.0]  # mirrored across the 105 mid
+    assert setup["side"] == "long"
+
+
+def test_apply_variant_target_r_uses_stop_distance():
+    setup = {
+        "pair": "BTC/USDC:USDC",
+        "side": "short",
+        "stop_distance": 0.02,
+        "entry_zone": [100.0, 110.0],
+        "targets": [96.0],
+    }
+    variant = bt.apply_variant(setup, target_r=2.5)
+    assert variant["targets"][0] == pytest.approx(105.0 - 2.5 * 0.02 * 105.0)
+
+
 def test_normalize_metrics():
     stats = {
         "total_trades": 12,

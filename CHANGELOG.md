@@ -1,5 +1,80 @@
 # Changelog
 
+## 2026-12-19 - R-based trade management in DeskStrategy (BE lock, trail, 7R TP)
+
+**Project:** `freqtrade`
+**When:** 2026-12-19 13:53 PST
+**Summary:** Ported the hyperliquid-bot exit recipe into DeskStrategy: the stop locks breakeven plus round-trip fees at 0.5R of peak profit, a 0.45% trailing stop takes over at 0.7R, and 7R is a hard take-profit. Exits are now market orders so a managed exit cannot linger unfilled.
+
+**Details:**
+- R = `open_rate * stop_distance` from the entry tag. Peak R uses `trade.max_rate`/`min_rate`, so a pullback still respects a stop that was trailed earlier.
+- The trail is clamped to the current mark (never ratchets through it) - the same guard as hyperliquid-bot's `update_r_trailing_stop`, and the R unit always comes from the original stop, not from a moved one.
+- `custom_exit` returns `desk_tp_7R` at 7R; `order_types.exit` is now `market` (a limit TP may never fill).
+- Not implemented: the "let the trail run unless breakout" exception - the strategy has no breakout classification yet, so 7R is always the backstop.
+- This runs inside the bot every loop, so no desk/executor signal is needed for exits - the executor stays entry-only.
+- Requires a bot restart to load.
+
+**Verify / operate:**
+- Restart the bot, open a desk trade, and watch the stop ratchet in the log (`stoploss_last_update`) or on the dashboard.
+- `.\venv\Scripts\python.exe -m pytest tests\desk -q` -> 112 passed.
+
+**Files:** `user_data\strategies\DeskStrategy.py`, `tests\desk\test_strategy.py`, `CHANGELOG.md`
+
+## 2026-12-19 - Desk fades the technician's setups by default
+
+**Project:** `freqtrade`
+**When:** 2026-12-19 13:17 PST
+**Summary:** The desk now trades the mirror of the technician's setup (same entry zone, inverted side, mirrored target) because 31 of 31 completed faded backtests were profitable while the originals lost consistently. The committee is told the setup was faded and why, and the executor receives the faded side.
+
+**Details:**
+- `desk/orchestrator.py`: after a valid technician setup, `apply_variant(tech, fade=True)` runs before the backtest; the effective side flows through the backtest command, sentiment, committee journal and `execute()`. The committee prompt gets a FADED note with the original side and the reason.
+- `desk/config.py`: `fade_setups` (env `DESK_FADE_SETUPS`, default on) - set 0 to trade the technician's direction as-is.
+- Rationale: median +0.65%/trade, PF 1.73 on the faded setups across many pairs and both sides; the continuation setups were negative in every measured case.
+- Tests: 107 passed (2 new: faded side reaches the backtester prompt and the committee note; disabling keeps the original side).
+
+**Verify / operate:**
+- `.\venv\Scripts\python.exe -m desk review --pair BTC/USDC:USDC --side long` - the backtest command should show the inverted side and the committee a FADED note.
+- `$env:DESK_FADE_SETUPS = "0"` disables fading.
+- `.\venv\Scripts\python.exe -m pytest tests\desk -q` -> 107 passed.
+
+**Files:** `desk\orchestrator.py`, `desk\config.py`, `tests\desk\test_orchestrator.py`, `FT-OPERATIONS.md`, `CHANGELOG.md`
+
+## 2026-12-19 - Fade hypothesis holds: 31 of 31 completed runs profitable
+
+**Project:** `freqtrade`
+**When:** 2026-12-19 13:13 PST
+**Summary:** Re-ran the fade variant across 40 distinct setups from the 6-day journal. 31 completed (9 hit exchange errors) and every completed run had positive expectancy, with 27 of 31 walk-forward stable - median +0.65% per trade, median PF 1.73. Across many pairs and both directions the technician's continuation setups are consistently anti-predictive.
+
+**Details:**
+- Method: each distinct valid technician setup (deduped by pair, zone low, stop) replayed through `python -m desk backtest --setup <file> --fade` with a 2s pause between runs; raw rows kept in `user_data\desk\_fade_batch.jsonl`.
+- Results: 31/31 positive expectancy; WF stable 27, mixed 4; MC mostly 0.75-0.99; expectancy range ~+0.11% to +1.45% per trade.
+- The 9 failures were exchange rate-limit/HTTP errors, not negative results.
+- Caveat: still one overall market window (the ~1 month of archive data), and fade is the mirror of the base setup - but the magnitudes and the walk-forward stability are well beyond a coin flip.
+
+**Verify / operate:**
+- `Get-Content user_data\desk\_fade_batch.jsonl | ConvertFrom-Json` - one row per run.
+- `.\venv\Scripts\python.exe -m desk backtest --setup user_data\desk\setup.json --fade`
+
+**Files:** `desk\backtest.py`, `desk\__main__.py`, `user_data\desk\_fade_batch.jsonl` (gitignored), `CHANGELOG.md`
+
+## 2026-12-19 - Variant knobs (--fade, --target-r) and the first setup-family experiment
+
+**Project:** `freqtrade`
+**When:** 2026-12-19 12:46 PST
+**Summary:** Added two experimental backtest knobs and ran 6 real setups through baseline, 2.5R target and fade. Wider targets made expectancy worse everywhere; fading every setup was profitable on all five runs that completed (PF 1.4-2.2, MC 83-99%), so the technician's continuation thesis looks systematically backwards at these zones. One market window only - treated as a hypothesis, not a green light.
+
+**Details:**
+- `desk/backtest.py`: `apply_variant(setup, target_r, fade)` - fade flips the side and mirrors the target across the zone mid; target_r replaces the target with mid +/- N x stop x mid. `desk/__main__.py` exposes `--target-r` and `--fade`.
+- Results (expectancy per trade): base -0.33% to -0.70%; 2.5R -0.47% to -1.35% (win rate drops to ~16%); fade +0.27% to +0.84% with walk-forward stable on 3 of 5 and Monte Carlo 83-99%.
+- Caveats: one market window; fade is nearly the mirror image of the base, so not independent evidence; several runs failed with exchange rate limits after back-to-back backtests.
+- Tests: 105 passed (2 new).
+
+**Verify / operate:**
+- `.\venv\Scripts\python.exe -m desk backtest --setup user_data\desk\setup.json --fade`
+- `.\venv\Scripts\python.exe -m desk backtest --setup user_data\desk\setup.json --target-r 2.5`
+
+**Files:** `desk\backtest.py`, `desk\__main__.py`, `tests\desk\test_backtest.py`, `FT-OPERATIONS.md`, `CHANGELOG.md`
+
 ## 2026-12-19 - Committee gets the primary pair's own numbers alongside the basket
 
 **Project:** `freqtrade`

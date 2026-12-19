@@ -373,6 +373,32 @@ def basket_setups(primary: dict, basket: int, watchlist: list[str] | None = None
     return setups
 
 
+def apply_variant(
+    setup: dict, target_r: float | None = None, fade: bool = False
+) -> dict:
+    """Experimental knobs: fade flips the side, target_r replaces the target.
+
+    Both are anchored at the entry-zone midpoint so the variant keeps the
+    setup's own levels. `fade` mirrors an existing target across that mid.
+    """
+    variant = dict(setup)
+    side = str(variant.get("side") or "long").lower()
+    zone = [float(value) for value in (variant.get("entry_zone") or [0.0, 0.0])]
+    low, high = (zone + [0.0, 0.0])[:2]
+    mid = (low + high) / 2
+    if fade:
+        side = "short" if side == "long" else "long"
+        variant["side"] = side
+        targets = [float(t) for t in (variant.get("targets") or []) if float(t) > 0]
+        if targets and mid > 0:
+            variant["targets"] = [2 * mid - targets[0]]
+    if target_r and mid > 0:
+        stop = float(variant.get("stop_distance") or 0.0)
+        distance = target_r * stop * mid
+        variant["targets"] = [mid + distance if side == "long" else mid - distance]
+    return variant
+
+
 def generate_strategy(setups: list[dict], timeframe: str, setup_id: str) -> tuple[str, Path]:
     if not setups:
         raise BacktestError("no setups to backtest")

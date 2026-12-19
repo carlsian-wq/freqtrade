@@ -11,7 +11,7 @@ from pathlib import Path
 
 from .agent_health import AgentHealth
 from .agent_runner import AgentRunner
-from .backtest import run_backtest
+from .backtest import apply_variant, run_backtest
 from .config import DeskConfig
 from .ft_api import FreqtradeAPI
 from .journal import DecisionJournal, new_cycle_id
@@ -85,6 +85,17 @@ def build_parser() -> argparse.ArgumentParser:
         type=int,
         default=None,
         help="watchlist pairs pooled into one backtest (1 = setup pair only; default 6)",
+    )
+    bt.add_argument(
+        "--target-r",
+        type=float,
+        default=None,
+        help="experimental: exit at N x stop distance from the zone mid",
+    )
+    bt.add_argument(
+        "--fade",
+        action="store_true",
+        help="experimental: invert the setup side and mirror the target",
     )
     bt.add_argument("--funding-rate", type=float, default=None, help="constant hourly funding override")
 
@@ -247,6 +258,7 @@ def main(argv: list[str] | None = None) -> int:
             ],
             "targets": [args.target if args.target is not None else float(targets[0])],
         }
+        merged = apply_variant(merged, target_r=args.target_r, fade=args.fade)
         print(json.dumps(
             run_backtest(
                 merged,

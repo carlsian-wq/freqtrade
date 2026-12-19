@@ -268,3 +268,43 @@ def test_scan_caps_candidates_before_prompting_scout(tmp_path, monkeypatch):
 def test_side_counts_splits_long_and_short():
     trades = [{"is_short": True}, {"is_short": False}, {}, {"is_short": False}]
     assert Orchestrator.side_counts(trades) == (3, 1)
+
+
+def _fade_runner() -> StubRunner:
+    return StubRunner(
+        {
+            "desk-technician": (
+                '{"pair": "BTC/USDC:USDC", "side": "long", "valid": true, '
+                '"entry_zone": [100.0, 110.0], "stop_distance": 0.02, '
+                '"targets": [120.0], "confidence": 0.6}'
+            ),
+            "desk-backtester": '{"trades": 40, "expectancy": 0.001}',
+            "desk-sentiment": '{"score": 0.0, "summary": "none"}',
+            "desk-committee": '{"decision": "veto", "confidence": 0.9, "reasons": ["x"]}',
+        }
+    )
+
+
+def test_review_fades_setup_before_backtest(tmp_path, monkeypatch):
+    monkeypatch.setattr(Orchestrator, "_model_chain", lambda self, agent: ["model/only"])
+    journal = DecisionJournal(tmp_path / "journal.jsonl")
+    runner = _fade_runner()
+    desk = Orchestrator(config=DeskConfig(), journal=journal, runner=runner)
+
+    desk.review("BTC/USDC:USDC", "long")
+
+    assert "--side short" in runner.prompts[1]
+    assert "FADED" in runner.prompts[3]
+
+
+def test_review_keeps_side_when_fade_disabled(tmp_path, monkeypatch):
+    monkeypatch.setattr(Orchestrator, "_model_chain", lambda self, agent: ["model/only"])
+    journal = DecisionJournal(tmp_path / "journal.jsonl")
+    runner = _fade_runner()
+    desk = Orchestrator(
+        config=DeskConfig(fade_setups=False), journal=journal, runner=runner
+    )
+
+    desk.review("BTC/USDC:USDC", "long")
+
+    assert "--side long" in runner.prompts[1]

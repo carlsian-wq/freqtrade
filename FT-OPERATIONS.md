@@ -163,6 +163,8 @@ scheduled window self-heals first).
 (default `auto`: 5m when the archive spans 30+ days, 15m at 7+ days, else 1h),
 `--basket` (default 6: the setup pair plus the most liquid watchlist pairs,
 each re-anchored to the setup's zone/target geometry; 1 = setup pair only),
+`--target-r N` (experimental: exit at N x the stop distance from the zone
+mid), `--fade` (experimental: invert the side and mirror the target),
 `--fee` (default 0.00045), `--wallet` (default 10000), `--timerange`,
 `--funding-rate` (constant hourly override).
 - The basket runs every pair in ONE freqtrade invocation, so trades,
@@ -205,11 +207,13 @@ Desk environment overrides (`DESK_` variables, all optional):
 `DESK_FT_API_URL`, `DESK_FT_API_USER`, `DESK_FT_API_PASSWORD`,
 `DESK_JOURNAL_PATH`, `DESK_OPENCODE_BIN`, `DESK_AGENT_TIMEOUT_SEC` (default 600),
 `DESK_AGENT_ATTEMPT_TIMEOUT_SEC` (default 180), `DESK_AGENT_MAX_ATTEMPTS`
-(default 3), `DESK_MAX_LEVERAGE`, `DESK_MAX_EQUITY_FRACTION`,
+(default 6), `DESK_MAX_LEVERAGE`, `DESK_MAX_EQUITY_FRACTION`,
 `DESK_MAX_POSITIONS`, `DESK_MAX_RISK_PER_TRADE`, `DESK_MIN_BACKTEST_TRADES`
 (default 30), `DESK_SUBMIT_ORDERS`, `DESK_ARCHIVE_SESSIONS` (default off; the
 scheduled runner sets it so its agent sessions stay out of the app's session
-lists).
+lists), `DESK_FADE_SETUPS` (default on: the technician's setup is mirrored -
+same zone, inverted side and target - because its continuation reads have
+been anti-predictive; set 0 to trade the technician's direction as-is).
 
 Agent calls run with `--auto` (non-denied permissions approved) and fail closed:
 a failed stage is journaled and the review returns a veto instead of crashing.
