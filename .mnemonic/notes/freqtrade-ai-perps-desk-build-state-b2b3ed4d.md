@@ -8,7 +8,7 @@ tags:
   - backtest
 lifecycle: permanent
 createdAt: '2026-12-13T05:48:31.597Z'
-updatedAt: '2026-12-18T03:27:10.812Z'
+updatedAt: '2026-12-19T16:07:55.839Z'
 role: summary
 alwaysLoad: false
 project: github-com-freqtrade-freqtrade
@@ -19,6 +19,8 @@ relatedTo:
   - id: opencode-update-breaks-the-cli-shim-every-desk-agent-appears-82cf4d99
     type: related-to
     vaultPath: 'C:\Users\c_sia\mnemonic-vault'
+  - id: desk-agent-model-roster-rules-limits-providers-and-model-typ-123fa397
+    type: related-to
 memoryVersion: 1
 ---
 # Freqtrade AI perps desk - build state (updated 2026-12-13)
