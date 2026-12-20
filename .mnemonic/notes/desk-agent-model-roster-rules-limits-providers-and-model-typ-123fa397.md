@@ -8,12 +8,14 @@ tags:
   - roster
 lifecycle: permanent
 createdAt: '2026-12-19T16:07:54.420Z'
-updatedAt: '2026-12-19T16:07:55.839Z'
+updatedAt: '2026-12-20T18:54:42.870Z'
 alwaysLoad: false
 project: github-com-carlsian-wq-freqtrade
 projectName: freqtrade
 relatedTo:
   - id: freqtrade-ai-perps-desk-build-state-b2b3ed4d
+    type: related-to
+  - id: desk-session-2026-12-20-nvidia-profile-measured-model-speeds-c7814de6
     type: related-to
 memoryVersion: 1
 ---
