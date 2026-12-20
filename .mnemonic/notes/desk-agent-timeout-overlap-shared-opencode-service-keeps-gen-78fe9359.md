@@ -10,11 +10,14 @@ tags:
   - overlap
 lifecycle: permanent
 createdAt: '2026-12-20T15:23:46.908Z'
-updatedAt: '2026-12-20T15:23:46.908Z'
+updatedAt: '2026-12-20T15:23:47.612Z'
 role: reference
 alwaysLoad: false
 project: github-com-carlsian-wq-freqtrade
 projectName: freqtrade
+relatedTo:
+  - id: freqtrade-ai-perps-desk-build-state-b2b3ed4d
+    type: related-to
 memoryVersion: 1
 ---
 # Desk agent attempt overlap - issue and resolution (2026-12-20)

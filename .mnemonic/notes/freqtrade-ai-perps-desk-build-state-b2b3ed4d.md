@@ -8,7 +8,7 @@ tags:
   - backtest
 lifecycle: permanent
 createdAt: '2026-12-13T05:48:31.597Z'
-updatedAt: '2026-12-19T23:38:41.681Z'
+updatedAt: '2026-12-20T15:23:47.612Z'
 role: summary
 alwaysLoad: false
 project: github-com-freqtrade-freqtrade
@@ -22,6 +22,8 @@ relatedTo:
   - id: desk-agent-model-roster-rules-limits-providers-and-model-typ-123fa397
     type: related-to
   - id: deterministic-bot-trade-management-inventory-hyperliquid-bot-d5f9ec22
+    type: related-to
+  - id: desk-agent-timeout-overlap-shared-opencode-service-keeps-gen-78fe9359
     type: related-to
 memoryVersion: 1
 ---
