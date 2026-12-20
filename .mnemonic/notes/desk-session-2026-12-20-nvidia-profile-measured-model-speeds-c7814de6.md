@@ -11,7 +11,7 @@ tags:
   - risk-guard
 lifecycle: permanent
 createdAt: '2026-12-20T18:54:41.716Z'
-updatedAt: '2026-12-20T18:54:43.411Z'
+updatedAt: '2026-12-20T23:28:48.023Z'
 role: summary
 alwaysLoad: false
 project: github-com-carlsian-wq-freqtrade
@@ -22,6 +22,8 @@ relatedTo:
   - id: desk-agent-model-roster-rules-limits-providers-and-model-typ-123fa397
     type: related-to
   - id: desk-agent-timeout-overlap-shared-opencode-service-keeps-gen-78fe9359
+    type: related-to
+  - id: desk-cycle-concurrency-and-hyperliquid-429s-cycle-lock-backt-9469a265
     type: related-to
 memoryVersion: 1
 ---

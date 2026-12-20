@@ -11,11 +11,14 @@ tags:
   - backtest
 lifecycle: permanent
 createdAt: '2026-12-20T23:28:47.454Z'
-updatedAt: '2026-12-20T23:28:47.454Z'
+updatedAt: '2026-12-20T23:28:48.023Z'
 role: reference
 alwaysLoad: false
 project: github-com-carlsian-wq-freqtrade
 projectName: freqtrade
+relatedTo:
+  - id: desk-session-2026-12-20-nvidia-profile-measured-model-speeds-c7814de6
+    type: related-to
 memoryVersion: 1
 ---
 # Desk cycle concurrency and Hyperliquid 429s (2026-12-20)
