@@ -124,6 +124,7 @@ Credentials are in `user_data\config.json` (`api_server.username` / `password`).
 .\venv\Scripts\python.exe -m desk agent-check --json
 .\venv\Scripts\python.exe -m desk agent-check --subscribed --apply
 .\venv\Scripts\python.exe -m desk agent-check --openfree --apply
+.\venv\Scripts\python.exe -m desk agent-check --nvidia --apply
 .\venv\Scripts\python.exe -m desk agent-check --mixmodel --apply
 
 # Deterministic backtest of a setup: converts the 1m archive to Freqtrade
@@ -134,8 +135,9 @@ Credentials are in `user_data\config.json` (`api_server.username` / `password`).
 .\venv\Scripts\python.exe -m desk backtest --setup user_data\desk\setup.json --basket 6
 
 # Full review: technician -> book pre-check -> backtester -> sentiment -> committee
-# (drops right after the technician when that side's position slots are full,
-#  and right after the backtest when it has fewer than 30 trades)
+# (drops right after the technician when that side's position slots are full
+#  or the stop is under 0.25 of the 1h ATR, and right after the backtest when
+#  it has fewer than 30 trades)
 .\venv\Scripts\python.exe -m desk review --pair BTC/USDC:USDC --side long
 .\venv\Scripts\python.exe -m desk review --pair ETH/USDC:USDC --side short
 

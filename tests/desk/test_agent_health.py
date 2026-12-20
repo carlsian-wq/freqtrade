@@ -232,3 +232,16 @@ def test_apply_profile_mixmodel_restores_first_preference(tmp_path):
     apply_profile("mixmodel", agents_dir=agents, roster_path=roster, apply=True)
 
     assert read_model(agents / "desk-scout.md") == "first/model"
+
+
+def test_apply_profile_nvidia_uses_nvidia_models_only(tmp_path):
+    agents = tmp_path / "agents"
+    agents.mkdir()
+    make_agent(agents, "desk-scout", "old/model")
+    make_agent(agents, "desk-technician", "old/model")
+    roster = make_roster(tmp_path / "roster.json", {})
+
+    apply_profile("nvidia", agents_dir=agents, roster_path=roster, apply=True)
+
+    assert read_model(agents / "desk-scout.md").startswith("nvidia/")
+    assert read_model(agents / "desk-technician.md").startswith("nvidia/")

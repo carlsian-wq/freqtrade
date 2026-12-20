@@ -1,7 +1,7 @@
 ---
 description: Runs the deterministic backtest for a setup and reports the normalized metrics
 mode: all
-model: grok-build/grok-4.3#low
+model: nvidia/thinkingmachines/inkling-2-mini
 permissions:
   - action: edit
     resource: "*"

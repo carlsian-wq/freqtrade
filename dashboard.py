@@ -30,17 +30,13 @@ PACIFIC = ZoneInfo("America/Los_Angeles")
 
 st.set_page_config(page_title="AI Perps Desk", page_icon="📈", layout="wide")
 
+# Font sizes come from .streamlit/config.toml (theme.baseFontSize = 20).
+# Only the dataframe grid keeps a CSS nudge: it renders on a canvas that does
+# not always follow the theme's base size.
 st.markdown(
     """
 <style>
-  html, body, [data-testid="stAppViewContainer"], [data-testid="stMarkdown"] {
-    font-size: 14px;
-  }
-  h1 { font-size: 1.45rem !important; }
-  h2, h3 { font-size: 1.15rem !important; }
-  [data-testid="stDataFrame"] { font-size: 0.82rem; }
-  [data-testid="stMetricValue"] { font-size: 1.4rem !important; }
-  .stCaption, [data-testid="stCaptionContainer"] { font-size: 0.78rem; }
+  [data-testid="stDataFrame"] { font-size: 1rem; }
 </style>
 """,
     unsafe_allow_html=True,

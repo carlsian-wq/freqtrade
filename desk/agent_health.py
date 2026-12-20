@@ -115,7 +115,7 @@ def load_preferences(roster_path: Path = ROSTER_PATH) -> dict[str, list[str]]:
     return {k: [m for m in v if m] for k, v in (data.get("agents") or {}).items()}
 
 
-# Profile assignments for `agent-check --subscribed|--openfree|--mixmodel`.
+# Profile assignments for `agent-check --subscribed|--openfree|--nvidia|--mixmodel`.
 # "mixmodel" restores each roster's first preference instead of a fixed map.
 PROFILES: dict[str, dict[str, str]] = {
     "subscribed": {
@@ -133,6 +133,14 @@ PROFILES: dict[str, dict[str, str]] = {
         "desk-sentiment": "opencode/muse-ember-1.1-free#max",
         "desk-committee": "opencode/subq-savant-1.4-free#max",
         "desk-executor": "opencode/nemotron-3.5-lightning-free",
+    },
+    "nvidia": {
+        "desk-scout": "nvidia/poolside/laguna-xs-2.1",
+        "desk-technician": "nvidia/nvidia/nemotron-3-nano-omni-30b-a3b-reasoning",
+        "desk-backtester": "nvidia/thinkingmachines/inkling-2-mini",
+        "desk-sentiment": "nvidia/nvidia/nemotron-3.5-lightning-30b-a3b",
+        "desk-committee": "nvidia/nvidia/nemotron-3-nano-omni-30b-a3b-reasoning",
+        "desk-executor": "nvidia/minimaxai/minimax-m3.1-flash",
     },
 }
 

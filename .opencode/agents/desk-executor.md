@@ -1,7 +1,7 @@
 ---
 description: Submits an approved order plan through the desk risk guard exactly once
 mode: all
-model: grok-build/grok-4.7#medium
+model: nvidia/minimaxai/minimax-m3.1-flash
 permissions:
   - action: edit
     resource: "*"

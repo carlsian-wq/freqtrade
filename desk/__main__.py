@@ -146,6 +146,11 @@ def build_parser() -> argparse.ArgumentParser:
         action="store_true",
         help="restore each agent's first roster preference (mixed providers)",
     )
+    profiles.add_argument(
+        "--nvidia",
+        action="store_true",
+        help="assign every desk agent an NVIDIA NIM free model",
+    )
 
     sub.add_parser("status", help="print balance and open trades")
     return parser
@@ -193,6 +198,7 @@ def main(argv: list[str] | None = None) -> int:
         profile = (
             "subscribed" if args.subscribed
             else "openfree" if args.openfree
+            else "nvidia" if args.nvidia
             else "mixmodel" if args.mixmodel
             else None
         )

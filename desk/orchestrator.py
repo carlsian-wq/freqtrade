@@ -26,6 +26,9 @@ ROOT = Path(__file__).resolve().parents[1]
 # after a real submission must not place a second order.
 RETRYABLE_STAGES = {"scout", "technician", "backtest", "sentiment", "committee"}
 MIN_RETRY_SECONDS = 45
+# A stop closer than this many 1h ATRs is inside normal noise, so the
+# "invalidation" would be hit by candle wiggle, not by the setup being wrong.
+MIN_STOP_ATR = 0.25
 
 
 class Orchestrator:
@@ -323,10 +326,14 @@ class Orchestrator:
             }
 
         mark = 0.0
+        atr = 0.0
         try:
-            mark = float(snapshot(pair).get("last") or 0)
+            snap = snapshot(pair)
+            mark = float(snap.get("last") or 0)
+            atr = float(snap.get("atr") or 0)
         except Exception:
             mark = 0.0
+            atr = 0.0
         zone_probe = [float(value) for value in (tech.get("entry_zone") or [0.0, 0.0])]
         zone_mid = (
             (zone_probe[0] + zone_probe[1]) / 2
@@ -334,6 +341,34 @@ class Orchestrator:
             else 0.0
         )
         stop_probe = float(tech.get("stop_distance") or 0)
+        # Deterministic noise guard: a stop well inside one ATR is not a real
+        # invalidation, so drop it before backtest/sentiment/committee spend.
+        reference = zone_mid or mark
+        if atr > 0 and stop_probe > 0 and reference > 0:
+            stop_price = stop_probe * reference
+            atr_ratio = stop_price / atr
+            if atr_ratio < MIN_STOP_ATR:
+                reason = (
+                    f"stop {stop_price:.6g} ({stop_probe:.2%}) is {atr_ratio:.2f} ATR, "
+                    f"below {MIN_STOP_ATR:g} ATR - noise would stop it out"
+                )
+                self.journal.append(
+                    cycle_id=cycle_id, stage="skipped", status="stop_too_tight",
+                    pair=pair, side=side,
+                    payload={
+                        "reason": reason,
+                        "stop_distance": stop_probe,
+                        "stop_price": stop_price,
+                        "atr": atr,
+                        "atr_ratio": round(atr_ratio, 4),
+                        "zone_mid": zone_mid,
+                        "mark": mark,
+                    },
+                )
+                return {
+                    "cycle_id": cycle_id, "decision": "veto", "stage": "pre_entry",
+                    "drop_reason": reason,
+                }
         if mark > 0 and zone_mid > 0 and stop_probe > 0:
             through = (
                 mark >= zone_mid * (1 + stop_probe)

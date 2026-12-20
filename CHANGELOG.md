@@ -1,5 +1,139 @@
 # Changelog
 
+## 2026-12-20 - Pre-entry noise guard: drops stops under 0.25 ATR
+
+**Project:** `freqtrade`
+**When:** 2026-12-20 10:49 PST
+**Summary:** `review()` now drops a technician setup whose stop sits closer than 0.25 of the 1h ATR. Such a stop is inside normal candle noise, so it would be hit by wiggle rather than by the setup being wrong - and the drop happens before backtest, sentiment and committee spend calls on it.
+
+**Details:**
+- `desk/orchestrator.py`: `MIN_STOP_ATR = 0.25`; after the fade (and the side-slot pre-check) the snapshot's `atr` is compared with `stop_distance * entry reference` (zone mid, else mark). Under the threshold it journals `skipped/stop_too_tight` with the stop price, ATR, ratio and zone, and returns a veto at `pre_entry`.
+- Trigger: nano-omni's TAO short at 2026-12-20 accepted a `stop_distance` of 0.0005 (0.05%, about 0.05 ATR) and argued a 20:1 R:R. The committee vetoed it, but every later agent had already run.
+- The guard fails open when the snapshot has no ATR (e.g. a synthetic test or missing archive), like the other pre-entry checks.
+- Docs: the review pipeline comment in `FT-OPERATIONS.md`.
+- Tests: 143 passed (2 new: a 0.2 ATR stop drops, a 0.26 ATR stop proceeds).
+
+**Verify / operate:**
+- Journal: a `skipped` entry with status `stop_too_tight` and a reason like "stop 0.0861 (0.05%) is 0.05 ATR, below 0.25 ATR - noise would stop it out".
+- Dashboard (8510) -> Desk journal: `Decision: SKIPPED at pre-entry - ...`.
+- `.\venv\Scripts\python.exe -m pytest tests\desk -q` -> 143 passed.
+
+**Files:** `desk\orchestrator.py`, `tests\desk\test_orchestrator.py`, `FT-OPERATIONS.md`, `CHANGELOG.md`
+
+## 2026-12-20 - --nvidia technician benchmark: nano-omni-reasoning wins at 49s
+
+**Project:** `freqtrade`
+**When:** 2026-12-20 10:26 PST
+**Summary:** Benchmarked the remaining NVIDIA chat models on a real technician prompt. `nemotron-3-nano-omni-30b-a3b-reasoning` answered in 49s and `nemotron-3.5-super-vl-120b-a12b` in 92s, both beating lightning (227s) and Inkling 2 Small (397s). The `--nvidia` technician is now nano-omni-reasoning.
+
+**Details:**
+- Method: same APT short snapshot + risk envelope prompt the review sends, `AgentRunner` with archived sessions, 300s cap, one run per model. Measured wall time and validity of the returned JSON.
+- Ranking so far: nano-omni-reasoning 49s, super-vl-120b 92s, lightning 227s, inkling-2-small 397s.
+- `desk/agent_health.py`: `PROFILES["nvidia"]["desk-technician"]` -> `nvidia/nvidia/nemotron-3-nano-omni-30b-a3b-reasoning` (also the committee model - reuse is fine). Applied to the live agent files.
+- n=1 per model: the timings are solid enough to rank speed, but setup quality is not evaluated. nano-omni returned a 0.33% stop, tighter than the 1.8% the others read - worth a glance on its next few live setups.
+- Tests: 141 passed.
+
+**Verify / operate:**
+- `.\venv\Scripts\python.exe -m desk agent-check --nvidia` shows the plan.
+- `.\venv\Scripts\python.exe -m pytest tests\desk -q` -> 141 passed.
+
+**Files:** `desk\agent_health.py`, `CHANGELOG.md`
+
+## 2026-12-20 - --nvidia profile: Inkling 2 Small replaced by Nemotron 3.5 Lightning
+
+**Project:** `freqtrade`
+**When:** 2026-12-20 10:18 PST
+**Summary:** Inkling 2 Small took 397 seconds on its one real technician run and the stage timed out into Gemma 4 mid-response. The `--nvidia` profile now assigns the technician `nvidia/nvidia/nemotron-3.5-lightning-30b-a3b`, measured at 227s on the same kind of prompt.
+
+**Details:**
+- `desk/agent_health.py`: `PROFILES["nvidia"]["desk-technician"]` changed from `nvidia/thinkingmachines/inkling-2-small` to `nvidia/nvidia/nemotron-3.5-lightning-30b-a3b` (lightning also serves sentiment - reuse is fine).
+- Measured with a real technician prompt (APT short snapshot + envelope, archived session, 300s cap): lightning answered in 227s with a valid JSON setup; inkling's real-cycle session took 397s for 309 output tokens (from `opencode.db` `session_v2`).
+- Reasoning variants do not help speed: `#high`/`#max` mean more reasoning tokens, i.e. slower, not faster.
+- All other NVIDIA chat models still have only trivial-prompt probes; lightning is the fastest measured on real work so far.
+- Tests: 141 passed.
+
+**Verify / operate:**
+- `.\venv\Scripts\python.exe -m desk agent-check --nvidia` shows the new plan; `--apply` writes it.
+- `.\venv\Scripts\python.exe -m pytest tests\desk -q` -> 141 passed.
+
+**Files:** `desk\agent_health.py`, `CHANGELOG.md`
+
+## 2026-12-20 - Dashboard pinned to the dark theme (white tables in dark mode)
+
+**Project:** `freqtrade`
+**When:** 2026-12-20 09:47 PST
+**Summary:** The dataframes showed bright white cells while the page looked dark. The app was still resolving to Streamlit's light theme (the darkness came from the browser/system forcing dark on the page), and the dataframe grid paints its cells from the app theme - so it stayed white. `.streamlit/config.toml` now pins `base = "dark"` and the tables render dark.
+
+**Details:**
+- `.streamlit/config.toml`: `[theme] base = "dark"` added next to `baseFontSize = 20`.
+- Diagnosis: reproduced the app with an explicit dark theme (`streamlit run ... --theme.base=dark`); the dataframe canvas sampled as rgb(23,22,20) - i.e. a real dark theme already renders the grid dark. On the running 8510 instance the theme was light (`stApp` background white, `stActiveTheme` preference "System"), so the visible darkness was browser-forced and the canvas kept light colors.
+- After the change, the running 8510 instance reloaded the config on refresh and sampled dark on both the grid header and cells.
+- Side effect: appearance is now locked to dark (Streamlit hides the light/dark toggle when `[theme]` has no light/dark sections). Remove `base = "dark"` to unlock it.
+- Verified in the in-app browser against the running instance; the temporary 8766 test server was stopped.
+
+**Verify / operate:**
+- Refresh http://localhost:8510 - page and tables should both be dark.
+- Tune size in `.streamlit\config.toml` (`baseFontSize`), theme in the same file.
+
+**Files:** `.streamlit\config.toml`, `CHANGELOG.md`
+
+## 2026-12-20 - Dashboard fonts enlarged for readability
+
+**Project:** `freqtrade`
+**When:** 2026-12-20 09:36 PST
+**Summary:** The desk dashboard (port 8510) was hard to read at 100% browser zoom because its own CSS shrank the text below Streamlit's defaults (body 14px, captions 0.78rem, dataframes 0.82rem). The shrink rules are gone and the theme now uses a 20px base font, so every element scales up.
+
+**Details:**
+- New `.streamlit/config.toml` with `[theme] baseFontSize = 20` (Streamlit's default is 16). This is the supported way to scale headings, widgets, metrics, captions and tabs together; adjust that one number to taste.
+- `dashboard.py`: removed the `<style>` block's `html, body ... font-size: 14px`, the `h1`/`h2`/`h3` overrides, the metric value clamp and the caption shrink. Kept a single dataframe rule (`font-size: 1rem`) because the grid renders on a canvas that does not always follow the theme base size.
+- Verified on a headless instance with the Streamlit agent API (`--server.enableAgentApi=true`, port 8765): app status ready, no exception element, clean console. The instance was stopped afterwards.
+- The dashboard already running on port 8510 picks the change up on its next rerun/page refresh.
+
+**Verify / operate:**
+- Refresh http://localhost:8510 - all text should be visibly larger.
+- If the theme does not apply, restart: `.\venv\Scripts\streamlit.exe run dashboard.py --server.port 8510`.
+- Tune the size in `.streamlit\config.toml` (`baseFontSize`).
+
+**Files:** `.streamlit\config.toml`, `dashboard.py`, `CHANGELOG.md`
+
+## 2026-12-20 - --nvidia profile: replace the degraded Nemotron 3 Ultra
+
+**Project:** `freqtrade`
+**When:** 2026-12-20 08:35 PST
+**Summary:** `nvidia/nvidia/nemotron-3-ultra-550b-a55b` fails on every call with "DEGRADED function cannot be invoked", so the `--nvidia` profile now uses `nvidia/thinkingmachines/inkling-2-small` for the technician and `nvidia/nvidia/nemotron-3-nano-omni-30b-a3b-reasoning` for the committee.
+
+**Details:**
+- `desk/agent_health.py`: `PROFILES["nvidia"]` technician and committee entries changed; the other four stay (laguna, inkling-2-mini, lightning, minimax).
+- The DEGRADED error is provider-side (the function id is registered but cannot be invoked) - nothing local to fix, so the model was swapped out.
+- Probed the remaining NVIDIA chat models with the desk's own `probe_model` ("Reply with the single word: ready", 90s cap): nemotron-3-nano-omni-30b-a3b-reasoning ok in 3s, inkling-2-small ok in 6s, nemotron-3.5-super-vl-120b-a12b ok in 2s, qwen4-35b-a3b ok in 18s. Chose inkling-2-small for the technician (inkling family already serves the backtester) and the reasoning model for the committee (judgment).
+- Still unusable from earlier notes: kimi-k3.1-pro, glm-5.3-flash, step-5-preview, nemotron-3.5-bolt-e4b (timeouts), and now nemotron-3-ultra (degraded).
+- Tests: 141 passed.
+
+**Verify / operate:**
+- `.\venv\Scripts\python.exe -m desk agent-check --nvidia` shows the new plan; `--apply` writes it.
+- `.\venv\Scripts\python.exe -m pytest tests\desk -q` -> 141 passed.
+
+**Files:** `desk\agent_health.py`, `CHANGELOG.md`
+
+## 2026-12-20 - agent-check --nvidia profile (NVIDIA NIM free models only)
+
+**Project:** `freqtrade`
+**When:** 2026-12-20 07:45 PST
+**Summary:** `desk agent-check` gained `--nvidia`, a profile that points every desk agent at an NVIDIA NIM model - useful when the OpenCode free pool is exhausted or the Grok subscription is rate-limited and the desk should keep running on the free NIM tier.
+
+**Details:**
+- `desk/agent_health.py`: `PROFILES["nvidia"]` map - scout `nvidia/poolside/laguna-xs-2.1`, technician `nvidia/nvidia/nemotron-3-ultra-550b-a55b`, backtester `nvidia/thinkingmachines/inkling-2-mini`, sentiment `nvidia/nvidia/nemotron-3.5-lightning-30b-a3b`, committee `nvidia/nvidia/nemotron-3-ultra-550b-a55b`, executor `nvidia/minimaxai/minimax-m3.1-flash`.
+- Why these: laguna, inkling and minimax already serve the scout, backtester and executor in the roster (proven usable); ultra is the strongest reasoning model in the catalog for technician/committee; lightning is the fast one for sentiment. `kimi-k3.1-pro` is catalog-listed but unusable here (timeouts), so it is not used.
+- `desk/__main__.py`: `--nvidia` joins the mutually exclusive profile group (`--subscribed/--openfree/--nvidia/--mixmodel`); without `--apply` it only reports.
+- NIM is free but capped at 40 RPM for the account; the desk is sequential, so a cycle stays well under it.
+- Tests: 141 passed (1 new).
+
+**Verify / operate:**
+- `.\venv\Scripts\python.exe -m desk agent-check --nvidia` shows the planned assignments; add `--apply` to write them.
+- `.\venv\Scripts\python.exe -m pytest tests\desk -q` -> 141 passed.
+
+**Files:** `desk\agent_health.py`, `desk\__main__.py`, `tests\desk\test_agent_health.py`, `FT-OPERATIONS.md`, `CHANGELOG.md`
+
 ## 2026-12-20 - Agent attempt timeout raised to 360s
 
 **Project:** `freqtrade`

@@ -1,7 +1,7 @@
 ---
 description: Agrees or vetoes a setup after weighing technical, backtest, sentiment and risk evidence
 mode: all
-model: grok-build/grok-4.7#xhigh
+model: nvidia/nvidia/nemotron-3-nano-omni-30b-a3b-reasoning
 permissions:
   - action: edit
     resource: "*"

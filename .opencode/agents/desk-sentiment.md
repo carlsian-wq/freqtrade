@@ -1,7 +1,7 @@
 ---
 description: Collects news and social sentiment for a pair and scores it for the desk
 mode: all
-model: grok-build/grok-4.7#medium
+model: nvidia/nvidia/nemotron-3.5-lightning-30b-a3b
 permissions:
   - action: edit
     resource: "*"

@@ -1,0 +1,8 @@
+# Desk dashboard readability: a larger base font scales every Streamlit
+# element (headings, widgets, metrics, captions) instead of per-element CSS.
+[theme]
+# Dark is pinned explicitly: the operator runs the dashboard in dark mode, and
+# with only the browser forced-dark the page looked dark while the dataframe
+# canvas kept the light theme's white cells.
+base = "dark"
+baseFontSize = 20

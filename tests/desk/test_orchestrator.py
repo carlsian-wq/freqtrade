@@ -453,3 +453,57 @@ def test_slot_precheck_allows_a_side_with_room(tmp_path, monkeypatch):
     desk.review("BTC/USDC:USDC", "short")
 
     assert "desk-backtester" in runner.calls
+
+
+def test_review_drops_stop_under_a_quarter_atr(tmp_path, monkeypatch):
+    monkeypatch.setattr(Orchestrator, "_model_chain", lambda self, agent: ["model/only"])
+    monkeypatch.setattr(
+        "desk.orchestrator.snapshot",
+        lambda pair: {"pair": pair, "last": 100.0, "atr": 2.0},
+    )
+    journal = DecisionJournal(tmp_path / "journal.jsonl")
+    runner = StubRunner(
+        {
+            "desk-technician": (
+                '{"pair": "BTC/USDC:USDC", "side": "short", "valid": true, '
+                '"entry_zone": [99.0, 101.0], "stop_distance": 0.004, '
+                '"targets": [98.0], "rationale": "test"}'
+            ),
+        }
+    )
+    desk = Orchestrator(config=DeskConfig(fade_setups=False), journal=journal, runner=runner)
+
+    result = desk.review("BTC/USDC:USDC", "short")
+
+    assert result["decision"] == "veto"
+    assert result["stage"] == "pre_entry"
+    assert runner.calls == ["desk-technician"]
+    skipped = [e for e in journal.read() if e["stage"] == "skipped"]
+    assert skipped and skipped[0]["status"] == "stop_too_tight"
+    assert "below 0.25 ATR" in skipped[0]["payload"]["reason"]
+
+
+def test_review_keeps_stop_at_a_quarter_atr(tmp_path, monkeypatch):
+    monkeypatch.setattr(Orchestrator, "_model_chain", lambda self, agent: ["model/only"])
+    monkeypatch.setattr(
+        "desk.orchestrator.snapshot",
+        lambda pair: {"pair": pair, "last": 105.0, "atr": 2.0},
+    )
+    journal = DecisionJournal(tmp_path / "journal.jsonl")
+    runner = StubRunner(
+        {
+            "desk-technician": (
+                '{"pair": "BTC/USDC:USDC", "side": "short", "valid": true, '
+                '"entry_zone": [100.0, 110.0], "stop_distance": 0.005, '
+                '"targets": [90.0], "rationale": "x"}'
+            ),
+            "desk-backtester": '{"trades": 40, "expectancy": 0.001}',
+            "desk-sentiment": '{"score": 0.0, "summary": "none"}',
+            "desk-committee": '{"decision": "veto", "reasons": ["x"]}',
+        }
+    )
+    desk = Orchestrator(config=DeskConfig(fade_setups=False), journal=journal, runner=runner)
+
+    desk.review("BTC/USDC:USDC", "short")
+
+    assert "desk-backtester" in runner.calls
