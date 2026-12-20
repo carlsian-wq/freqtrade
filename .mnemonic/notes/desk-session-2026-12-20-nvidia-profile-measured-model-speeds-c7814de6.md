@@ -11,11 +11,14 @@ tags:
   - risk-guard
 lifecycle: permanent
 createdAt: '2026-12-20T18:54:41.716Z'
-updatedAt: '2026-12-20T18:54:41.716Z'
+updatedAt: '2026-12-20T18:54:42.326Z'
 role: summary
 alwaysLoad: false
 project: github-com-carlsian-wq-freqtrade
 projectName: freqtrade
+relatedTo:
+  - id: freqtrade-ai-perps-desk-build-state-b2b3ed4d
+    type: related-to
 memoryVersion: 1
 ---
 # Desk session 2026-12-20: nvidia profile, benchmarks, dashboard, stop guard
