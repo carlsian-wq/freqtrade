@@ -49,6 +49,25 @@ def test_format_brief_has_plain_sections():
     assert json_like == 0
 
 
+def test_in_flight_cycle_reads_pending_with_last_stage():
+    entries = [
+        {
+            "cycle_id": "p",
+            "stage": "technician",
+            "status": "ok",
+            "payload": {"output": '{"pair": "FIL/USDC:USDC", "side": "short", "valid": true}'},
+        },
+        {"cycle_id": "p", "stage": "backtest", "status": "ok", "payload": {}},
+        {"cycle_id": "p", "stage": "sentiment", "status": "ok", "payload": {}},
+        {"cycle_id": "p", "stage": "committee", "status": "ok", "payload": {}},
+    ]
+    review = latest_cycle(entries)
+    assert review["last_stage"] == "committee"
+    text = format_brief(review)
+    assert "Decision: PENDING at the committee stage" in text
+    assert "Decision: ?" not in text
+
+
 def test_format_brief_handles_early_veto():
     review = {
         "cycle_id": "x",
@@ -170,3 +189,117 @@ def test_cycle_reviews_groups_newest_first():
 def test_cycle_reviews_skips_non_review_cycles():
     entries = [{"cycle_id": "c", "stage": "scan", "status": "ok", "payload": {"agent": "desk-scout"}}]
     assert cycle_reviews(entries) == []
+
+
+def test_brief_shows_risk_rejection():
+    review = {
+        **_review(),
+        "committee": {"decision": "agree", "confidence": 0.8},
+        "risk": {
+            "status": "rejected",
+            "decision": {"approved": False, "violations": ["short position cap reached (2/2)"]},
+        },
+    }
+    text = format_brief(review)
+    assert "Execution: RISK REJECTED - short position cap reached (2/2)" in text
+
+
+def test_brief_shows_submitted_execution():
+    review = {
+        **_review(),
+        "committee": {"decision": "agree", "confidence": 0.8},
+        "risk": {
+            "status": "approved",
+            "decision": {"approved": True, "margin": 250.0, "leverage": 3.0},
+        },
+        "execute": {"status": "submitted", "trade_id": 5},
+    }
+    text = format_brief(review)
+    assert "Execution: SUBMITTED trade 5 (margin 250.00, 3x)" in text
+
+
+def test_latest_cycle_captures_risk_and_execute():
+    entries = [
+        {"cycle_id": "e", "stage": "committee", "status": "agree", "payload": {"decision": "agree"}},
+        {
+            "cycle_id": "e",
+            "stage": "risk",
+            "status": "rejected",
+            "payload": {"decision": {"approved": False, "violations": ["x"]}},
+        },
+        {"cycle_id": "e", "stage": "execute", "status": "submitted", "payload": {"result": {"trade_id": 7}}},
+    ]
+    review = latest_cycle(entries)
+    assert review["risk"]["status"] == "rejected"
+    assert review["execute"]["trade_id"] == 7
+
+
+def test_close_only_cycle_gets_its_own_brief():
+    entries = [
+        {
+            "cycle_id": "f",
+            "stage": "close",
+            "status": "stop_loss",
+            "pair": "SOL/USDC:USDC",
+            "side": "short",
+            "payload": {
+                "trade_id": 2,
+                "open_rate": 60.178,
+                "close_rate": 61.4,
+                "profit_abs": -12.34,
+                "profit_ratio": -0.021,
+                "funding_fees": -0.42,
+                "close_date": "2026-12-20 03:12:00",
+            },
+        }
+    ]
+    reviews = cycle_reviews(entries)
+    assert reviews and reviews[0]["closed"][0]["trade_id"] == 2
+    text = format_brief(reviews[0])
+    assert "CLOSED SOL/USDC:USDC SHORT: stop_loss" in text
+    assert "P/L -12.34 USDC (-2.10%)" in text
+    assert "funding -0.42" in text
+    assert "60.178 -> 61.4" in text
+
+
+def test_review_with_close_shows_both():
+    entries = [
+        {"cycle_id": "g", "stage": "technician", "status": "ok", "payload": {"output": '{"pair": "BTC/USDC:USDC", "side": "long", "valid": true}'}},
+        {"cycle_id": "g", "stage": "committee", "status": "veto", "payload": {"decision": "veto", "reasons": ["x"]}},
+        {
+            "cycle_id": "g",
+            "stage": "close",
+            "status": "exit_signal",
+            "pair": "TAO/USDC:USDC",
+            "side": "short",
+            "payload": {"trade_id": 3, "profit_abs": 5.0, "profit_ratio": 0.01},
+        },
+    ]
+    text = format_brief(latest_cycle(entries))
+    assert "Decision: VETO by committee" in text
+    assert "CLOSED TAO/USDC:USDC SHORT: exit_signal" in text
+    assert "P/L +5.00 USDC" in text
+
+
+def test_brief_explains_mark_through_stop_skip():
+    entries = [
+        {
+            "cycle_id": "h",
+            "stage": "technician",
+            "status": "ok",
+            "payload": {"output": '{"pair": "TRUMP/USDC:USDC", "side": "long", "valid": true}'},
+        },
+        {"cycle_id": "h", "stage": "fade", "status": "applied", "pair": "TRUMP/USDC:USDC", "side": "short", "payload": {}},
+        {
+            "cycle_id": "h",
+            "stage": "skipped",
+            "status": "mark_through_stop",
+            "pair": "TRUMP/USDC:USDC",
+            "side": "short",
+            "payload": {"mark": 10.1, "zone_mid": 10.38, "stop": 0.011},
+        },
+    ]
+    review = latest_cycle(entries)
+    assert review["skip_reason"].startswith("mark 10.1 already through the stop")
+    text = format_brief(review)
+    assert "SKIPPED at pre-entry" in text

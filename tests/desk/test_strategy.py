@@ -1,6 +1,7 @@
 """DeskStrategy stop-tag and leverage tests."""
 
 import importlib.util
+import json
 from pathlib import Path
 from types import SimpleNamespace
 
@@ -116,3 +117,131 @@ def test_take_profit_at_7r(strategy):
     trade = _trade(stop="0.02")
     assert strategy.custom_exit("BTC/USDC:USDC", trade, None, 114.1, 0.1) == "desk_tp_7R"
     assert strategy.custom_exit("BTC/USDC:USDC", trade, None, 113.9, 0.1) is None
+
+
+def test_stop_event_log_records_only_changes(strategy_cls, strategy, tmp_path, monkeypatch):
+    log = tmp_path / "stop_events.jsonl"
+    monkeypatch.setattr(strategy_cls, "stop_log", log)
+    strategy_cls._last_logged_stop = {}
+    trade = SimpleNamespace(
+        open_rate=100.0,
+        is_short=False,
+        enter_tag="desk:abc:sl=0.02",
+        leverage=5.0,
+        max_rate=101.6,
+        min_rate=100.0,
+        pair="BTC/USDC:USDC",
+        id=1,
+    )
+
+    strategy.custom_stoploss("BTC/USDC:USDC", trade, None, 101.4, 0.1, False)
+    strategy.custom_stoploss("BTC/USDC:USDC", trade, None, 101.4, 0.1, False)  # unchanged
+    trade.max_rate = 102.0
+    strategy.custom_stoploss("BTC/USDC:USDC", trade, None, 101.9, 0.2, False)
+
+    lines = log.read_text(encoding="utf-8").splitlines()
+    assert len(lines) == 2
+    row = json.loads(lines[0])
+    assert row["pair"] == "BTC/USDC:USDC"
+    assert row["peak_r"] == pytest.approx(0.8)
+    assert row["event"] == "trail"
+    assert row["mae_r"] == 0.0
+
+
+def _held_trade(held_minutes, peak_r, is_short=False):
+    from datetime import datetime, timedelta, timezone
+
+    now = datetime.now(timezone.utc)
+    entry = 100.0
+    risk = entry * 0.02
+    extreme = entry + (peak_r * risk if not is_short else -peak_r * risk)
+    return (
+        SimpleNamespace(
+            open_rate=entry,
+            is_short=is_short,
+            enter_tag="desk:abc:sl=0.02",
+            leverage=5.0,
+            max_rate=extreme if not is_short else entry,
+            min_rate=extreme if is_short else entry,
+            pair="BTC/USDC:USDC",
+            id=7,
+            open_date_utc=now - timedelta(minutes=held_minutes),
+            nr_of_successful_exits=0,
+        ),
+        now,
+    )
+
+
+def test_stale_exit_for_unworked_trade(strategy):
+    trade, now = _held_trade(held_minutes=100, peak_r=0.1)
+    assert strategy.custom_exit("BTC/USDC:USDC", trade, now, 100.05, 0.0) == "desk_stale"
+
+
+def test_max_hold_only_when_unworked(strategy):
+    trade, now = _held_trade(held_minutes=49 * 60, peak_r=0.3)
+    assert strategy.custom_exit("BTC/USDC:USDC", trade, now, 100.05, 0.0) == "desk_max_hold"
+    trade, now = _held_trade(held_minutes=49 * 60, peak_r=0.6)
+    assert strategy.custom_exit("BTC/USDC:USDC", trade, now, 100.05, 0.0) is None
+
+
+def test_max_loss_backstop(strategy):
+    trade, now = _held_trade(held_minutes=10, peak_r=0.0)
+    assert strategy.custom_exit("BTC/USDC:USDC", trade, now, 97.5, -0.1) == "desk_max_loss"
+
+
+def test_scale_out_half_at_1r(strategy):
+    trade = SimpleNamespace(
+        open_rate=100.0,
+        is_short=False,
+        enter_tag="desk:abc:sl=0.02",
+        leverage=5.0,
+        max_rate=102.1,
+        min_rate=100.0,
+        pair="BTC/USDC:USDC",
+        id=9,
+        stake_amount=250.0,
+        nr_of_successful_exits=0,
+    )
+    amount = strategy.adjust_trade_position(
+        trade,
+        current_time=None,
+        current_rate=102.1,
+        current_profit=0.1,
+        min_stake=10.0,
+        max_stake=1000.0,
+        current_entry_rate=100.0,
+        current_exit_rate=102.1,
+        current_entry_profit=0.0,
+        current_exit_profit=0.1,
+    )
+    assert amount == pytest.approx(-125.0)
+
+
+def test_scale_out_once_only(strategy):
+    trade = SimpleNamespace(
+        open_rate=100.0,
+        is_short=False,
+        enter_tag="desk:abc:sl=0.02",
+        leverage=5.0,
+        max_rate=102.1,
+        min_rate=100.0,
+        pair="BTC/USDC:USDC",
+        id=9,
+        stake_amount=250.0,
+        nr_of_successful_exits=1,
+    )
+    assert (
+        strategy.adjust_trade_position(
+            trade,
+            current_time=None,
+            current_rate=102.1,
+            current_profit=0.1,
+            min_stake=10.0,
+            max_stake=1000.0,
+            current_entry_rate=100.0,
+            current_exit_rate=102.1,
+            current_entry_profit=0.0,
+            current_exit_profit=0.1,
+        )
+        is None
+    )

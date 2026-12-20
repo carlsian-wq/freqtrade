@@ -1,7 +1,7 @@
 ---
 description: Agrees or vetoes a setup after weighing technical, backtest, sentiment and risk evidence
 mode: all
-model: google/gemma-4-26b-a4b-it
+model: opencode/subq-savant-1.4-free#max
 permissions:
   - action: edit
     resource: "*"

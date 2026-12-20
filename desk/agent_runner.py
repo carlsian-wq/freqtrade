@@ -7,6 +7,7 @@ import os
 import re
 import shutil
 import subprocess
+import sys
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -76,6 +77,24 @@ class AgentRunner:
         env["VIRTUAL_ENV"] = str(ROOT / "venv")
         return env
 
+    @staticmethod
+    def _kill_tree(proc: subprocess.Popen) -> None:
+        """Stop the whole attempt, not just the launcher.
+
+        On Windows killing the direct child leaves its worker running, so a
+        retry overlaps the previous model's session and burns quota twice.
+        """
+        if proc.poll() is not None:
+            return
+        if sys.platform == "win32":
+            subprocess.run(
+                ["taskkill", "/PID", str(proc.pid), "/T", "/F"],
+                capture_output=True,
+                text=True,
+            )
+        else:
+            proc.kill()
+
     def run(
         self,
         agent: str,
@@ -85,25 +104,28 @@ class AgentRunner:
         title: str | None = None,
     ) -> str:
         limit = timeout or self.timeout
+        proc = subprocess.Popen(
+            self.command(agent, prompt, model=model, title=title),
+            cwd=self.cwd,
+            env=self._env(),
+            stdout=subprocess.PIPE,
+            stderr=subprocess.PIPE,
+            text=True,
+            encoding="utf-8",
+            errors="replace",
+        )
         try:
-            proc = subprocess.run(
-                self.command(agent, prompt, model=model, title=title),
-                cwd=self.cwd,
-                env=self._env(),
-                capture_output=True,
-                text=True,
-                encoding="utf-8",
-                errors="replace",
-                timeout=limit,
-            )
+            stdout, stderr = proc.communicate(timeout=limit)
         except subprocess.TimeoutExpired as exc:
+            self._kill_tree(proc)
+            proc.communicate()
             raise AgentError(f"{agent} timed out after {limit}s") from exc
 
         if proc.returncode != 0:
-            detail = (proc.stderr or proc.stdout or "").strip()[-800:]
+            detail = (stderr or stdout or "").strip()[-800:]
             raise AgentError(f"{agent} failed with exit {proc.returncode}: {detail}")
 
-        text = extract_text(proc.stdout)
+        text = extract_text(stdout or "")
         if not text:
             raise AgentError(f"{agent} returned no text")
         return text

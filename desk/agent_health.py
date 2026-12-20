@@ -115,6 +115,58 @@ def load_preferences(roster_path: Path = ROSTER_PATH) -> dict[str, list[str]]:
     return {k: [m for m in v if m] for k, v in (data.get("agents") or {}).items()}
 
 
+# Profile assignments for `agent-check --subscribed|--openfree|--mixmodel`.
+# "mixmodel" restores each roster's first preference instead of a fixed map.
+PROFILES: dict[str, dict[str, str]] = {
+    "subscribed": {
+        "desk-scout": "grok-build/grok-4.3#low",
+        "desk-technician": "grok-build/grok-4.7#high",
+        "desk-backtester": "grok-build/grok-4.3#low",
+        "desk-sentiment": "grok-build/grok-4.7#medium",
+        "desk-committee": "grok-build/grok-4.7#xhigh",
+        "desk-executor": "grok-build/grok-4.7#medium",
+    },
+    "openfree": {
+        "desk-scout": "opencode/nemotron-3.5-lightning-free",
+        "desk-technician": "opencode/muse-ember-1.1-free#max",
+        "desk-backtester": "opencode/subq-savant-1.4-free#max",
+        "desk-sentiment": "opencode/muse-ember-1.1-free#max",
+        "desk-committee": "opencode/subq-savant-1.4-free#max",
+        "desk-executor": "opencode/nemotron-3.5-lightning-free",
+    },
+}
+
+
+def apply_profile(
+    name: str,
+    agents_dir: Path = AGENTS_DIR,
+    roster_path: Path = ROSTER_PATH,
+    apply: bool = False,
+) -> list[dict]:
+    """Point every agent at a profile's model; mixmodel = roster first choice."""
+    if name not in PROFILES and name != "mixmodel":
+        raise ValueError(f"unknown profile: {name}")
+    targets = PROFILES.get(name)
+    if targets is None:
+        targets = {
+            agent: models[0]
+            for agent, models in load_preferences(roster_path).items()
+            if models
+        }
+    results = []
+    for path in agent_files(agents_dir):
+        agent = path.stem
+        current = read_model(path)
+        target = targets.get(agent)
+        changed = bool(target) and target != current
+        if changed and apply:
+            write_model(path, target)
+        results.append(
+            {"agent": agent, "current": current, "target": target, "changed": changed}
+        )
+    return results
+
+
 class AgentHealth:
     def __init__(
         self,

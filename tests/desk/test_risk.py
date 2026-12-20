@@ -84,3 +84,21 @@ def test_rejects_when_side_cap_reached():
 def test_opposite_side_allowed_at_side_cap():
     decision = evaluate(plan(side="short", open_positions=2, open_long=2, open_margin=500.0))
     assert decision.approved
+
+
+def test_rejects_when_open_r_budget_used():
+    decision = evaluate(plan(open_r=7.5))
+    assert not decision.approved
+    assert any("open R budget" in item for item in decision.violations)
+
+
+def test_rejects_when_correlated_r_used():
+    decision = evaluate(plan(side="long", side_r=3.5, open_r=3.5))
+    assert not decision.approved
+    assert any("correlated R" in item for item in decision.violations)
+
+
+def test_rejects_when_daily_locked():
+    decision = evaluate(plan(daily_locked=True))
+    assert not decision.approved
+    assert any("daily loss lock" in item for item in decision.violations)

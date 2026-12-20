@@ -22,10 +22,39 @@ def _num(value, digits: int = 2) -> str:
         return "n/a"
 
 
+def _close_lines(closed: list[dict]) -> list[str]:
+    """Compact exit lines: reason, P/L, funding and the rate path."""
+    lines: list[str] = []
+    for item in closed:
+        pair = str(item.get("pair") or "?")
+        side = str(item.get("side") or "?").upper()
+        head = f"CLOSED {pair} {side}: {item.get('exit_reason') or 'closed'}"
+        profit = item.get("profit_abs")
+        if isinstance(profit, (int, float)):
+            head += f"  P/L {float(profit):+.2f} USDC"
+        ratio = item.get("profit_ratio")
+        if isinstance(ratio, (int, float)):
+            head += f" ({float(ratio):+.2%})"
+        funding = item.get("funding_fees")
+        if funding:
+            head += f"  funding {float(funding):+.2f}"
+        lines.append(head)
+        open_rate, close_rate = item.get("open_rate"), item.get("close_rate")
+        if open_rate and close_rate:
+            lines.append(
+                f"  {float(open_rate):.6g} -> {float(close_rate):.6g}  "
+                f"closed {item.get('close_date') or '?'}"
+            )
+    return lines
+
+
 def format_brief(review: dict) -> str:
     """Short readable summary: pair, side, decision, key numbers, reasons."""
     tech = review.get("technician") or {}
     committee = review.get("committee") or {}
+    closed = review.get("closed") or []
+    if closed and not tech and not committee and not review.get("backtest"):
+        return "\n".join(_close_lines(closed))
     pair = tech.get("pair") or review.get("pair") or "?"
     side = str(tech.get("side") or review.get("side") or "?").upper()
     decision = str(committee.get("decision") or review.get("decision") or "?").upper()
@@ -46,8 +75,13 @@ def format_brief(review: dict) -> str:
             lines.append(f"Decision: DROPPED at backtest ({review['drop_reason']})")
         elif decision == "?" and tech.get("valid") is False:
             lines.append("Decision: DROPPED by technician")
+        elif review.get("skip_reason"):
+            lines.append(f"Decision: SKIPPED at pre-entry - {review['skip_reason']}")
+        elif decision == "?":
+            stage_label = stage or review.get("last_stage") or "?"
+            lines.append(f"Decision: PENDING at the {stage_label} stage")
         else:
-            lines.append(f"Decision: {decision} at the {stage or '?'} stage")
+            lines.append(f"Decision: {decision} at the {stage or review.get('last_stage') or '?'} stage")
         if review.get("error"):
             lines.append(f"Error: {review['error']}")
 
@@ -117,6 +151,27 @@ def format_brief(review: dict) -> str:
         lines.append("Suggested: " + ", ".join(suggested))
     if committee.get("size_hint"):
         lines.append(f"  {committee['size_hint']}")
+
+    risk = review.get("risk") or {}
+    executed = review.get("execute") or {}
+    decision_payload = risk.get("decision") or {}
+    if risk or executed:
+        lines.append("")
+        if risk.get("reason"):
+            lines.append(f"Execution: BLOCKED - {risk['reason']}")
+        elif decision_payload.get("approved") is False:
+            violations = "; ".join(decision_payload.get("violations") or []) or "risk guard"
+            lines.append(f"Execution: RISK REJECTED - {violations}")
+        elif executed:
+            margin = _num(decision_payload.get("margin"))
+            lev = decision_payload.get("leverage")
+            detail = f"margin {margin}" + (f", {float(lev):g}x" if lev else "")
+            lines.append(f"Execution: SUBMITTED trade {executed.get('trade_id')} ({detail})")
+        elif decision_payload.get("approved"):
+            lines.append("Execution: approved, not submitted")
+    if closed:
+        lines.append("")
+        lines.extend(_close_lines(closed))
     return "\n".join(lines)
 
 
@@ -131,6 +186,8 @@ def latest_cycle(entries: list[dict]) -> dict:
             continue
         stage = entry.get("stage")
         payload = entry.get("payload") or {}
+        if stage:
+            review["last_stage"] = stage
         if stage == "technician":
             tech = _parsed(payload)
             if "valid" in tech:
@@ -138,6 +195,10 @@ def latest_cycle(entries: list[dict]) -> dict:
             if entry.get("status") == "dropped":
                 review["decision"] = "dropped"
                 review["stage"] = "technician"
+            elif entry.get("status") == "error":
+                review["decision"] = "error"
+                review["stage"] = "technician"
+                review["error"] = str(payload.get("error") or "")[:300]
         elif stage == "backtest" and entry.get("status") == "ok":
             review["backtest"] = _parsed(payload)
         elif stage == "backtest" and entry.get("status") == "dropped":
@@ -150,6 +211,46 @@ def latest_cycle(entries: list[dict]) -> dict:
             review["sentiment"] = _parsed(payload)
         elif stage == "committee":
             review["committee"] = _parsed(payload)
+        elif stage == "risk":
+            review["risk"] = {
+                "status": entry.get("status"),
+                "decision": payload.get("decision") or {},
+                "reason": payload.get("reason"),
+            }
+        elif stage == "execute":
+            result = payload.get("result") if isinstance(payload.get("result"), dict) else {}
+            review["execute"] = {
+                "status": entry.get("status"),
+                "trade_id": result.get("trade_id"),
+            }
+        elif stage == "close":
+            review.setdefault("closed", []).append(
+                {
+                    **(payload or {}),
+                    "pair": entry.get("pair") or (payload or {}).get("pair"),
+                    "side": entry.get("side") or (payload or {}).get("side"),
+                    "exit_reason": entry.get("status"),
+                }
+            )
+        elif stage == "skipped":
+            review["decision"] = "skipped"
+            review["stage"] = "pre_entry"
+            mark = payload.get("mark")
+            zone_mid = payload.get("zone_mid")
+            stop = payload.get("stop")
+            if entry.get("status") == "mark_through_stop" and mark and zone_mid and stop:
+                review["skip_reason"] = (
+                    f"mark {float(mark):.6g} already through the stop "
+                    f"(zone mid {float(zone_mid):.6g}, stop {float(stop):.2%})"
+                )
+            else:
+                review["skip_reason"] = str(
+                    payload.get("reason") or entry.get("status") or "skipped"
+                )
+        elif stage == "cycle" and entry.get("status") == "error":
+            review["decision"] = "error"
+            review["stage"] = "cycle"
+            review["error"] = str(payload.get("error") or "")[:300]
     return review
 
 
@@ -169,7 +270,10 @@ def cycle_reviews(entries: list[dict], limit: int = 10) -> list[dict]:
     reviews: list[dict] = []
     for cycle_id in reversed(order):
         review = latest_cycle(by_cycle[cycle_id])
-        if any(key in review for key in ("technician", "backtest", "sentiment", "committee")):
+        if any(
+            key in review
+            for key in ("technician", "backtest", "sentiment", "committee", "closed")
+        ):
             reviews.append(review)
         if len(reviews) >= limit:
             break

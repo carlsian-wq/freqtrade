@@ -9,7 +9,7 @@ from dataclasses import replace
 from datetime import datetime, timezone
 from pathlib import Path
 
-from .agent_health import AgentHealth
+from .agent_health import AgentHealth, apply_profile
 from .agent_runner import AgentRunner
 from .backtest import apply_variant, run_backtest
 from .config import DeskConfig
@@ -132,6 +132,20 @@ def build_parser() -> argparse.ArgumentParser:
     health.add_argument("--apply", action="store_true", help="rewrite agent files (default: check only)")
     health.add_argument("--json", action="store_true", help="raw JSON output")
     health.add_argument("--timeout", type=int, default=120, help="per-probe timeout in seconds")
+    profiles = health.add_mutually_exclusive_group()
+    profiles.add_argument(
+        "--subscribed", action="store_true", help="assign every desk agent a Grok Build model"
+    )
+    profiles.add_argument(
+        "--openfree",
+        action="store_true",
+        help="assign every desk agent an OpenCode free model (pool resets ~00:00 UTC / 16:00 Pacific)",
+    )
+    profiles.add_argument(
+        "--mixmodel",
+        action="store_true",
+        help="restore each agent's first roster preference (mixed providers)",
+    )
 
     sub.add_parser("status", help="print balance and open trades")
     return parser
@@ -176,6 +190,55 @@ def main(argv: list[str] | None = None) -> int:
         print(format_brief(review))
         return 0
     if args.command == "agent-check":
+        profile = (
+            "subscribed" if args.subscribed
+            else "openfree" if args.openfree
+            else "mixmodel" if args.mixmodel
+            else None
+        )
+        if profile:
+            results = apply_profile(profile, apply=args.apply)
+            changed = [item for item in results if item["changed"]]
+            if args.apply:
+                DecisionJournal(config.journal_path).append(
+                    cycle_id=new_cycle_id(),
+                    stage="agent_health",
+                    status="ok",
+                    payload={
+                        "profile": profile,
+                        "checked": len(results),
+                        "applied": True,
+                        "swapped": [item["agent"] for item in changed],
+                        "offline": [],
+                        "agents": [
+                            {
+                                **item,
+                                "action": "swap" if item["changed"] else "keep",
+                                "reason": f"profile {profile}",
+                            }
+                            for item in results
+                        ],
+                        "probes": {},
+                    },
+                )
+            if args.json:
+                print(json.dumps(
+                    {"profile": profile, "applied": args.apply, "agents": results},
+                    indent=2,
+                ))
+            else:
+                for item in results:
+                    mark = (
+                        "keep" if not item["changed"]
+                        else ("set" if args.apply else "would set")
+                    )
+                    print(
+                        f"{item['agent']}: {mark} "
+                        f"({item['current']} -> {item['target'] or 'none'})"
+                    )
+                suffix = "" if args.apply else " (dry run - add --apply to write)"
+                print(f"profile {profile}: {len(changed)} changed{suffix}")
+            return 0
         result = AgentHealth(timeout=args.timeout).check(apply=args.apply)
         if args.apply:
             DecisionJournal(config.journal_path).append(

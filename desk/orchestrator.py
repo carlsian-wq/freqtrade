@@ -7,6 +7,7 @@ import subprocess
 import sys
 import time
 from dataclasses import asdict
+from datetime import datetime, timedelta, timezone
 from pathlib import Path
 
 from .agent_health import AGENTS_DIR, load_preferences, read_model
@@ -15,9 +16,10 @@ from .backtest import apply_variant
 from .config import DeskConfig
 from .ft_api import FreqtradeAPI
 from .journal import DecisionJournal, new_cycle_id
-from .market import has_archive, snapshot_line, snapshot_text
+from .market import has_archive, snapshot, snapshot_line, snapshot_text
 from .risk import OrderPlan, evaluate
 from .screen import screen_pairs
+from .state import DeskState
 
 ROOT = Path(__file__).resolve().parents[1]
 # Only analysis stages retry on another model. Never the executor: a timeout
@@ -291,6 +293,42 @@ class Orchestrator:
                 "technician have been consistently anti-predictive, so weigh the "
                 "evidence on the faded side.\n"
             )
+            self.journal.append(
+                cycle_id=cycle_id, stage="fade", status="applied",
+                pair=pair, side=side,
+                payload={"original_side": original_side, "faded_setup": tech},
+            )
+
+        mark = 0.0
+        try:
+            mark = float(snapshot(pair).get("last") or 0)
+        except Exception:
+            mark = 0.0
+        zone_probe = [float(value) for value in (tech.get("entry_zone") or [0.0, 0.0])]
+        zone_mid = (
+            (zone_probe[0] + zone_probe[1]) / 2
+            if len(zone_probe) >= 2 and zone_probe[0] > 0
+            else 0.0
+        )
+        stop_probe = float(tech.get("stop_distance") or 0)
+        if mark > 0 and zone_mid > 0 and stop_probe > 0:
+            through = (
+                mark >= zone_mid * (1 + stop_probe)
+                if side == "short"
+                else mark <= zone_mid * (1 - stop_probe)
+            )
+            if through:
+                # The mark already traded past the stop: the fill would be an
+                # instant stop-out at a worse price than the plan assumes.
+                self.journal.append(
+                    cycle_id=cycle_id, stage="skipped", status="mark_through_stop",
+                    pair=pair, side=side,
+                    payload={"mark": mark, "zone_mid": zone_mid, "stop": stop_probe},
+                )
+                return {
+                    "cycle_id": cycle_id, "decision": "veto", "stage": "pre_entry",
+                    "error": "mark already through the stop",
+                }
 
         zone = [float(value) for value in (tech.get("entry_zone") or [0.0, 0.0])]
         zone = (zone + [0.0, 0.0])[:2]
@@ -376,7 +414,18 @@ class Orchestrator:
         self.journal.append(
             cycle_id=cycle_id, stage="committee",
             status=str(decision.get("decision", "unknown")),
-            pair=pair, side=side, payload=decision,
+            pair=pair, side=side,
+            payload={
+                **decision,
+                # What the committee saw, for later attribution of its calls.
+                "account": {
+                    "equity": equity,
+                    "open_positions": open_positions,
+                    "open_long": open_long,
+                    "open_short": open_short,
+                    "open_margin": open_margin,
+                },
+            },
         )
         return {
             "cycle_id": cycle_id,
@@ -386,6 +435,46 @@ class Orchestrator:
             "committee": decision,
         }
 
+    @staticmethod
+    def residual_r(trades: list[dict], side: str) -> tuple[float, float]:
+        """Open risk as (total R, same-side R): 1R fresh, 0.5R after a scale-out."""
+        total = 0.0
+        same_side = 0.0
+        for trade in trades or []:
+            r = 0.5 if int(trade.get("nr_of_successful_exits") or 0) else 1.0
+            total += r
+            if bool(trade.get("is_short")) == (side == "short"):
+                same_side += r
+        return total, same_side
+
+    def loss_cooldown(self, pair: str, side: str) -> str | None:
+        """Block a pair+side shortly after a losing close on it."""
+        minutes = self.config.loss_cooldown_minutes
+        if minutes <= 0 or self.api is None:
+            return None
+        try:
+            payload = self.api.trades(limit=50)
+        except Exception:
+            return None
+        rows = payload.get("trades", []) if isinstance(payload, dict) else []
+        cutoff = datetime.now(timezone.utc) - timedelta(minutes=minutes)
+        for trade in rows:
+            if trade.get("is_open") or trade.get("pair") != pair:
+                continue
+            if bool(trade.get("is_short")) != (side == "short"):
+                continue
+            closed = str(trade.get("close_date") or "")
+            try:
+                closed_at = datetime.fromisoformat(closed)
+            except ValueError:
+                continue
+            if closed_at.tzinfo is None:
+                closed_at = closed_at.replace(tzinfo=timezone.utc)
+            profit = float(trade.get("close_profit_abs") or trade.get("profit_abs") or 0)
+            if profit < 0 and closed_at >= cutoff:
+                return f"loss cooldown: {pair} {side} closed {closed[:16]} at {profit:.2f}"
+        return None
+
     def execute(
         self,
         pair: str,
@@ -394,10 +483,17 @@ class Orchestrator:
         leverage: float,
         requested_margin: float | None = None,
         cycle_id: str | None = None,
+        faded: bool = False,
     ) -> dict:
         cycle_id = cycle_id or new_cycle_id()
         equity, open_positions, open_margin = self.account_state()
-        open_long, open_short = self.side_counts(self.account_trades())
+        trades = self.account_trades()
+        open_long, open_short = self.side_counts(trades)
+        open_r, side_r = self.residual_r(trades, side)
+        state = DeskState.load()
+        state.roll_day(equity)
+        locked = state.update_daily_lock(equity, self.config.max_daily_loss)
+        state.save()
         plan = OrderPlan(
             pair=pair,
             side=side,
@@ -409,6 +505,9 @@ class Orchestrator:
             requested_margin=requested_margin,
             open_long=open_long,
             open_short=open_short,
+            open_r=open_r,
+            side_r=side_r,
+            daily_locked=locked,
         )
         decision = evaluate(plan, self.config.envelope())
         self.journal.append(
@@ -420,6 +519,16 @@ class Orchestrator:
 
         if not decision.approved:
             return {"cycle_id": cycle_id, "submitted": False, "decision": decision.as_dict()}
+        blocked = self.loss_cooldown(pair, side)
+        if blocked:
+            self.journal.append(
+                cycle_id=cycle_id, stage="risk", status="blocked",
+                pair=pair, side=side, payload={"reason": blocked},
+            )
+            return {
+                "cycle_id": cycle_id, "submitted": False,
+                "reason": blocked, "decision": decision.as_dict(),
+            }
         if not self.config.submit_orders:
             return {
                 "cycle_id": cycle_id, "submitted": False,
@@ -433,7 +542,7 @@ class Orchestrator:
                 "decision": decision.as_dict(),
             }
 
-        entry_tag = f"desk:{cycle_id}:sl={stop_distance:.4f}"
+        entry_tag = f"desk:{cycle_id}:sl={stop_distance:.4f}:fd={1 if faded else 0}"
         result = self.api.forceenter(pair, side, decision.margin, decision.leverage, entry_tag)
         self.journal.append(
             cycle_id=cycle_id, stage="execute", status="submitted",
@@ -478,6 +587,86 @@ class Orchestrator:
         )
         return payload
 
+    def sync_closes(self, cycle_id: str | None = None) -> dict:
+        """Journal trades that closed since the last sync (idempotent by trade id)."""
+        cycle_id = cycle_id or new_cycle_id()
+        if self.api is None:
+            return {"synced": 0}
+        try:
+            payload = self.api.trades(limit=100)
+        except Exception as exc:
+            return {"synced": 0, "error": str(exc)[:160]}
+        rows = payload.get("trades", []) if isinstance(payload, dict) else []
+        known = {
+            int((e.get("payload") or {}).get("trade_id") or 0)
+            for e in self.journal.read()
+            if e.get("stage") == "close"
+        }
+        synced = 0
+        for trade in rows:
+            trade_id = int(trade.get("trade_id") or 0)
+            if trade.get("is_open") or trade_id in known:
+                continue
+            self.journal.append(
+                cycle_id=cycle_id, stage="close",
+                status=str(trade.get("exit_reason") or "closed"),
+                pair=trade.get("pair"),
+                side="short" if trade.get("is_short") else "long",
+                payload={
+                    key: trade.get(key)
+                    for key in (
+                        "trade_id", "open_rate", "close_rate", "profit_abs",
+                        "profit_ratio", "close_date", "funding_fees", "enter_tag",
+                        "leverage", "max_rate", "min_rate",
+                    )
+                },
+            )
+            known.add(trade_id)
+            synced += 1
+        return {"synced": synced}
+
+    def journal_trade_context(
+        self,
+        cycle_id: str,
+        pair: str,
+        side: str,
+        review: dict,
+        action: dict,
+        stop: float,
+        leverage: float,
+    ) -> None:
+        """One compact snapshot per opened trade: decision inputs joined to the trade."""
+        backtest = review.get("backtest") or {}
+        self.journal.append(
+            cycle_id=cycle_id, stage="trade_context", status="submitted",
+            pair=pair, side=side,
+            payload={
+                "trade_id": (action.get("result") or {}).get("trade_id"),
+                "stop": stop,
+                "leverage": leverage,
+                "technician": {
+                    key: (review.get("technician") or {}).get(key)
+                    for key in (
+                        "pair", "side", "entry_zone", "stop_distance",
+                        "targets", "confidence", "faded",
+                    )
+                },
+                "backtest": {
+                    key: backtest.get(key)
+                    for key in (
+                        "trades", "win_rate", "profit_factor", "expectancy",
+                        "max_drawdown", "sharpe", "low_sample", "primary_share",
+                    )
+                },
+                "sentiment": (review.get("sentiment") or {}).get("score"),
+                "committee": {
+                    key: (review.get("committee") or {}).get(key)
+                    for key in ("decision", "confidence", "reasons", "leverage", "stop_distance")
+                },
+                "risk": action.get("decision") or {},
+            },
+        )
+
     def cycle(
         self,
         pairs: list[str],
@@ -488,7 +677,27 @@ class Orchestrator:
     ) -> dict:
         """Scan, review every candidate, and optionally submit agreed setups."""
         cycle_id = new_cycle_id()
+        # Snapshot the knobs in force, so a later analysis knows how a decision was made.
+        self.journal.append(
+            cycle_id=cycle_id,
+            stage="cycle",
+            status="start",
+            payload={
+                "max_candidates": max_candidates,
+                "fade_setups": self.config.fade_setups,
+                "min_backtest_trades": self.config.min_backtest_trades,
+                "max_positions": self.config.max_positions,
+                "max_leverage": self.config.max_leverage,
+                "max_equity_fraction": self.config.max_equity_fraction,
+                "max_risk_per_trade": self.config.max_risk_per_trade,
+                "agent_attempt_timeout_sec": self.config.agent_attempt_timeout_sec,
+                "agent_max_attempts": self.config.agent_max_attempts,
+                "max_daily_loss": self.config.max_daily_loss,
+                "loss_cooldown_minutes": self.config.loss_cooldown_minutes,
+            },
+        )
         refresh_result = self.refresh_archive(pairs, cycle_id) if refresh else None
+        closed = self.sync_closes(cycle_id)
         scan = self.scan(pairs, cycle_id=cycle_id, limit=max_candidates)
         results = []
         for candidate in scan["candidates"][:max_candidates]:
@@ -508,30 +717,48 @@ class Orchestrator:
                     cycle_id=cycle_id, stage="cycle", status="skipped", payload=candidate
                 )
                 continue
-            review = self.review(pair, side)
-            committee = review.get("committee") or {}
-            action = None
-            if committee.get("decision") == "agree":
-                technician = review.get("technician") or {}
-                stop = float(
-                    committee.get("stop_distance")
-                    or technician.get("stop_distance")
-                    or 0.0
-                )
-                leverage = float(committee.get("leverage") or self.config.max_leverage)
-                if stop <= 0:
-                    action = {"submitted": False, "reason": "no stop distance"}
-                elif not submit:
-                    action = {"submitted": False, "reason": "submit disabled"}
-                else:
-                    action = self.execute(
-                        pair, str(technician.get("side") or side), stop, leverage
+            try:
+                review = self.review(pair, side)
+                committee = review.get("committee") or {}
+                action = None
+                if committee.get("decision") == "agree":
+                    technician = review.get("technician") or {}
+                    stop = float(
+                        committee.get("stop_distance")
+                        or technician.get("stop_distance")
+                        or 0.0
                     )
+                    leverage = float(committee.get("leverage") or self.config.max_leverage)
+                    if stop <= 0:
+                        action = {"submitted": False, "reason": "no stop distance"}
+                    elif not submit:
+                        action = {"submitted": False, "reason": "submit disabled"}
+                    else:
+                        action = self.execute(
+                            pair,
+                            str(technician.get("side") or side),
+                            stop,
+                            leverage,
+                            faded=bool(technician.get("faded")),
+                        )
+                    if (action or {}).get("submitted"):
+                        self.journal_trade_context(
+                            cycle_id, pair, side, review, action, stop, leverage
+                        )
+            except Exception as exc:
+                # One bad candidate must never stop the rest of the cycle.
+                self.journal.append(
+                    cycle_id=cycle_id, stage="cycle", status="error",
+                    pair=pair, payload={"error": str(exc)[:300]},
+                )
+                review = {"error": str(exc)[:300]}
+                action = {"submitted": False, "reason": "cycle error"}
             results.append({"candidate": candidate, "review": review, "action": action})
 
         summary = {
             "cycle_id": cycle_id,
             "refresh": refresh_result,
+            "closed_synced": closed.get("synced", 0),
             "scanned": len(scan["scanned"]),
             "skipped": scan["skipped"],
             "candidates": len(scan["candidates"]),

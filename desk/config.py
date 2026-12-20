@@ -74,6 +74,10 @@ class DeskConfig:
     max_equity_fraction: float = 0.10
     max_positions: int = 4
     max_risk_per_trade: float = 0.025
+    max_daily_loss: float = 0.03
+    max_open_r: float = 8.0
+    max_correlated_r: float = 4.0
+    loss_cooldown_minutes: int = 60
     min_backtest_trades: int = 30
     submit_orders: bool = True
 
@@ -94,6 +98,10 @@ class DeskConfig:
             max_equity_fraction=_env_float("DESK_MAX_EQUITY_FRACTION", 0.10),
             max_positions=_env_int("DESK_MAX_POSITIONS", 4),
             max_risk_per_trade=_env_float("DESK_MAX_RISK_PER_TRADE", 0.025),
+            max_daily_loss=_env_float("DESK_MAX_DAILY_LOSS", 0.03),
+            max_open_r=_env_float("DESK_MAX_OPEN_R", 8.0),
+            max_correlated_r=_env_float("DESK_MAX_CORRELATED_R", 4.0),
+            loss_cooldown_minutes=_env_int("DESK_LOSS_COOLDOWN_MINUTES", 60),
             submit_orders=_env_bool("DESK_SUBMIT_ORDERS", True),
         )
 
@@ -105,4 +113,6 @@ class DeskConfig:
             max_equity_fraction=self.max_equity_fraction,
             max_positions=self.max_positions,
             max_risk_per_trade=self.max_risk_per_trade,
+            max_open_r=self.max_open_r,
+            max_correlated_r=self.max_correlated_r,
         )

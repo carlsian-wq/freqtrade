@@ -5,7 +5,7 @@ from __future__ import annotations
 import json
 from pathlib import Path
 
-from desk.agent_health import AgentHealth, read_model, write_model
+from desk.agent_health import AgentHealth, apply_profile, read_model, write_model
 
 
 def make_agent(directory: Path, name: str, model: str) -> Path:
@@ -193,3 +193,42 @@ def test_check_retries_a_transient_failure(tmp_path):
     assert calls == ["flaky/model", "flaky/model"]
     assert result["agents"][0]["action"] == "keep"
     assert result["offline"] == []
+
+
+def test_apply_profile_subscribed_writes_grok_models(tmp_path):
+    agents = tmp_path / "agents"
+    agents.mkdir()
+    make_agent(agents, "desk-scout", "old/model")
+    make_agent(agents, "desk-committee", "old/model")
+    roster = make_roster(tmp_path / "roster.json", {"desk-scout": ["first/model"]})
+
+    results = apply_profile("subscribed", agents_dir=agents, roster_path=roster, apply=True)
+
+    assert read_model(agents / "desk-scout.md") == "grok-build/grok-4.3#low"
+    assert read_model(agents / "desk-committee.md") == "grok-build/grok-4.7#xhigh"
+    assert all(item["changed"] for item in results)
+
+
+def test_apply_profile_openfree_is_dry_without_apply(tmp_path):
+    agents = tmp_path / "agents"
+    agents.mkdir()
+    make_agent(agents, "desk-committee", "old/model")
+    roster = make_roster(tmp_path / "roster.json", {})
+
+    results = apply_profile("openfree", agents_dir=agents, roster_path=roster)
+
+    assert results[0]["target"] == "opencode/subq-savant-1.4-free#max"
+    assert read_model(agents / "desk-committee.md") == "old/model"
+
+
+def test_apply_profile_mixmodel_restores_first_preference(tmp_path):
+    agents = tmp_path / "agents"
+    agents.mkdir()
+    make_agent(agents, "desk-scout", "somewhere/else")
+    roster = make_roster(
+        tmp_path / "roster.json", {"desk-scout": ["first/model", "second/model"]}
+    )
+
+    apply_profile("mixmodel", agents_dir=agents, roster_path=roster, apply=True)
+
+    assert read_model(agents / "desk-scout.md") == "first/model"

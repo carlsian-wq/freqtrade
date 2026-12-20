@@ -122,6 +122,9 @@ Credentials are in `user_data\config.json` (`api_server.username` / `password`).
 .\venv\Scripts\python.exe -m desk agent-check
 .\venv\Scripts\python.exe -m desk agent-check --apply
 .\venv\Scripts\python.exe -m desk agent-check --json
+.\venv\Scripts\python.exe -m desk agent-check --subscribed --apply
+.\venv\Scripts\python.exe -m desk agent-check --openfree --apply
+.\venv\Scripts\python.exe -m desk agent-check --mixmodel --apply
 
 # Deterministic backtest of a setup: converts the 1m archive to Freqtrade
 # data, generates a strategy, runs backtesting with fees and funding.
@@ -213,7 +216,12 @@ Desk environment overrides (`DESK_` variables, all optional):
 scheduled runner sets it so its agent sessions stay out of the app's session
 lists), `DESK_FADE_SETUPS` (default on: the technician's setup is mirrored -
 same zone, inverted side and target - because its continuation reads have
-been anti-predictive; set 0 to trade the technician's direction as-is).
+been anti-predictive; set 0 to trade the technician's direction as-is),
+`DESK_MAX_DAILY_LOSS` (default 0.03: entries lock for the UTC day when
+equity drops that far below the day baseline), `DESK_MAX_OPEN_R` (default 8)
+and `DESK_MAX_CORRELATED_R` (default 4) for the residual-R portfolio caps,
+`DESK_LOSS_COOLDOWN_MINUTES` (default 60: no re-entry on the same pair+side
+after a losing close).
 
 Agent calls run with `--auto` (non-denied permissions approved) and fail closed:
 a failed stage is journaled and the review returns a veto instead of crashing.

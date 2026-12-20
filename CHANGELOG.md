@@ -1,5 +1,225 @@
 # Changelog
 
+## 2026-12-19 - Entry tag records whether the trade was faded (fd=0|1)
+
+**Project:** `freqtrade`
+**When:** 2026-12-19 20:22 PST
+**Summary:** The desk entry tag now ends with `:fd=<0|1>`, so every new trade stores on itself whether the fade was in effect when it was opened - the metric the epoch analysis needs to separate faded from anti-fade trades.
+
+**Details:**
+- `desk/orchestrator.py`: `execute()` takes `faded` and builds `desk:<cycle_id>:sl=<distance>:fd=1` when the fade flipped the setup, `fd=0` when the technician's own side was traded (fade disabled or not flipped). The call site passes `technician.get("faded")`.
+- Context: the 04:07 UTC cycle ran with `fade_setups=false` (FIL trade 4 and TRUMP trade 5 were anti-fade), while SOL/TAO were faded - without the tag those eras blend in the closed-trade sample.
+- Old trades keep their tags without `fd` - the analysis skill treats a missing segment as unknown, not as `fd=0`.
+- `stop_from_tag` (strategy and dashboard) is unaffected - it still picks the `sl=` segment.
+- Updated the desk-trade-analysis skill doc. Tests: 137 passed (1 new).
+
+**Verify / operate:**
+- Next desk trade's `enter_tag` in `tradesv3.dryrun.sqlite` should end with `:fd=0` or `:fd=1`.
+- `.\venv\Scripts\python.exe -m pytest tests\desk -q` -> 137 passed.
+
+**Files:** `desk\orchestrator.py`, `tests\desk\test_orchestrator.py`, `.opencode\skills\desk-trade-analysis\SKILL.md`, `CHANGELOG.md`
+
+## 2026-12-19 - In-flight desk cycles read PENDING instead of "?"
+
+**Project:** `freqtrade`
+**When:** 2026-12-19 20:19 PST
+**Summary:** The Desk journal tab showed a generic "?" for a cycle that was still running (seen on FIL while the committee was answering: technician/backtest/sentiment done, committee entry not yet written). It now reads PENDING with the last stage seen, e.g. "PENDING at the committee stage".
+
+**Details:**
+- `desk/report.py`: `latest_cycle` records `last_stage` (the last journal stage in the cycle) and `format_brief` prints `Decision: PENDING at the <stage> stage` when no decision exists yet; decided rows also fall back to `last_stage` instead of `?`.
+- `dashboard.py`: the expander label fallback is `pending` instead of `?`.
+- Context: the FIL cycle at 04:12 UTC showed "?" for about a second between `committee/ok` and `committee/agree`; the trade then opened normally (trade 4, FIL short 0.45094, 3x).
+- Tests: 136 passed (1 new).
+
+**Verify / operate:**
+- Refresh the dashboard (8510) -> Desk journal: an in-flight row should read PENDING, not ?.
+- `.\venv\Scripts\python.exe -m pytest tests\desk -q` -> 136 passed.
+
+**Files:** `desk\report.py`, `dashboard.py`, `tests\desk\test_report.py`, `CHANGELOG.md`
+
+## 2026-12-19 - Epoch 001 card opens the fade-edge forward sample
+
+**Project:** `freqtrade`
+**When:** 2026-12-19 20:03 PST
+**Summary:** Saved `user_data/desk/epochs/epoch-001.md` - the pre-registered review card for the fade edge: metrics in R, fixed decision thresholds, review at 100 valid closed trades (or 6 weeks), and the rule that any knob change resets the count.
+
+**Details:**
+- Purpose: decide the metrics before the epoch ends so a bad sample cannot be excused and a lucky one cannot be over-read. Baseline at open is n=2 (SOL and TAO short trail wins).
+- Decision rules: PF >= 1.2 and expectancy > +0.1R -> keep (maybe size up); PF 1.0-1.2 -> keep, no sizing change; PF < 1.0 -> revert the fade or pause.
+- 1R always comes from the `sl=` enter tag; force_exit test trades are excluded.
+- Bug passes stay continuous per trade; the card is only read once, at review, via `/desk-trades`.
+
+**Verify / operate:**
+- Open `user_data/desk/epochs/epoch-001.md`; status should be OPEN.
+- At review time: `/desk-trades` in a new chat session, then fill the metrics table and pick a decision.
+
+**Files:** `user_data\desk\epochs\epoch-001.md`, `CHANGELOG.md`
+
+## 2026-12-19 - Slash command /desk-trades for the trade-analysis skill
+
+**Project:** `freqtrade`
+**When:** 2026-12-19 19:54 PST
+**Summary:** Added `.opencode/commands/desk-trades.md`, so the desk trade review is invokable with a slash command (`/desk-trades`) like the other bots' commands - the skill alone is only loadable by the agent, never by the user.
+
+**Details:**
+- Skills (`.opencode/skills/*/SKILL.md`) are not slash entries; slash entries come from command files (`.opencode/commands/*.md`). Other projects had commands, this one only had the skill - hence "desk-trade-analysis doesn't show up with a forward slash".
+- The command loads the `desk-trade-analysis` skill, forwards `$ARGUMENTS` (window, pair, side, since-stamp) and keeps the skill's report-only contract: no edits, no restarts, no changelog entry.
+
+**Verify / operate:**
+- Start a new chat session (commands load at session start) and type `/desk-trades` - it should appear with the description "Review closed desk trades - report only, never change knobs".
+- Example: `/desk-trades last 100 closed trades` or `/desk-trades pair SOL/USDC:USDC`.
+
+**Files:** `.opencode\commands\desk-trades.md`, `CHANGELOG.md`
+
+## 2026-12-19 - Desk briefs explain pre-entry skips and technician errors
+
+**Project:** `freqtrade`
+**When:** 2026-12-19 19:26 PST
+**Summary:** The "?" rows in the Desk journal tab (TRUMP and FIL shorts) were mark-through-stop skips, not technician drops - `latest_cycle` ignored `skipped` entries, so the brief had no decision to show. It now reconstructs skips with their reason, technician errors and cycle errors, and the dashboard label says SKIPPED/ERROR instead of "?".
+
+**Details:**
+- `desk/report.py`: `latest_cycle` captures skipped entries (`mark_through_stop` with the mark/zone/stop numbers, or the generic reason), technician error entries and cycle error entries; `format_brief` renders `Decision: SKIPPED at pre-entry - mark 10.1 already through the stop (...)`, plus the Error line for failed stages.
+- `dashboard.py`: the expander label falls back to `skipped`/`error` before `?`.
+- Context: FIL's earlier technician drop already showed its rationale ("A fresh short at 0.4539 chases price at its 24h low..."); both "?" rows were skips at 03:07 UTC.
+- Tests: 135 passed (1 new).
+
+**Verify / operate:**
+- Refresh the dashboard (8510) -> Desk journal: the TRUMP/FIL rows should read SKIPPED with the mark/zone/stop numbers.
+- `.\venv\Scripts\python.exe -m pytest tests\desk -q` -> 135 passed.
+
+**Files:** `desk\report.py`, `dashboard.py`, `tests\desk\test_report.py`, `CHANGELOG.md`
+
+## 2026-12-19 - Open Trades table shows R now, Peak R and Stop R
+
+**Project:** `freqtrade`
+**When:** 2026-12-19 18:25 PST
+**Summary:** The dashboard's Open Trades table now carries the same R numbers the strategy manages on: R at the live mark, peak R (best excursion), and where the resting stop sits in R (1.0 initial, ~0 breakeven, >1 locked profit).
+
+**Details:**
+- `dashboard.py`: `_stop_from_tag` parses `sl=` from the enter tag; `_r_metrics` computes R now / Peak R / Stop R from `open_rate`, `current_rate`, `max_rate`/`min_rate` and `stop_loss_abs`, falling back to `initial_stop_loss_abs` when the tag is absent. The R columns get the signed coloring.
+- The risk unit always comes from the entry tag (initial risk), so the numbers stay correct after the stop ratchets - an R based on the current stop distance would understate risk once the stop moves.
+- Inspired by hyperliquid-bot's `streamlit_dashboard` (Open R / Peak R columns).
+- Tests: 134 passed (desk suite); dashboard syntax checked - Streamlit reloads it on save.
+
+**Verify / operate:**
+- Refresh the dashboard (8510): Open trades should show Stop R, R now and Peak R per position.
+- `.\venv\Scripts\python.exe -m pytest tests\desk -q` -> 134 passed.
+
+**Files:** `dashboard.py`, `CHANGELOG.md`
+
+## 2026-12-19 - Close sync events in the journal briefs
+
+**Project:** `freqtrade`
+**When:** 2026-12-19 17:22 PST
+**Summary:** Exits now show in the dashboard briefs with their reason and P/L. `latest_cycle` collects `close` journal entries (written by `sync_closes`) and `format_brief` renders them: a cycle that only synced a close gets its own compact brief, and a review cycle shows its closes underneath.
+
+**Details:**
+- `desk/report.py`: each close renders as `CLOSED <pair> <side>: <reason>  P/L +X.XX USDC (+Y.YY%)  funding Z`, followed by the open -> close rate path and the close date.
+- `cycle_reviews` now includes cycles that only have close events, so an exit is never invisible just because no candidate was reviewed in that cycle.
+- No dashboard change needed - it already renders `cycle_reviews` through `format_brief`.
+- Tests: 134 passed (2 new).
+
+**Verify / operate:**
+- Dashboard (8510) -> Desk journal: closed trades appear with reason and P/L.
+- `.\venv\Scripts\python.exe -m pytest tests\desk -q` -> 134 passed.
+
+**Files:** `desk\report.py`, `tests\desk\test_report.py`, `CHANGELOG.md`
+
+## 2026-12-19 - Briefs show the execution outcome (the executor blind spot)
+
+**Project:** `freqtrade`
+**When:** 2026-12-19 17:19 PST
+**Summary:** The desk-executor never shows a session in the sidebar because it is not an agent in the trading path: `execute()` submits through the Freqtrade REST API directly (deterministic, never retried) and journals it as `execute/submitted`. The dashboard briefs also ignored `risk` and `execute` journal entries, so an agreed setup's fate was invisible. Briefs now end with an Execution line.
+
+**Details:**
+- `desk/report.py`: `latest_cycle` captures risk (status, decision, reason) and execute (status, trade id); `format_brief` appends `Execution: SUBMITTED trade N (margin X, Yx)`, `Execution: RISK REJECTED - <violations>`, `Execution: BLOCKED - <reason>` or `Execution: approved, not submitted`.
+- Confirmed by grep: `desk-executor` appears only in `agent_models.json` and the agent-check profiles - the orchestrator never invokes it.
+- Example now visible: the XPL agreement was risk-rejected with "short position cap reached (2/2)" instead of silently disappearing.
+- Tests: 132 passed (3 new).
+
+**Verify / operate:**
+- Open the dashboard (8510) -> Desk journal: an agreed review now shows its execution outcome.
+- `.\venv\Scripts\python.exe -m pytest tests\desk -q` -> 132 passed.
+
+**Files:** `desk\report.py`, `tests\desk\test_report.py`, `CHANGELOG.md`
+
+## 2026-12-19 - Timed-out agent attempts now kill their whole process tree
+
+**Project:** `freqtrade`
+**When:** 2026-12-19 16:17 PST
+**Summary:** Model handoffs during one stage looked like three models working at once (Grok overlapped Gemma overlapped Gemini). On Windows the timeout killed only the `opencode-cli.exe` launcher while its worker kept running, so the retry overlapped the previous model's session - burning quota twice - and a late-but-valid result (a Grok technician setup) was never collected. `AgentRunner` now kills the whole tree on timeout.
+
+**Details:**
+- `desk/agent_runner.py`: switched from `subprocess.run` to `Popen` + `communicate(timeout=...)`; on `TimeoutExpired` it runs `taskkill /PID <pid> /T /F` on Windows (or `proc.kill()` elsewhere), reaps the process and raises `AgentError`.
+- A timed-out attempt still counts as failed - a late result is not rescued - but no two models run at once anymore.
+- If a technician attempt times out with valid output in its session, re-run the review for that pair, or save the setup and run `desk backtest --setup`.
+
+**Verify / operate:**
+- `.\venv\Scripts\python.exe -m pytest tests\desk -q` -> 129 passed (new test asserts a sleeping child is stopped well before its own runtime).
+- Watch the next cycle's `[desk]` lines: model changes within a stage should now be strictly sequential.
+
+**Files:** `desk\agent_runner.py`, `tests\desk\test_agent_runner.py`, `CHANGELOG.md`
+
+## 2026-12-19 - Tier 1 + Tier 2 management, portfolio risk, and the analysis skill
+
+**Project:** `freqtrade`
+**When:** 2026-12-19 15:28 PST
+**Summary:** Borrowed the strongest deterministic logic from live_engine, swing_engine and brk-out-bot. DeskStrategy now has time stops, an ATR-adaptive trail, a 1R scale-out, guarded early exits, a max-loss backstop and richer stop events (event type, MAE, ATR). The risk guard enforces a persisted daily-loss lock and residual-R portfolio caps (total and per side), and a per pair+side loss cooldown runs before submit. Cycles isolate candidate exceptions, sync closed trades into the journal and snapshot every opened trade's decision context. A desk-trade-analysis skill was added.
+
+**Details:**
+- `DeskStrategy`: stale exit (>=90 min, peak <0.25R), max-hold (>=48h, peak <0.5R), signal flip (5m EMA9/21 against, R<0.25, peak<0.7), BTC reversion (1h move 1.5% against, held >=120 min, R<-0.15, peak<0.7), max-loss backstop at -1.2R, 50% scale-out at 1R once (position_adjustment_enable), trail distance = max(0.45% of peak, 1.0 x ATR), BE floor after a scale-out, and `stop_events.jsonl` rows now carry event type (initial/be_lock/trail), `mae_r` and `atr`.
+- `desk/risk.py`: `OrderPlan` gains `open_r`/`side_r`/`daily_locked`; `RiskEnvelope` gains `max_open_r` 8 and `max_correlated_r` 4; each has an explicit violation.
+- `desk/state.py`: persisted `desk_state.json` - UTC day baseline, sticky daily lock, one-shot resume request. New env: `DESK_MAX_DAILY_LOSS` (3%), `DESK_MAX_OPEN_R` (8), `DESK_MAX_CORRELATED_R` (4), `DESK_LOSS_COOLDOWN_MINUTES` (60).
+- `desk/orchestrator.py`: mark-through-stop pre-entry skip; loss cooldown check before submit; `residual_r` (1R fresh, 0.5R after a scale-out); per-candidate try/except so one bad candidate cannot stop the cycle; `sync_closes` journals each new closed trade once; `trade_context` snapshot on every submit; `cycle/start` records the daily-loss and cooldown knobs.
+- `.opencode/skills/desk-trade-analysis/SKILL.md`: report-only closed-trade review adapted from the hyperliquid-bot and brk-out-bot trade-analysis skills to the desk's DB, journal, stop events and state.
+- Stop-event classification is peak-based, so after a restart the first row is still labeled correctly (`initial`/`be_lock`/`trail`) even though the previous stop is unknown.
+- Not copied: fee double-charging, non-atomic state writes, silent corrupt-state reset, and realized-only drawdown (kept as a documented caveat of the daily lock).
+- Requires a bot restart for the strategy changes.
+
+**Verify / operate:**
+- `.\venv\Scripts\python.exe -m pytest tests\desk -q` -> 128 passed.
+- After a trade: `Get-Content user_data\desk\stop_events.jsonl` shows event/mae_r/atr; `user_data\desk\desk_state.json` shows the daily baseline.
+
+**Files:** `user_data\strategies\DeskStrategy.py`, `desk\risk.py`, `desk\state.py`, `desk\config.py`, `desk\orchestrator.py`, `.opencode\skills\desk-trade-analysis\SKILL.md`, `tests\desk\test_strategy.py`, `tests\desk\test_risk.py`, `tests\desk\test_state.py`, `tests\desk\test_orchestrator.py`, `FT-OPERATIONS.md`, `CHANGELOG.md`
+
+## 2026-12-19 - Closed-trade forensics: stop-event history and decision provenance
+
+**Project:** `freqtrade`
+**When:** 2026-12-19 15:07 PST
+**Summary:** Audited what survives a trade for later analysis. Freqtrade already persists entry/exit rates (requested vs actual), fees, funding, liquidation price, MFE/MAE (`max_rate`/`min_rate`), the latest stop and every order row, and the desk journal keeps every agent output and decision. What was being discarded: the stop-management path (only the latest stop survives), the faded setup actually traded, the per-cycle config snapshot, and the account state the committee saw. Those are now persisted.
+
+**Details:**
+- `DeskStrategy`: every material stop change is appended to `user_data/desk/stop_events.jsonl` (ts, trade_id, pair, side, open/current rate, peak_r, r_now, prev_stop, stop), deduplicated, skipped in backtest runmode, wrapped so logging can never break trading.
+- `desk/orchestrator.py`: journals `cycle/start` with the effective knobs (fade flag, limits, envelope, attempt caps), `fade/applied` with the original side and the faded setup, and the committee decision payload now includes the account snapshot (equity, positions, long/short split, margin).
+- Confirmed from the trade DB schema: `trades` keeps 51 columns including `max_rate`/`min_rate`, `initial_stop_loss`, `stop_loss`, `is_stop_loss_trailing`, `funding_fees`, `liquidation_price`, `open_rate_requested`, `exit_reason`, `enter_tag`; `orders` keeps per-order `stop_price`, `price`, `average`, `filled` and order dates.
+- Requires a bot restart to load the strategy change.
+
+**Verify / operate:**
+- After the next desk trade: `Get-Content user_data\desk\stop_events.jsonl` should grow as the stop moves; the journal should show `cycle/start` and `fade/applied` entries.
+- `.\venv\Scripts\python.exe -m pytest tests\desk -q` -> 116 passed.
+
+**Files:** `user_data\strategies\DeskStrategy.py`, `desk\orchestrator.py`, `tests\desk\test_strategy.py`, `tests\desk\test_orchestrator.py`, `CHANGELOG.md`
+
+## 2026-12-19 - agent-check profiles: --subscribed, --openfree, --mixmodel
+
+**Project:** `freqtrade`
+**When:** 2026-12-19 14:44 PST
+**Summary:** `desk agent-check` can now reassign every desk agent in one move: `--subscribed` puts the appropriate Grok Build model on each agent, `--openfree` puts the appropriate OpenCode free model (useful after the ~00:00 UTC / 16:00 Pacific pool reset), and `--mixmodel` restores each roster's first preference (the current mixed lineup). Without `--apply` a profile only reports what it would set.
+
+**Details:**
+- `desk/agent_health.py`: `PROFILES` map (subscribed/openfree per agent) and `apply_profile(name, apply=)`; mixmodel reads the first entry of each roster.
+- `desk/__main__.py`: mutually exclusive `--subscribed/--openfree/--mixmodel` on `agent-check`, with plain text or `--json` output.
+- Grok assignments: scout/backtester `grok-4.3#low`, technician `grok-4.7#high`, sentiment/executor `grok-4.7#medium`, committee `grok-4.7#xhigh`. OpenCode free: scout/executor `nemotron-3.5-lightning-free`, technician/sentiment `muse-ember-1.1-free#max`, backtester/committee `subq-savant-1.4-free#max`.
+- Timeout advice from the same discussion: do not lower the 180s attempt cap to 60s - successful calls took up to 140s, so 60s would kill working calls; 120s via `DESK_AGENT_ATTEMPT_TIMEOUT_SEC` is the reasonable trim.
+- Profiles with `--apply` journal an `agent_health` entry (tagged with the profile name), so the dashboard Agents tab reflects them.
+- Tests: 115 passed (3 new).
+
+**Verify / operate:**
+- `.\venv\Scripts\python.exe -m desk agent-check --openfree` shows the planned assignments; add `--apply` to write them.
+- `.\venv\Scripts\python.exe -m pytest tests\desk -q` -> 115 passed.
+
+**Files:** `desk\agent_health.py`, `desk\__main__.py`, `tests\desk\test_agent_health.py`, `FT-OPERATIONS.md`, `CHANGELOG.md`
+
 ## 2026-12-19 - R-based trade management in DeskStrategy (BE lock, trail, 7R TP)
 
 **Project:** `freqtrade`

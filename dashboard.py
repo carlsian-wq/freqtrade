@@ -91,7 +91,11 @@ def _signed_cell(value) -> str:
 def _style_signed(frame: pd.DataFrame):
     if frame is None or frame.empty:
         return frame
-    columns = [column for column in frame.columns if "profit" in str(column).lower()]
+    columns = [
+        column
+        for column in frame.columns
+        if "profit" in str(column).lower() or str(column) in ("R now", "Peak R", "Stop R")
+    ]
     if not columns:
         return frame
     try:
@@ -112,9 +116,50 @@ def _duration(trade: dict) -> str:
     return f"{hours}h {minutes:02d}m"
 
 
+def _stop_from_tag(tag) -> float | None:
+    for part in str(tag or "").split(":"):
+        if part.startswith("sl="):
+            try:
+                value = float(part[3:])
+            except ValueError:
+                return None
+            return value if 0 < value < 0.5 else None
+    return None
+
+
+def _r_metrics(trade: dict) -> dict:
+    """R multiples from the entry tag's initial risk (stop fallback).
+
+    R now is the live mark, Peak R the best excursion (the trail basis) and
+    Stop R where the resting stop sits: 1.0 initial, ~0 breakeven, >1 locked.
+    """
+    entry = float(trade.get("open_rate") or 0)
+    if entry <= 0:
+        return {"R now": None, "Peak R": None, "Stop R": None}
+    stop_dist = _stop_from_tag(trade.get("enter_tag"))
+    if stop_dist is None:
+        initial = float(trade.get("initial_stop_loss_abs") or trade.get("stop_loss_abs") or 0)
+        stop_dist = abs(initial - entry) / entry if initial else 0.0
+    risk = entry * stop_dist if stop_dist else 0.0
+    if risk <= 0:
+        return {"R now": None, "Peak R": None, "Stop R": None}
+    short = bool(trade.get("is_short"))
+    sign = -1 if short else 1
+    current = float(trade.get("current_rate") or entry)
+    extreme = float((trade.get("min_rate") if short else trade.get("max_rate")) or entry)
+    stop = float(trade.get("stop_loss_abs") or 0)
+    stop_r = sign * (stop - entry) / risk if stop else None
+    return {
+        "R now": round(sign * (current - entry) / risk, 2),
+        "Peak R": round(sign * (extreme - entry) / risk, 2),
+        "Stop R": round(stop_r, 2) if stop_r is not None else None,
+    }
+
+
 def _open_frame(trades: list[dict]) -> pd.DataFrame:
     rows = []
     for trade in trades or []:
+        r = _r_metrics(trade)
         rows.append(
             {
                 "pair": trade.get("pair"),
@@ -124,6 +169,9 @@ def _open_frame(trades: list[dict]) -> pd.DataFrame:
                 "entry": trade.get("open_rate"),
                 "current": trade.get("current_rate"),
                 "stop": trade.get("stop_loss_abs"),
+                "Stop R": r["Stop R"],
+                "R now": r["R now"],
+                "Peak R": r["Peak R"],
                 "liquidation": trade.get("liquidation_price"),
                 "profit %": round(float(trade.get("profit_pct") or 0), 2),
                 "profit USDC": round(float(trade.get("profit_abs") or 0), 2),
@@ -229,8 +277,12 @@ with tab_desk:
             technician = review.get("technician") or {}
             if review.get("decision") == "dropped" or technician.get("valid") is False:
                 decision = "dropped"
+            elif review.get("skip_reason"):
+                decision = "skipped"
+            elif review.get("error"):
+                decision = "error"
             else:
-                decision = "?"
+                decision = "pending"
         stamp = _pacific(review.get("ts"))
         label = " - ".join(part for part in (stamp, headline, decision.upper()) if part)
         with st.expander(label):

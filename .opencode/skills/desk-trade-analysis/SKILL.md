@@ -1,0 +1,95 @@
+---
+description: Review closed desk trades - report only, never change knobs
+---
+
+# Desk trade analysis
+
+Report-only review of closed trades for the AI perps desk (Freqtrade dry run).
+Read, score, list anomalies, recommend. Never edit config, strategy, journal or
+state, never restart the bot, never write a changelog entry - only a separate
+operator request authorizes a change.
+
+## Sources, in priority order
+
+1. `tradesv3.dryrun.sqlite` (repo root): `trades` (one row per round trip) and
+   `orders` (one row per fill).
+2. `user_data/desk/journal.jsonl`: `cycle/start` (knobs in force),
+   `scan`, `technician`, `fade/applied`, `backtest`, `sentiment`,
+   `committee` (decision + account snapshot), `risk`, `execute`,
+   `trade_context` (per-trade decision snapshot), `close` (exit reason,
+   profit, funding), `agent_health`.
+3. `user_data/desk/stop_events.jsonl`: the stop-management path per trade
+   (event type, peak/MAE in R, ATR, previous vs new stop).
+4. `user_data/desk/desk_state.json`: daily loss lock and day baseline.
+5. `user_data/data/archive/hyperliquid/1m/{COIN}.parquet` only for forward
+   paths and counterfactuals; `user_data/data/hyperliquid/futures/` for
+   funding-rate history.
+
+Stored readings beat reconstruction. If the journal or DB stores a value the
+engine used, read it - never recompute it from candles. A missing key stays
+missing; do not backfill it or call it a bug.
+
+## Unit and window
+
+- One round trip = one `trades.id`. Never mix individual `orders` rows into
+  the same PnL total; report a scale-out fill beside its remainder.
+- State the window (UTC; convert to Pacific only for display), the desk mode
+  (dry run), and the source hierarchy you used.
+- Join the trade to its decision: `trades.enter_tag` is
+  `desk:<cycle_id>:sl=<distance>:fd=<0|1>`; use `<cycle_id>` for journal
+  stages. `fd=1` means the fade flipped the setup (faded side traded),
+  `fd=0` the technician's own side. Trades opened before 2026-12-19 have no
+  `fd` segment - treat that as unknown, not as `0`, and split the scorecard
+  by fade state when the window mixes them.
+- 1R = `open_rate * sl` from the tag (the tag is authoritative - the DB
+  `initial_stop_loss` may be the leverage-scaled guard, not the desk stop).
+- MFE/MAE: for a long, `max_rate` is MFE and `min_rate` MAE; for a short,
+  reversed. Convert to R with 1R above.
+
+## Scorecard per window
+
+Count, net PnL, win rate, profit factor, gross, fees, funding paid, average R,
+long vs short split, and an exit-reason table (`stop_loss`, `exit_signal`,
+`desk_tp_7R`, `desk_stale`, `desk_max_hold`, `desk_signal_flip`,
+`desk_ltf_reversion`, `desk_max_loss`, `force_exit`) with count, net, peak R and
+hold time. Split the window at every strategy/config change (epoch record) -
+do not mix eras.
+
+## Questions per trade
+
+- What did the desk know at entry? Read `trade_context`: technician side and
+  fade flag, backtest trades/expectancy/PF/WF/MC, sentiment score, committee
+  confidence and reasons, risk margin and risk amount.
+- Did the executed trade match the plan? Side, stop distance, leverage,
+  margin vs the risk decision.
+- Which exit fired, and were its preconditions met? BE lock only after peak
+  >= 0.5R; trail only after peak >= 0.7R and never looser than the prior
+  stop; TP only at R >= 7.0; stale only >= 90 min with peak < 0.25R;
+  max-hold only >= 48h with peak < 0.5R; scale-out only at R >= 1.0, once.
+- Does `stop_events.jsonl` agree with the exit reason and price?
+- Counterfactual: reprice the stored peak R at other trail/lock settings;
+  from a stale/flip exit, check the 1m archive for what price did next inside
+  a stated horizon, and report missing bars.
+
+## Red flags
+
+- BE/trail exit not at the price the rule implies, or a stop that LOOSENED.
+- Scale-out more than once, or the post-scale stop below breakeven.
+- TP exit while the trail was tighter; hard-stop fill on the tick a stop
+  ratcheted.
+- Stale under 90 min or with peak >= 0.25; max-hold under 48h or peak >= 0.5.
+- Committee agreed outside the envelope (leverage > 5, margin > 10% equity,
+  > 4 positions, > 2 per side), or executed side != faded side.
+- Funding or fees missing from the trade row; execute rows without a matching
+  DB trade (join by tag, not the payload trade_id).
+- Do NOT flag: a loss that followed the knobs; a stop hit that the mark
+  actually traded; a small primary share in a basket backtest.
+
+## Output
+
+Window and sources, headline metrics, exit-reason table, per-trade detail for
+the anomalies only, counterfactual section with horizon and missing data, then
+the anomaly pass: name the trade id, say whether it looks like a logic bug or a
+strategy that lost money while following its knobs, and recommend - do not
+apply. End with the epoch record (window, count, PF, win rate, decision). With
+fewer than ~30 closed trades everything is descriptive only.

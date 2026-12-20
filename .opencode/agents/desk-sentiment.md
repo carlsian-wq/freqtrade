@@ -1,7 +1,7 @@
 ---
 description: Collects news and social sentiment for a pair and scores it for the desk
 mode: all
-model: google/gemini-3.5-flash-lite#high
+model: opencode/muse-ember-1.1-free#max
 permissions:
   - action: edit
     resource: "*"

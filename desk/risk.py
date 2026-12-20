@@ -21,6 +21,10 @@ class RiskEnvelope:
     # Correlated alt setups behave as one bet; half the book per direction.
     max_positions_per_side: int = 2
     max_risk_per_trade: float = 0.025
+    # Portfolio risk in residual initial-R units (1R per fresh position,
+    # 0.5R after a half scale-out) so a moved stop does not shrink open risk.
+    max_open_r: float = 8.0
+    max_correlated_r: float = 4.0
     # Keep the stop this fraction inside the naive liquidation distance.
     liquidation_buffer: float = 0.20
 
@@ -37,6 +41,9 @@ class OrderPlan:
     requested_margin: float | None = None
     open_long: int = 0
     open_short: int = 0
+    open_r: float = 0.0
+    side_r: float = 0.0
+    daily_locked: bool = False
 
 
 @dataclass(frozen=True)
@@ -77,6 +84,18 @@ def evaluate(plan: OrderPlan, envelope: RiskEnvelope = RiskEnvelope()) -> RiskDe
     if envelope.max_positions_per_side > 0 and per_side >= envelope.max_positions_per_side:
         violations.append(
             f"{plan.side} position cap reached ({per_side}/{envelope.max_positions_per_side})"
+        )
+
+    if plan.daily_locked:
+        violations.append("daily loss lock active (resets at 00:00 UTC or resume)")
+
+    if envelope.max_open_r > 0 and plan.open_r + 1.0 > envelope.max_open_r:
+        violations.append(
+            f"open R budget exhausted ({plan.open_r:.1f}+1 > {envelope.max_open_r:g})"
+        )
+    if envelope.max_correlated_r > 0 and plan.side_r + 1.0 > envelope.max_correlated_r:
+        violations.append(
+            f"{plan.side} correlated R exhausted ({plan.side_r:.1f}+1 > {envelope.max_correlated_r:g})"
         )
 
     total_margin_cap = envelope.max_equity_fraction * plan.equity

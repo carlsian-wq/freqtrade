@@ -109,6 +109,8 @@ def test_cycle_reviews_and_vetoes(tmp_path, monkeypatch):
     assert result["agreed"] == 0
     assert result["submitted"] == 0
     assert result["results"][0]["action"] is None
+    starts = [e for e in journal.read() if e["stage"] == "cycle" and e["status"] == "start"]
+    assert starts and starts[0]["payload"]["fade_setups"] is True
 
 
 def test_cycle_agree_without_submit(tmp_path, monkeypatch):
@@ -240,6 +242,56 @@ def test_parse_json_rejects_text_without_object():
         Orchestrator.parse_json("no json here")
 
 
+class FakeAPI:
+    """Minimal FreqtradeAPI stand-in for execute() tests."""
+
+    def __init__(self):
+        self.entered: list[dict] = []
+
+    def balance(self):
+        return {"total": 10000.0}
+
+    def open_trades(self):
+        return []
+
+    def trades(self, limit=50):
+        return {"trades": []}
+
+    def forceenter(self, pair, side, stake_amount, leverage, entry_tag):
+        self.entered.append(
+            {"pair": pair, "side": side, "stake": stake_amount, "leverage": leverage, "tag": entry_tag}
+        )
+        return {"trade_id": 42}
+
+
+class FakeState:
+    def roll_day(self, equity):
+        pass
+
+    def update_daily_lock(self, equity, cap):
+        return False
+
+    def save(self):
+        pass
+
+
+def test_execute_stores_fade_state_in_the_entry_tag(tmp_path, monkeypatch):
+    monkeypatch.setattr("desk.orchestrator.DeskState.load", lambda: FakeState())
+    journal = DecisionJournal(tmp_path / "journal.jsonl")
+    api = FakeAPI()
+    desk = Orchestrator(config=DeskConfig(), journal=journal, runner=StubRunner({}), api=api)
+
+    faded = desk.execute("BTC/USDC:USDC", "short", 0.02, 3.0, cycle_id="cid1", faded=True)
+    plain = desk.execute("ETH/USDC:USDC", "long", 0.01, 2.0, cycle_id="cid2")
+
+    assert faded["submitted"] is True
+    assert plain["submitted"] is True
+    assert [item["tag"] for item in api.entered] == [
+        "desk:cid1:sl=0.0200:fd=1",
+        "desk:cid2:sl=0.0100:fd=0",
+    ]
+
+
 def test_parse_json_required_key_skips_fragment():
     text = '{"pair": "BTC/USDC:USDC"} then {"candidates": [{"pair": "ETH/USDC:USDC"}]}'
     assert Orchestrator.parse_json(text, required="candidates") == {
@@ -270,6 +322,15 @@ def test_side_counts_splits_long_and_short():
     assert Orchestrator.side_counts(trades) == (3, 1)
 
 
+def test_residual_r_counts_scaled_trades_as_half():
+    trades = [
+        {"is_short": False, "nr_of_successful_exits": 0},
+        {"is_short": True, "nr_of_successful_exits": 1},
+        {"is_short": True, "nr_of_successful_exits": 0},
+    ]
+    assert Orchestrator.residual_r(trades, "short") == (2.5, 1.5)
+
+
 def _fade_runner() -> StubRunner:
     return StubRunner(
         {
@@ -287,6 +348,7 @@ def _fade_runner() -> StubRunner:
 
 def test_review_fades_setup_before_backtest(tmp_path, monkeypatch):
     monkeypatch.setattr(Orchestrator, "_model_chain", lambda self, agent: ["model/only"])
+    monkeypatch.setattr("desk.orchestrator.snapshot", lambda pair: {"pair": pair, "last": 105.0})
     journal = DecisionJournal(tmp_path / "journal.jsonl")
     runner = _fade_runner()
     desk = Orchestrator(config=DeskConfig(), journal=journal, runner=runner)
@@ -295,10 +357,18 @@ def test_review_fades_setup_before_backtest(tmp_path, monkeypatch):
 
     assert "--side short" in runner.prompts[1]
     assert "FADED" in runner.prompts[3]
+    entries = journal.read()
+    fade_entries = [e for e in entries if e["stage"] == "fade"]
+    assert fade_entries and fade_entries[0]["payload"]["original_side"] == "long"
+    committee_entries = [
+        e for e in entries if e["stage"] == "committee" and e["status"] == "veto"
+    ]
+    assert committee_entries and "account" in committee_entries[0]["payload"]
 
 
 def test_review_keeps_side_when_fade_disabled(tmp_path, monkeypatch):
     monkeypatch.setattr(Orchestrator, "_model_chain", lambda self, agent: ["model/only"])
+    monkeypatch.setattr("desk.orchestrator.snapshot", lambda pair: {"pair": pair, "last": 105.0})
     journal = DecisionJournal(tmp_path / "journal.jsonl")
     runner = _fade_runner()
     desk = Orchestrator(

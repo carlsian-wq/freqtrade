@@ -1,6 +1,11 @@
 """Agent runner tests for the desk brain."""
 
-from desk.agent_runner import AgentRunner, resolve_cli
+import sys
+import time
+
+import pytest
+
+from desk.agent_runner import AgentError, AgentRunner, resolve_cli
 
 
 def test_resolve_cli_reads_cmd_shim(tmp_path):
@@ -36,3 +41,17 @@ def test_command_carries_model_and_title():
     assert cmd[-1] == "hi"
     assert "-m" in cmd and cmd[cmd.index("-m") + 1] == "p/m#high"
     assert "--title" in cmd and cmd[cmd.index("--title") + 1] == "desk scout BTC"
+
+
+def test_run_timeout_kills_the_attempt(monkeypatch):
+    runner = AgentRunner("opencode", timeout=1)
+    monkeypatch.setattr(
+        runner,
+        "command",
+        lambda *args, **kwargs: [sys.executable, "-c", "import time; time.sleep(30)"],
+    )
+    started = time.monotonic()
+    with pytest.raises(AgentError):
+        runner.run("desk-scout", "hi")
+    # The 30s child must be stopped, not waited on.
+    assert time.monotonic() - started < 15
