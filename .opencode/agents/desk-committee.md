@@ -1,7 +1,7 @@
 ---
 description: Agrees or vetoes a setup after weighing technical, backtest, sentiment and risk evidence
 mode: all
-model: opencode/subq-savant-1.4-free#max
+model: grok-build/grok-4.7#xhigh
 permissions:
   - action: edit
     resource: "*"

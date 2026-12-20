@@ -1,7 +1,7 @@
 ---
 description: Runs the deterministic backtest for a setup and reports the normalized metrics
 mode: all
-model: opencode/subq-savant-1.4-free#max
+model: grok-build/grok-4.3#low
 permissions:
   - action: edit
     resource: "*"

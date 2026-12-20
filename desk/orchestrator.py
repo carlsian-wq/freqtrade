@@ -299,6 +299,29 @@ class Orchestrator:
                 payload={"original_side": original_side, "faded_setup": tech},
             )
 
+        # Directional slot pre-check: the risk guard would reject a same-side
+        # entry once that side's slots are full, so drop it here instead of
+        # spending backtest, sentiment and committee calls on it. Runs after
+        # the fade so it counts the side actually being traded.
+        envelope = self.config.envelope()
+        open_long, open_short = self.side_counts(self.account_trades())
+        per_side = open_long if side == "long" else open_short
+        if envelope.max_positions_per_side > 0 and per_side >= envelope.max_positions_per_side:
+            reason = f"{side} slots full ({per_side}/{envelope.max_positions_per_side})"
+            self.journal.append(
+                cycle_id=cycle_id, stage="skipped", status="side_slots_full",
+                pair=pair, side=side,
+                payload={
+                    "reason": reason,
+                    "open_long": open_long,
+                    "open_short": open_short,
+                },
+            )
+            return {
+                "cycle_id": cycle_id, "decision": "veto", "stage": "pre_entry",
+                "drop_reason": reason,
+            }
+
         mark = 0.0
         try:
             mark = float(snapshot(pair).get("last") or 0)

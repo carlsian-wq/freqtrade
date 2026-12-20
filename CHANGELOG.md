@@ -1,5 +1,43 @@
 # Changelog
 
+## 2026-12-20 - Agent attempt timeout raised to 360s
+
+**Project:** `freqtrade`
+**When:** 2026-12-20 06:58 PST
+**Summary:** The per-attempt agent timeout is back to 360 seconds (from 180), so Grok 4.7 and the other desk models get time to finish a long technician/committee response before the orchestrator retries the stage on another model.
+
+**Details:**
+- `desk/config.py`: `agent_attempt_timeout_sec` default 180 -> 360 (`DESK_AGENT_ATTEMPT_TIMEOUT_SEC` still overrides it).
+- Why: watching the cycles, a technician attempt was still streaming its answer when the 180s cap fired and the retry started the next roster model (Gemma 4 / Gemini) on the same pair - the handoff looked like one model interrupting another. Successful calls have taken up to ~140s and long reasoning calls take more.
+- Caveat: the timeout is not a cure for the overlap itself. The generation runs in the shared OpenCode service, so the process-tree kill cannot stop it; a retry after a timeout can still run beside a late-finishing response. `--standalone` on the agent call (private server in the killed tree) would close that, still pending an operator decision.
+- Tests: 140 passed (no test pinned the old default).
+
+**Verify / operate:**
+- Journal `cycle/start` payload now records `agent_attempt_timeout_sec: 360`.
+- `.\venv\Scripts\python.exe -m pytest tests\desk -q` -> 140 passed.
+
+**Files:** `desk\config.py`, `FT-OPERATIONS.md`, `CHANGELOG.md`
+
+## 2026-12-19 - Directional slot pre-check drops a candidate before the expensive agents
+
+**Project:** `freqtrade`
+**When:** 2026-12-19 21:30 PST
+**Summary:** A review now checks the open book right after the technician (and the fade): when that side's position slots are already full, the candidate is skipped at pre-entry instead of spending backtest, sentiment and committee calls only for the risk guard to reject it at the end.
+
+**Details:**
+- `desk/orchestrator.py` `review()`: after the technician validates and the fade resolves the side actually traded, `side_counts(account_trades())` is compared with `RiskEnvelope.max_positions_per_side` (2 by default). On a full side it journals `skipped/side_slots_full` with the reason and open long/short counts, and returns a veto at `pre_entry`.
+- The check runs after the fade on purpose: a technician `long` that the desk fades to `short` is measured against the short slots, not the long ones.
+- The existing risk guard in `execute()` is unchanged - this is only an early exit, so a race between the check and the submit is still caught by the guard.
+- No API client (e.g. `desk review` without the bot running) means no block, same fail-open behavior as the rest of the account checks.
+- The dashboard brief already renders `skipped` entries: it now shows `Decision: SKIPPED at pre-entry - short slots full (2/2)`.
+- Tests: 140 passed (3 new: full side drops, faded side counted, a side with room proceeds).
+
+**Verify / operate:**
+- Next cycle with a full side: the journal gets a `skipped` entry with status `side_slots_full`; the Desk journal tab shows the SKIPPED line; no backtest/sentiment/committee entries for that candidate.
+- `.\venv\Scripts\python.exe -m pytest tests\desk -q` -> 140 passed.
+
+**Files:** `desk\orchestrator.py`, `tests\desk\test_orchestrator.py`, `FT-OPERATIONS.md`, `CHANGELOG.md`
+
 ## 2026-12-19 - Entry tag records whether the trade was faded (fd=0|1)
 
 **Project:** `freqtrade`

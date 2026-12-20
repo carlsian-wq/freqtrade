@@ -245,14 +245,15 @@ def test_parse_json_rejects_text_without_object():
 class FakeAPI:
     """Minimal FreqtradeAPI stand-in for execute() tests."""
 
-    def __init__(self):
+    def __init__(self, trades: list[dict] | None = None):
         self.entered: list[dict] = []
+        self._trades = trades or []
 
     def balance(self):
         return {"total": 10000.0}
 
     def open_trades(self):
-        return []
+        return self._trades
 
     def trades(self, limit=50):
         return {"trades": []}
@@ -378,3 +379,77 @@ def test_review_keeps_side_when_fade_disabled(tmp_path, monkeypatch):
     desk.review("BTC/USDC:USDC", "long")
 
     assert "--side long" in runner.prompts[1]
+
+
+def test_review_drops_when_directional_slots_are_full(tmp_path, monkeypatch):
+    monkeypatch.setattr(Orchestrator, "_model_chain", lambda self, agent: ["model/only"])
+    journal = DecisionJournal(tmp_path / "journal.jsonl")
+    runner = StubRunner(
+        {
+            "desk-technician": (
+                '{"pair": "BTC/USDC:USDC", "side": "short", "valid": true, '
+                '"stop_distance": 0.02, "rationale": "test"}'
+            ),
+        }
+    )
+    api = FakeAPI(trades=[{"is_short": True}, {"is_short": True}])
+    desk = Orchestrator(
+        config=DeskConfig(fade_setups=False), journal=journal, runner=runner, api=api
+    )
+
+    result = desk.review("BTC/USDC:USDC", "short")
+
+    assert result["decision"] == "veto"
+    assert result["stage"] == "pre_entry"
+    assert runner.calls == ["desk-technician"]
+    entries = journal.read()
+    skipped = [e for e in entries if e["stage"] == "skipped"]
+    assert skipped and skipped[0]["status"] == "side_slots_full"
+    assert "short slots full (2/2)" in skipped[0]["payload"]["reason"]
+
+
+def test_slot_precheck_counts_the_faded_side(tmp_path, monkeypatch):
+    monkeypatch.setattr(Orchestrator, "_model_chain", lambda self, agent: ["model/only"])
+    journal = DecisionJournal(tmp_path / "journal.jsonl")
+    runner = StubRunner(
+        {
+            "desk-technician": (
+                '{"pair": "BTC/USDC:USDC", "side": "long", "valid": true, '
+                '"stop_distance": 0.02, "rationale": "test"}'
+            ),
+        }
+    )
+    api = FakeAPI(trades=[{"is_short": True}, {"is_short": True}])
+    desk = Orchestrator(config=DeskConfig(), journal=journal, runner=runner, api=api)
+
+    result = desk.review("BTC/USDC:USDC", "long")
+
+    # The technician said long, but the fade trades short - and shorts are full.
+    assert result["stage"] == "pre_entry"
+    assert runner.calls == ["desk-technician"]
+
+
+def test_slot_precheck_allows_a_side_with_room(tmp_path, monkeypatch):
+    monkeypatch.setattr(Orchestrator, "_model_chain", lambda self, agent: ["model/only"])
+    monkeypatch.setattr("desk.orchestrator.snapshot", lambda pair: {"pair": pair, "last": 105.0})
+    journal = DecisionJournal(tmp_path / "journal.jsonl")
+    runner = StubRunner(
+        {
+            "desk-technician": (
+                '{"pair": "BTC/USDC:USDC", "side": "short", "valid": true, '
+                '"entry_zone": [100.0, 110.0], "stop_distance": 0.02, '
+                '"targets": [90.0], "rationale": "x"}'
+            ),
+            "desk-backtester": '{"trades": 40, "expectancy": 0.001}',
+            "desk-sentiment": '{"score": 0.0, "summary": "none"}',
+            "desk-committee": '{"decision": "veto", "reasons": ["x"]}',
+        }
+    )
+    api = FakeAPI(trades=[{"is_short": True}])
+    desk = Orchestrator(
+        config=DeskConfig(fade_setups=False), journal=journal, runner=runner, api=api
+    )
+
+    desk.review("BTC/USDC:USDC", "short")
+
+    assert "desk-backtester" in runner.calls

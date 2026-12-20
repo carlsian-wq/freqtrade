@@ -133,8 +133,9 @@ Credentials are in `user_data\config.json` (`api_server.username` / `password`).
 # Pool the setup geometry across 6 watchlist pairs for a usable sample
 .\venv\Scripts\python.exe -m desk backtest --setup user_data\desk\setup.json --basket 6
 
-# Full review: technician -> backtester -> sentiment -> committee
-# (a backtest with fewer than 30 trades is dropped right after the backtest)
+# Full review: technician -> book pre-check -> backtester -> sentiment -> committee
+# (drops right after the technician when that side's position slots are full,
+#  and right after the backtest when it has fewer than 30 trades)
 .\venv\Scripts\python.exe -m desk review --pair BTC/USDC:USDC --side long
 .\venv\Scripts\python.exe -m desk review --pair ETH/USDC:USDC --side short
 
@@ -209,7 +210,7 @@ Watchlist (`watchlist.json` in the repo root):
 Desk environment overrides (`DESK_` variables, all optional):
 `DESK_FT_API_URL`, `DESK_FT_API_USER`, `DESK_FT_API_PASSWORD`,
 `DESK_JOURNAL_PATH`, `DESK_OPENCODE_BIN`, `DESK_AGENT_TIMEOUT_SEC` (default 600),
-`DESK_AGENT_ATTEMPT_TIMEOUT_SEC` (default 180), `DESK_AGENT_MAX_ATTEMPTS`
+`DESK_AGENT_ATTEMPT_TIMEOUT_SEC` (default 360), `DESK_AGENT_MAX_ATTEMPTS`
 (default 6), `DESK_MAX_LEVERAGE`, `DESK_MAX_EQUITY_FRACTION`,
 `DESK_MAX_POSITIONS`, `DESK_MAX_RISK_PER_TRADE`, `DESK_MIN_BACKTEST_TRADES`
 (default 30), `DESK_SUBMIT_ORDERS`, `DESK_ARCHIVE_SESSIONS` (default off; the

@@ -1,7 +1,7 @@
 ---
 description: Collects news and social sentiment for a pair and scores it for the desk
 mode: all
-model: opencode/muse-ember-1.1-free#max
+model: grok-build/grok-4.7#medium
 permissions:
   - action: edit
     resource: "*"

@@ -64,7 +64,7 @@ class DeskConfig:
     agent_timeout_sec: int = 600
     # Retry-with-fallback: when an analysis agent times out or errors, try the
     # next model in desk/agent_models.json. Never applied to the executor.
-    agent_attempt_timeout_sec: int = 180
+    agent_attempt_timeout_sec: int = 360
     agent_max_attempts: int = 6
     archive_agent_sessions: bool = False
     # The technician's continuation reads have been anti-predictive, so the
@@ -90,7 +90,7 @@ class DeskConfig:
             journal_path=Path(_env_str("DESK_JOURNAL_PATH", str(DEFAULT_JOURNAL))),
             opencode_bin=_env_str("DESK_OPENCODE_BIN", "opencode"),
             agent_timeout_sec=_env_int("DESK_AGENT_TIMEOUT_SEC", 600),
-            agent_attempt_timeout_sec=_env_int("DESK_AGENT_ATTEMPT_TIMEOUT_SEC", 180),
+            agent_attempt_timeout_sec=_env_int("DESK_AGENT_ATTEMPT_TIMEOUT_SEC", 360),
             agent_max_attempts=_env_int("DESK_AGENT_MAX_ATTEMPTS", 6),
             archive_agent_sessions=_env_bool("DESK_ARCHIVE_SESSIONS", False),
             fade_setups=_env_bool("DESK_FADE_SETUPS", True),

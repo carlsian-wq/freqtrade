@@ -1,7 +1,7 @@
 ---
 description: Turns a scout candidate into a concrete trade setup with entry, stop and targets
 mode: all
-model: opencode/muse-ember-1.1-free#max
+model: grok-build/grok-4.7#high
 permissions:
   - action: edit
     resource: "*"
