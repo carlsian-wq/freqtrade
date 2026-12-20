@@ -248,7 +248,7 @@ Last verified 2026-12-19.
 | `desk-scout` | thesis + invalidation for each screened candidate | `nvidia/poolside/laguna-xs-2.1` | `.opencode/agents/desk-scout.md` |
 | `desk-technician` | entry zone, stop, targets | `google/gemma-4-26b-a4b-it` | `.opencode/agents/desk-technician.md` |
 | `desk-backtester` | runs `desk backtest`, reports metrics | `nvidia/thinkingmachines/inkling-2-mini` | `.opencode/agents/desk-backtester.md` |
-| `desk-sentiment` | news + social score (browser tools for X/news) | `google/gemini-3.5-flash-lite#high` | `.opencode/agents/desk-sentiment.md` |
+| `desk-sentiment` | news + social score (the desk pre-fetches RSS headlines; browser tools only as fallback) | `google/gemini-3.5-flash-lite#high` | `.opencode/agents/desk-sentiment.md` |
 | `desk-committee` | agree or veto the setup | `google/gemma-4-26b-a4b-it` | `.opencode/agents/desk-committee.md` |
 | `desk-executor` | submits the approved plan once through the risk guard | `google/gemini-3.5-flash-lite#high` | `.opencode/agents/desk-executor.md` |
 

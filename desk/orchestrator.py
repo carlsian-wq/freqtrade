@@ -17,6 +17,7 @@ from .config import DeskConfig
 from .ft_api import FreqtradeAPI
 from .journal import DecisionJournal, new_cycle_id
 from .market import has_archive, snapshot, snapshot_line, snapshot_text
+from .news import fetch_headlines
 from .risk import OrderPlan, evaluate
 from .screen import screen_pairs
 from .state import DeskState
@@ -438,11 +439,18 @@ class Orchestrator:
                 "backtest": backtest,
             }
 
+        # The desk fetches the news deterministically; the agent only scores it,
+        # so a slow or indecisive model cannot spend minutes on RSS loops.
+        headlines = fetch_headlines(pair)
+        headline_block = (
+            "\n".join(f"- {title}" for title in headlines) if headlines else "  (none reachable)"
+        )
         sent_prompt = (
             f"Pair: {pair}, side: {side}.\n"
             f"Technician rationale: {tech.get('rationale', '')}\n"
-            "Score the sentiment using your JSON contract. Use score 0 when you "
-            "have no headlines or posts."
+            f"Pre-fetched headlines ({len(headlines)}):\n{headline_block}\n\n"
+            "Score the sentiment using your JSON contract. Do not fetch anything - "
+            "the desk already collected the news. Use score 0 when there are no headlines."
         )
         sentiment = self._json_agent(
             "desk-sentiment", sent_prompt, cycle_id=cycle_id, stage="sentiment",

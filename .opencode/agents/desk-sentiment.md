@@ -1,7 +1,7 @@
 ---
 description: Collects news and social sentiment for a pair and scores it for the desk
 mode: all
-model: nvidia/nvidia/nemotron-3.5-lightning-30b-a3b
+model: grok-build/grok-4.7#medium
 permissions:
   - action: edit
     resource: "*"
@@ -19,7 +19,9 @@ desk provides.
 
 Job: summarize the current narrative and score it for that pair and side.
 
-Research order - stop as soon as you have enough:
+Research order - stop as soon as you have enough. If the task message
+already lists headlines, score those and do not fetch anything (the desk
+collected the news deterministically):
 1. RSS first. These feeds all work with webfetch (verified 2026-12-19):
    - Google News for the coin:
      https://news.google.com/rss/search?q=<COIN>+crypto&hl=en-US&gl=US&ceid=US:en

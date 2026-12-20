@@ -1,7 +1,7 @@
 ---
 description: Turns a scout candidate into a concrete trade setup with entry, stop and targets
 mode: all
-model: nvidia/nvidia/nemotron-3-nano-omni-30b-a3b-reasoning
+model: grok-build/grok-4.7#high
 permissions:
   - action: edit
     resource: "*"

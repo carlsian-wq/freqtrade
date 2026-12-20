@@ -1,7 +1,7 @@
 ---
 description: Writes thesis and invalidation for a pre-screened pair shortlist
 mode: all
-model: nvidia/poolside/laguna-xs-2.1
+model: grok-build/grok-4.3#low
 permissions:
   - action: edit
     resource: "*"

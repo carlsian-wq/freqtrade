@@ -1,5 +1,26 @@
 # Changelog
 
+## 2026-12-20 - Sentiment stage: the desk pre-fetches headlines, the agent only scores
+
+**Project:** `freqtrade`
+**When:** 2026-12-20 12:00 PST
+**Summary:** The sentiment agent no longer browses RSS itself. `desk/news.py` pulls Google News for the coin plus CoinTelegraph and CoinDesk (coin-filtered), dedupes and caps the titles, and the orchestrator hands them to the agent with "do not fetch anything". That removes the multi-minute tool loop from the stage.
+
+**Details:**
+- `desk/news.py`: `parse_feed` (RSS and Atom titles), `fetch_headlines(pair)` - 6s timeout per feed, soft failures (a dead feed contributes nothing), max 12 headlines, general feeds keep only titles naming the coin.
+- `desk/orchestrator.py`: the sentiment prompt carries the pre-fetched list and forbids fetching; the agent keeps its browser tools only as a fallback for standalone runs.
+- `.opencode/agents/desk-sentiment.md`: rule to score provided headlines without fetching.
+- Why: the observed sentiment stage cost 591s over 6 candidates, one ARB run alone 223s (lightning kept deciding to fetch more feeds despite the 3-fetch budget).
+- Benchmark after the change (same ARB prompt, headlines pre-fetched, no tools, 150s cap): nano-omni-reasoning **28s** with clean JSON, lightning 71s, laguna-xs-2.1 146s (fenced JSON - contract break), minimax-m3.1-flash timed out. Lightning itself fell from 185s to 71s just by losing the tool loop.
+- `desk/agent_health.py`: `PROFILES["nvidia"]["desk-sentiment"]` -> `nvidia/nvidia/nemotron-3-nano-omni-30b-a3b-reasoning` (the 28s winner), applied to the live agent files.
+- Tests: 148 passed (5 new: RSS/Atom parsing, broken XML, filtering/dedupe/cap, total failure, prompt contents).
+
+**Verify / operate:**
+- Next cycle journal: the sentiment entry's model output should quote the pre-fetched headlines; the prompt no longer offers a research loop.
+- `.\venv\Scripts\python.exe -m pytest tests\desk -q` -> 148 passed.
+
+**Files:** `desk\news.py`, `desk\orchestrator.py`, `.opencode\agents\desk-sentiment.md`, `tests\desk\test_news.py`, `tests\desk\test_orchestrator.py`, `FT-OPERATIONS.md`, `CHANGELOG.md`
+
 ## 2026-12-20 - Pre-entry noise guard: drops stops under 0.25 ATR
 
 **Project:** `freqtrade`

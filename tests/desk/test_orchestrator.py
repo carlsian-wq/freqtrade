@@ -8,6 +8,12 @@ from desk.journal import DecisionJournal
 from desk.orchestrator import Orchestrator
 
 
+@pytest.fixture(autouse=True)
+def _no_news(monkeypatch):
+    # Keep the sentiment stage offline and deterministic in these tests.
+    monkeypatch.setattr("desk.orchestrator.fetch_headlines", lambda pair: [])
+
+
 class StubRunner:
     def __init__(self, outputs: dict):
         self.outputs = outputs
@@ -507,3 +513,22 @@ def test_review_keeps_stop_at_a_quarter_atr(tmp_path, monkeypatch):
     desk.review("BTC/USDC:USDC", "short")
 
     assert "desk-backtester" in runner.calls
+
+
+def test_sentiment_prompt_carries_prefetched_headlines(tmp_path, monkeypatch):
+    monkeypatch.setattr(Orchestrator, "_model_chain", lambda self, agent: ["model/only"])
+    monkeypatch.setattr("desk.orchestrator.snapshot", lambda pair: {"pair": pair, "last": 105.0})
+    monkeypatch.setattr(
+        "desk.orchestrator.fetch_headlines",
+        lambda pair: ["ARB unlock pressure", "Exchange outage denied"],
+    )
+    journal = DecisionJournal(tmp_path / "journal.jsonl")
+    runner = _fade_runner()
+    desk = Orchestrator(config=DeskConfig(), journal=journal, runner=runner)
+
+    desk.review("BTC/USDC:USDC", "long")
+
+    sent_prompt = runner.prompts[2]
+    assert "- ARB unlock pressure" in sent_prompt
+    assert "Pre-fetched headlines (2)" in sent_prompt
+    assert "Do not fetch anything" in sent_prompt
