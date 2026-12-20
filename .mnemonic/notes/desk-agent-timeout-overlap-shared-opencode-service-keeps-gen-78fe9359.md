@@ -10,7 +10,7 @@ tags:
   - overlap
 lifecycle: permanent
 createdAt: '2026-12-20T15:23:46.908Z'
-updatedAt: '2026-12-20T18:54:43.411Z'
+updatedAt: '2026-12-20T23:28:48.599Z'
 role: reference
 alwaysLoad: false
 project: github-com-carlsian-wq-freqtrade
@@ -21,6 +21,8 @@ relatedTo:
   - id: desk-session-2026-12-19-desk-trades-command-epoch-001-card-p-43da742d
     type: related-to
   - id: desk-session-2026-12-20-nvidia-profile-measured-model-speeds-c7814de6
+    type: related-to
+  - id: desk-cycle-concurrency-and-hyperliquid-429s-cycle-lock-backt-9469a265
     type: related-to
 memoryVersion: 1
 ---
