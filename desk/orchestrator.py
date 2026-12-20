@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import json
+import os
 import subprocess
 import sys
 import time
@@ -30,6 +31,11 @@ MIN_RETRY_SECONDS = 45
 # A stop closer than this many 1h ATRs is inside normal noise, so the
 # "invalidation" would be hit by candle wiggle, not by the setup being wrong.
 MIN_STOP_ATR = 0.25
+# The first target is what the backtest and the trail measure against, so a
+# setup that pays less than this multiple of its risk is not worth a review.
+MIN_TARGET_R = 1.0
+# A cycle can take half an hour; a lock older than this is from a crashed run.
+CYCLE_LOCK_STALE_SEC = 90 * 60
 
 
 class Orchestrator:
@@ -342,6 +348,7 @@ class Orchestrator:
             else 0.0
         )
         stop_probe = float(tech.get("stop_distance") or 0)
+        targets = [float(value) for value in (tech.get("targets") or []) if float(value) > 0]
         # Deterministic noise guard: a stop well inside one ATR is not a real
         # invalidation, so drop it before backtest/sentiment/committee spend.
         reference = zone_mid or mark
@@ -362,6 +369,35 @@ class Orchestrator:
                         "stop_price": stop_price,
                         "atr": atr,
                         "atr_ratio": round(atr_ratio, 4),
+                        "zone_mid": zone_mid,
+                        "mark": mark,
+                    },
+                )
+                return {
+                    "cycle_id": cycle_id, "decision": "veto", "stage": "pre_entry",
+                    "drop_reason": reason,
+                }
+        # Reward guard: the first target must pay at least the risk it takes.
+        if reference > 0 and stop_probe > 0 and targets:
+            risk_price = stop_probe * reference
+            reward_price = abs(targets[0] - reference)
+            target_r = reward_price / risk_price if risk_price else 0.0
+            if target_r < MIN_TARGET_R:
+                reason = (
+                    f"first target {targets[0]:.6g} is {target_r:.2f}R from entry "
+                    f"(reward {reward_price:.6g} vs risk {risk_price:.6g}), "
+                    f"below {MIN_TARGET_R:g}R"
+                )
+                self.journal.append(
+                    cycle_id=cycle_id, stage="skipped", status="target_too_close",
+                    pair=pair, side=side,
+                    payload={
+                        "reason": reason,
+                        "target": targets[0],
+                        "target_r": round(target_r, 4),
+                        "reward_price": reward_price,
+                        "risk_price": risk_price,
+                        "stop_distance": stop_probe,
                         "zone_mid": zone_mid,
                         "mark": mark,
                     },
@@ -391,7 +427,6 @@ class Orchestrator:
 
         zone = [float(value) for value in (tech.get("entry_zone") or [0.0, 0.0])]
         zone = (zone + [0.0, 0.0])[:2]
-        targets = [float(value) for value in (tech.get("targets") or []) if float(value) > 0]
         command = (
             f"python -m desk backtest --pair {pair} --side {side} "
             f"--stop {float(tech.get('stop_distance') or 0.0)} "
@@ -411,6 +446,18 @@ class Orchestrator:
         )
         if backtest is None:
             return {"cycle_id": cycle_id, "decision": "veto", "stage": "backtester", "error": "backtester failed"}
+        if backtest.get("error"):
+            # A failed run (e.g. Hyperliquid 429) is not a low-sample result:
+            # keep it an error so the journal does not blame the setup.
+            error = str(backtest.get("error"))[:300]
+            self.journal.append(
+                cycle_id=cycle_id, stage="backtest", status="error",
+                pair=pair, side=side, payload={"error": error},
+            )
+            return {
+                "cycle_id": cycle_id, "decision": "veto", "stage": "backtester",
+                "error": error,
+            }
         if int(backtest.get("trades") or 0) < self.config.min_backtest_trades:
             # A low sample is an automatic committee veto, so drop it here
             # instead of spending sentiment and committee calls on it.
@@ -741,7 +788,71 @@ class Orchestrator:
         refresh: bool = False,
         max_candidates: int = 6,
     ) -> dict:
-        """Scan, review every candidate, and optionally submit agreed setups."""
+        """Scan, review every candidate, and optionally submit agreed setups.
+
+        Only one cycle runs at a time: two overlapping cycles double the
+        Hyperliquid /info traffic (archive refresh plus one market reload per
+        backtest) and trigger 429s that kill otherwise valid backtests.
+        """
+        lock = self._cycle_lock()
+        if lock is None:
+            reason = "another desk cycle is running (cycle.lock held)"
+            self.journal.append(
+                cycle_id=new_cycle_id(), stage="cycle", status="skipped",
+                payload={"reason": reason},
+            )
+            return {"skipped": reason, "results": []}
+        try:
+            return self._cycle(
+                pairs, submit=submit, refresh=refresh, max_candidates=max_candidates
+            )
+        finally:
+            try:
+                lock.unlink()
+            except OSError:
+                pass
+
+    def _cycle_lock(self) -> Path | None:
+        """Take the exclusive cycle lock, or None when another cycle holds it.
+
+        Created with O_EXCL so two processes cannot both win. A lock older
+        than CYCLE_LOCK_STALE_SEC is from a crashed run and is replaced, so a
+        dead cycle can never block the desk forever.
+        """
+        lock = Path(self.journal.path).parent / "cycle.lock"
+        lock.parent.mkdir(parents=True, exist_ok=True)
+        payload = json.dumps(
+            {"pid": os.getpid(), "ts": datetime.now(timezone.utc).isoformat()}
+        )
+        for _ in range(2):
+            try:
+                fd = os.open(lock, os.O_CREAT | os.O_EXCL | os.O_WRONLY)
+            except FileExistsError:
+                try:
+                    age = time.time() - lock.stat().st_mtime
+                except OSError:
+                    age = 0.0
+                if age < CYCLE_LOCK_STALE_SEC:
+                    return None
+                try:
+                    lock.unlink()
+                except OSError:
+                    return None
+                continue
+            with os.fdopen(fd, "w", encoding="utf-8") as handle:
+                handle.write(payload)
+            return lock
+        return None
+
+    def _cycle(
+        self,
+        pairs: list[str],
+        *,
+        submit: bool = False,
+        refresh: bool = False,
+        max_candidates: int = 6,
+    ) -> dict:
+        """One cycle body, guarded by the cycle lock."""
         cycle_id = new_cycle_id()
         # Snapshot the knobs in force, so a later analysis knows how a decision was made.
         self.journal.append(

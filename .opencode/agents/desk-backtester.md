@@ -1,7 +1,7 @@
 ---
 description: Runs the deterministic backtest for a setup and reports the normalized metrics
 mode: all
-model: grok-build/grok-4.3#low
+model: nvidia/thinkingmachines/inkling-2-mini
 permissions:
   - action: edit
     resource: "*"
@@ -32,7 +32,8 @@ Rules:
 - Do not pass --timeframe: the command auto-selects 5m, 15m or 1h from archive depth.
 - Do not write strategy files by hand; the command generates them.
 - Do not change the setup values.
-- If the command fails, return zeroed metrics with the error in notes.
+- If the command prints an error object ({"error": "..."}), return it verbatim
+  as {"error": "..."} with no metrics. Never invent metrics for a failed run.
 - Flag fewer than 30 trades as low sample.
 - Never browse or fetch external content; just run the backtest command.
 - Return ONLY valid JSON, no markdown fences, matching:

@@ -11,7 +11,7 @@ from pathlib import Path
 
 from .agent_health import AgentHealth, apply_profile
 from .agent_runner import AgentRunner
-from .backtest import apply_variant, run_backtest
+from .backtest import BacktestError, apply_variant, run_backtest
 from .config import DeskConfig
 from .ft_api import FreqtradeAPI
 from .journal import DecisionJournal, new_cycle_id
@@ -328,8 +328,8 @@ def main(argv: list[str] | None = None) -> int:
             "targets": [args.target if args.target is not None else float(targets[0])],
         }
         merged = apply_variant(merged, target_r=args.target_r, fade=args.fade)
-        print(json.dumps(
-            run_backtest(
+        try:
+            result = run_backtest(
                 merged,
                 timeframe=args.timeframe,
                 fee=args.fee,
@@ -337,9 +337,13 @@ def main(argv: list[str] | None = None) -> int:
                 timerange=args.timerange,
                 funding_rate=args.funding_rate,
                 basket=args.basket,
-            ),
-            indent=2,
-        ))
+            )
+        except BacktestError as exc:
+            # A machine-readable failure so the backtester agent can pass the
+            # reason through instead of inventing zeroed metrics.
+            print(json.dumps({"error": str(exc)}))
+            return 1
+        print(json.dumps(result, indent=2))
         return 0
 
     if args.command == "submit" and args.dry_run:

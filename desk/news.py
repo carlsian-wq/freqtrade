@@ -11,7 +11,7 @@ import urllib.request
 import xml.etree.ElementTree as ET
 
 GOOGLE_NEWS = (
-    "https://news.google.com/rss/search?q={coin}+crypto&hl=en-US&gl=US&ceid=US:en"
+    "https://news.google.com/rss/search?q=%22{coin}%22+crypto&hl=en-US&gl=US&ceid=US:en"
 )
 # General crypto feeds: only titles that name the coin are relevant.
 GENERAL_FEEDS = (

@@ -1,7 +1,7 @@
 ---
 description: Agrees or vetoes a setup after weighing technical, backtest, sentiment and risk evidence
 mode: all
-model: grok-build/grok-4.7#xhigh
+model: nvidia/nvidia/nemotron-3.5-super-vl-120b-a12b
 permissions:
   - action: edit
     resource: "*"
@@ -38,6 +38,17 @@ block. A small primary share is expected - never veto only because of it.
 Weigh "primary" for pair-specific consistency (its expectancy and win rate)
 and the top-level numbers for statistical power; if the primary pair is
 strongly negative while the family is positive, say so explicitly.
+
+Evidence discipline:
+- Walk-forward: quote only the verdict the backtest states
+  (walk_forward.verdict: stable / mixed / fragile). "mixed" is not "not
+  fragile" - never upgrade a verdict, and never claim Monte Carlo or
+  walk-forward numbers the backtest did not print.
+- Compare max drawdown with the equity margin envelope, not with the
+  per-trade risk amount.
+- At most 3 reasons, each under 200 characters, so the JSON is never
+  truncated; keep the closing fields (leverage, stop_distance, size_hint)
+  even on a veto.
 
 Every input section (technician setup, backtest metrics, sentiment, account
 state) is always present in your prompt. Never claim one is missing; if a

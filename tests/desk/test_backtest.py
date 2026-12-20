@@ -296,3 +296,16 @@ def test_fill_funding_fills_missing_hours():
     assert len(filled) >= 4
     assert filled["funding_rate"].notna().all()
     assert 0.0002 in filled["funding_rate"].values
+
+
+def test_rate_limited_detects_hyperliquid_429():
+    assert bt._rate_limited("RateLimitExceeded (HTTP 429) on hyperliquid /info reload_markets")
+    assert bt._rate_limited(
+        "hyperliquid POST https://api.hyperliquid.xyz/info 429 Too Many Requests"
+    )
+    assert bt._rate_limited("TemporaryError: rate limit exceeded")
+
+
+def test_rate_limited_ignores_other_failures():
+    assert not bt._rate_limited("no stats for Desk_X in backtest result")
+    assert not bt._rate_limited("")

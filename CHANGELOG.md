@@ -1,5 +1,82 @@
 # Changelog
 
+## 2026-12-20 - Cycle lock, backtest 429 retry, failed backtests journaled as errors
+
+**Project:** `freqtrade`
+**When:** 2026-12-20 15:20 PST
+**Summary:** Two desk cycles ran at once (a Sunday-afternoon scheduled window and a manual run), doubling Hyperliquid /info traffic until the backtests died on HTTP 429. `desk cycle` now takes an exclusive lock, the freqtrade backtest retries a 429 with backoff, and a failed backtest is journaled as an error instead of a 0-trade drop.
+
+**Details:**
+- `desk/orchestrator.py`: `cycle()` acquires `user_data/desk/cycle.lock` (O_EXCL, holds pid + timestamp) and calls the old body as `_cycle()`; a second cycle journals `cycle/skipped` with the reason and returns without touching the agents. A lock older than `CYCLE_LOCK_STALE_SEC` (90 min) is treated as a crashed run and replaced.
+- `desk/backtest.py`: the freqtrade subprocess is retried up to 3 times when the failure tail looks rate-limited (`_rate_limited`: 429 / rate limit / too many requests), waiting 30s then 90s. Other failures raise at once.
+- `desk/__main__.py`: `desk backtest` catches `BacktestError` and prints `{"error": "..."}` (exit 1), so the agent can pass the real reason through.
+- `desk/orchestrator.py` `review()`: a backtest JSON with an `error` key journals `backtest/error` and vetoes at the backtester stage - no more "dropped: only 0 trades" for a failed run.
+- `.opencode/agents/desk-backtester.md`: return a printed error object verbatim, never zeroed metrics.
+- Why: in the 22:59-23:10 UTC cycle (two overlapping cycles), ENA, TAO and ONDO backtests failed with 429 on `api.hyperliquid.xyz/info` and were recorded as low-sample drops.
+- Tests: 156 passed (5 new: lock held skips, stale lock replaced, failed backtest is an error, 429 detection yes/no).
+
+**Verify / operate:**
+- Start a second cycle while one runs: it exits immediately and the journal shows `cycle/skipped (another desk cycle is running)`.
+- Journal: a 429 backtest now shows `backtest/error` with the Hyperliquid detail.
+- `.\venv\Scripts\python.exe -m pytest tests\desk -q` -> 156 passed.
+
+**Files:** `desk\orchestrator.py`, `desk\backtest.py`, `desk\__main__.py`, `.opencode\agents\desk-backtester.md`, `tests\desk\test_orchestrator.py`, `tests\desk\test_backtest.py`, `FT-OPERATIONS.md`, `CHANGELOG.md`
+
+## 2026-12-20 - --nvidia: super-vl-120b on technician and committee
+
+**Project:** `freqtrade`
+**When:** 2026-12-20 14:51 PST
+**Summary:** The `--nvidia` profile now assigns `nvidia/nvidia/nemotron-3.5-super-vl-120b-a12b` to the technician and the committee (it had been unassigned after the benchmark). Sentiment stays on nano-omni-reasoning.
+
+**Details:**
+- `desk/agent_health.py`: `PROFILES["nvidia"]["desk-technician"]` and `["desk-committee"]` -> `nvidia/nvidia/nemotron-3.5-super-vl-120b-a12b`.
+- Measured earlier on the real technician prompt: 92s with a valid setup (nano-omni 49s, lightning 227s). The committee prompt is unmeasured for this model.
+- Trial assignment - revert by editing the map back to `nemotron-3-nano-omni-30b-a3b-reasoning` and re-running `agent-check --nvidia --apply`.
+- Applied to the live agent files.
+- Tests: 151 passed.
+
+**Verify / operate:**
+- `.\venv\Scripts\python.exe -m desk agent-check --nvidia` shows the plan.
+- Watch the next cycles: technician drop rate, committee reason quality, and stage times in the journal.
+
+**Files:** `desk\agent_health.py`, `CHANGELOG.md`
+
+## 2026-12-20 - Target-R guard, committee evidence discipline, quoted news query
+
+**Project:** `freqtrade`
+**When:** 2026-12-20 14:45 PST
+**Summary:** Cleanup of the issues found reviewing the NVIDIA-only cycle: `review()` drops a setup whose first target pays under 1R, the committee brief forbids overstated evidence and truncated JSON, and the Google News query quotes the ticker.
+
+**Details:**
+- `desk/orchestrator.py`: `MIN_TARGET_R = 1.0`; after the stop guards, the first target's distance from the entry reference (zone mid, else mark) must be at least the stop distance. Otherwise it journals `skipped/target_too_close` with target, R, reward and risk, and vetoes at `pre_entry`. Trigger: the SUPER long opened with a target about 0.19R from entry (target sat at the 24h low).
+- `.opencode/agents/desk-committee.md`: evidence discipline rules - quote only the walk-forward verdict the backtest states ("mixed" is not "not fragile"), compare max drawdown with the equity envelope not the per-trade risk, and return at most 3 reasons under 200 characters each with the closing fields intact (a long reasons list truncated the XPL JSON at char 836 and failed the stage).
+- `desk/news.py`: the Google News query quotes the ticker (`%22SUPER%22 crypto`) because unquoted queries match "super app" and "Super PAC". Residual: word-like tickers still pull some generic headlines, and the agent scores those 0.
+- Tests: 151 passed (3 new: target 0.5R drops, target 2R proceeds, quoted query).
+
+**Verify / operate:**
+- Journal: `skipped` with status `target_too_close` and a reason like "first target X is 0.19R from entry ... below 1R".
+- `.\venv\Scripts\python.exe -m pytest tests\desk -q` -> 151 passed.
+
+**Files:** `desk\orchestrator.py`, `desk\news.py`, `.opencode\agents\desk-committee.md`, `tests\desk\test_orchestrator.py`, `tests\desk\test_news.py`, `FT-OPERATIONS.md`, `CHANGELOG.md`
+
+## 2026-12-20 - --nvidia executor moved off the dead minimax model
+
+**Project:** `freqtrade`
+**When:** 2026-12-20 13:57 PST
+**Summary:** `nvidia/minimaxai/minimax-m3.1-flash` stopped answering (90s probe timeout, twice; it also timed out at 150s in the sentiment benchmark), so the `--nvidia` profile's executor is now `nvidia/thinkingmachines/inkling-2-mini`.
+
+**Details:**
+- `desk/agent_health.py`: `PROFILES["nvidia"]["desk-executor"]` -> `nvidia/thinkingmachines/inkling-2-mini` (same model as the backtester; the executor is not invoked by the orchestrator - `execute()` is deterministic - but agent-check probes it, so it must be alive).
+- Also probed `nvidia/nvidia/nemotron-3.5-bolt-e4b`: 90s timeout, offline - matches the earlier "catalog-listed but unusable" note.
+- Applied to the live agent files.
+- Tests: 148 passed.
+
+**Verify / operate:**
+- Probe any model: `.\venv\Scripts\python.exe -c "from desk.agent_health import probe_model; print(probe_model('nvidia/nvidia/nemotron-3.5-bolt-e4b', timeout=90))"`.
+- Or raw: `opencode run -m <provider/model> --archived "Reply with the single word: ready"`; list with `opencode models`.
+
+**Files:** `desk\agent_health.py`, `CHANGELOG.md`
+
 ## 2026-12-20 - Sentiment stage: the desk pre-fetches headlines, the agent only scores
 
 **Project:** `freqtrade`

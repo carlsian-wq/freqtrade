@@ -67,6 +67,11 @@ def test_fetch_headlines_filters_dedupes_and_caps(monkeypatch):
     ]
 
 
+def test_google_news_query_quotes_the_ticker():
+    # Unquoted "SUPER crypto" matches "super app", "Super PAC" and friends.
+    assert "%22SUPER%22" in news.GOOGLE_NEWS.format(coin="SUPER")
+
+
 def test_fetch_headlines_is_empty_when_everything_fails(monkeypatch):
     def dead(request, timeout):
         raise OSError("no route")

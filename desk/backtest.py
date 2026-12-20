@@ -57,6 +57,12 @@ class BacktestError(RuntimeError):
     pass
 
 
+def _rate_limited(detail: str) -> bool:
+    """True when a freqtrade failure tail looks like a Hyperliquid 429."""
+    text = (detail or "").lower()
+    return "429" in text or "rate limit" in text or "too many requests" in text
+
+
 # -- data -----------------------------------------------------------------
 def _pandas_freq(timeframe: str) -> str:
     """Freqtrade timeframe -> pandas 3 offset alias."""
@@ -568,21 +574,29 @@ def run_backtest(
     if timerange:
         cmd += ["--timerange", timerange]
 
-    try:
-        proc = subprocess.run(
-            cmd,
-            cwd=ROOT,
-            capture_output=True,
-            text=True,
-            encoding="utf-8",
-            errors="replace",
-            timeout=BACKTEST_TIMEOUT_SEC,
-        )
-    except subprocess.TimeoutExpired as exc:
-        raise BacktestError(f"freqtrade backtesting timed out after {BACKTEST_TIMEOUT_SEC}s") from exc
-
-    if proc.returncode != 0:
+    attempts = 3
+    waits = (30, 90)
+    for attempt in range(attempts):
+        try:
+            proc = subprocess.run(
+                cmd,
+                cwd=ROOT,
+                capture_output=True,
+                text=True,
+                encoding="utf-8",
+                errors="replace",
+                timeout=BACKTEST_TIMEOUT_SEC,
+            )
+        except subprocess.TimeoutExpired as exc:
+            raise BacktestError(f"freqtrade backtesting timed out after {BACKTEST_TIMEOUT_SEC}s") from exc
+        if proc.returncode == 0:
+            break
         detail = (proc.stderr or proc.stdout or "").strip()[-1200:]
+        # Hyperliquid's /info limit is per IP and shared with the archive
+        # refresh and the bot, so ride out a 429 instead of burning the setup.
+        if attempt + 1 < attempts and _rate_limited(detail):
+            time.sleep(waits[min(attempt, len(waits) - 1)])
+            continue
         raise BacktestError(f"freqtrade backtesting failed: {detail}")
 
     zips = sorted(results_dir.glob("backtest-result-*.zip"))

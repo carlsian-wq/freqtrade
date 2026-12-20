@@ -136,11 +136,11 @@ PROFILES: dict[str, dict[str, str]] = {
     },
     "nvidia": {
         "desk-scout": "nvidia/poolside/laguna-xs-2.1",
-        "desk-technician": "nvidia/nvidia/nemotron-3-nano-omni-30b-a3b-reasoning",
+        "desk-technician": "nvidia/nvidia/nemotron-3.5-super-vl-120b-a12b",
         "desk-backtester": "nvidia/thinkingmachines/inkling-2-mini",
         "desk-sentiment": "nvidia/nvidia/nemotron-3-nano-omni-30b-a3b-reasoning",
-        "desk-committee": "nvidia/nvidia/nemotron-3-nano-omni-30b-a3b-reasoning",
-        "desk-executor": "nvidia/minimaxai/minimax-m3.1-flash",
+        "desk-committee": "nvidia/nvidia/nemotron-3.5-super-vl-120b-a12b",
+        "desk-executor": "nvidia/thinkingmachines/inkling-2-mini",
     },
 }
 

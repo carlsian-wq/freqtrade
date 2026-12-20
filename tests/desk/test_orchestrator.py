@@ -1,5 +1,8 @@
 """Orchestrator fail-closed tests."""
 
+import os
+import time
+
 import pytest
 
 from desk.agent_runner import AgentError
@@ -532,3 +535,118 @@ def test_sentiment_prompt_carries_prefetched_headlines(tmp_path, monkeypatch):
     assert "- ARB unlock pressure" in sent_prompt
     assert "Pre-fetched headlines (2)" in sent_prompt
     assert "Do not fetch anything" in sent_prompt
+
+
+def test_review_drops_first_target_under_one_r(tmp_path, monkeypatch):
+    monkeypatch.setattr(Orchestrator, "_model_chain", lambda self, agent: ["model/only"])
+    monkeypatch.setattr(
+        "desk.orchestrator.snapshot",
+        lambda pair: {"pair": pair, "last": 100.0, "atr": 2.0},
+    )
+    journal = DecisionJournal(tmp_path / "journal.jsonl")
+    runner = StubRunner(
+        {
+            "desk-technician": (
+                '{"pair": "BTC/USDC:USDC", "side": "short", "valid": true, '
+                '"entry_zone": [99.0, 101.0], "stop_distance": 0.01, '
+                '"targets": [100.5], "rationale": "test"}'
+            ),
+        }
+    )
+    desk = Orchestrator(config=DeskConfig(fade_setups=False), journal=journal, runner=runner)
+
+    result = desk.review("BTC/USDC:USDC", "short")
+
+    assert result["decision"] == "veto"
+    assert result["stage"] == "pre_entry"
+    assert runner.calls == ["desk-technician"]
+    skipped = [e for e in journal.read() if e["stage"] == "skipped"]
+    assert skipped and skipped[0]["status"] == "target_too_close"
+    assert "0.50R" in skipped[0]["payload"]["reason"]
+
+
+def test_review_keeps_first_target_over_one_r(tmp_path, monkeypatch):
+    monkeypatch.setattr(Orchestrator, "_model_chain", lambda self, agent: ["model/only"])
+    monkeypatch.setattr(
+        "desk.orchestrator.snapshot",
+        lambda pair: {"pair": pair, "last": 100.0, "atr": 2.0},
+    )
+    journal = DecisionJournal(tmp_path / "journal.jsonl")
+    runner = StubRunner(
+        {
+            "desk-technician": (
+                '{"pair": "BTC/USDC:USDC", "side": "short", "valid": true, '
+                '"entry_zone": [99.0, 101.0], "stop_distance": 0.01, '
+                '"targets": [102.0], "rationale": "test"}'
+            ),
+            "desk-backtester": '{"trades": 40, "expectancy": 0.001}',
+            "desk-sentiment": '{"score": 0.0, "summary": "none"}',
+            "desk-committee": '{"decision": "veto", "reasons": ["x"]}',
+        }
+    )
+    desk = Orchestrator(config=DeskConfig(fade_setups=False), journal=journal, runner=runner)
+
+    desk.review("BTC/USDC:USDC", "short")
+
+    assert "desk-backtester" in runner.calls
+
+
+def test_cycle_skips_when_another_cycle_holds_the_lock(tmp_path):
+    journal = DecisionJournal(tmp_path / "journal.jsonl")
+    (tmp_path / "cycle.lock").write_text("{}", encoding="utf-8")
+    runner = StubRunner({})
+    desk = Orchestrator(config=DeskConfig(), journal=journal, runner=runner)
+
+    result = desk.cycle(["BTC/USDC:USDC"])
+
+    assert "another desk cycle" in result["skipped"]
+    assert runner.calls == []
+    entries = journal.read()
+    assert entries and entries[-1]["stage"] == "cycle"
+    assert entries[-1]["status"] == "skipped"
+
+
+def test_cycle_replaces_a_stale_lock(tmp_path, monkeypatch):
+    monkeypatch.setattr("desk.orchestrator.has_archive", lambda pair: True)
+    monkeypatch.setattr(
+        "desk.orchestrator.screen_pairs", lambda pairs: _screen_result()
+    )
+    journal = DecisionJournal(tmp_path / "journal.jsonl")
+    lock = tmp_path / "cycle.lock"
+    lock.write_text("stale", encoding="utf-8")
+    old = time.time() - 4 * 3600
+    os.utime(lock, (old, old))
+    runner = StubRunner({"desk-scout": '{"candidates": []}'})
+    desk = Orchestrator(config=DeskConfig(), journal=journal, runner=runner)
+
+    result = desk.cycle(["BTC/USDC:USDC"])
+
+    assert "cycle_id" in result
+    assert not lock.exists()
+
+
+def test_review_reports_a_failed_backtest_as_error(tmp_path, monkeypatch):
+    monkeypatch.setattr(Orchestrator, "_model_chain", lambda self, agent: ["model/only"])
+    monkeypatch.setattr(
+        "desk.orchestrator.snapshot",
+        lambda pair: {"pair": pair, "last": 100.0, "atr": 2.0},
+    )
+    journal = DecisionJournal(tmp_path / "journal.jsonl")
+    runner = StubRunner(
+        {
+            "desk-technician": (
+                '{"pair": "BTC/USDC:USDC", "side": "short", "valid": true, '
+                '"entry_zone": [99.0, 101.0], "stop_distance": 0.01, '
+                '"targets": [102.0], "rationale": "test"}'
+            ),
+            "desk-backtester": '{"error": "freqtrade backtesting failed: 429 Too Many Requests"}',
+        }
+    )
+    desk = Orchestrator(config=DeskConfig(fade_setups=False), journal=journal, runner=runner)
+
+    result = desk.review("BTC/USDC:USDC", "short")
+
+    assert result["stage"] == "backtester"
+    assert "429" in result["error"]
+    errors = [e for e in journal.read() if e["stage"] == "backtest" and e["status"] == "error"]
+    assert errors

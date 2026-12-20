@@ -135,9 +135,9 @@ Credentials are in `user_data\config.json` (`api_server.username` / `password`).
 .\venv\Scripts\python.exe -m desk backtest --setup user_data\desk\setup.json --basket 6
 
 # Full review: technician -> book pre-check -> backtester -> sentiment -> committee
-# (drops right after the technician when that side's position slots are full
-#  or the stop is under 0.25 of the 1h ATR, and right after the backtest when
-#  it has fewer than 30 trades)
+# (drops right after the technician when that side's position slots are full,
+#  the stop is under 0.25 of the 1h ATR, or the first target is under 1R, and
+#  right after the backtest when it has fewer than 30 trades)
 .\venv\Scripts\python.exe -m desk review --pair BTC/USDC:USDC --side long
 .\venv\Scripts\python.exe -m desk review --pair ETH/USDC:USDC --side short
 
@@ -156,7 +156,10 @@ Credentials are in `user_data\config.json` (`api_server.username` / `password`).
 (pull fresh candles first), `--submit` (send agreed setups through the risk
 guard), `--max-candidates` (default 6), `--json`. Without `--submit` it only
 proposes. `--submit` needs `force_entry_enable: true` in the bot config (it is
-set now; restart the bot after changing it).
+set now; restart the bot after changing it). A cycle holds
+`user_data\desk\cycle.lock` for its whole run: a second `desk cycle` started
+meanwhile exits at once with a `skipped` journal entry (a lock older than 90
+minutes counts as a crashed run and is replaced).
 
 `schedule` flags: `--list` (upcoming windows in Pacific), `--check` (exit 0
 inside a window), `--run` (run a cycle inside a window), `--days`, `--submit`,
@@ -188,6 +191,9 @@ mid), `--fade` (experimental: invert the side and mirror the target),
   overlap; if the API fails it falls back to the archive only.
 - Funding comes from Hyperliquid hourly funding history, with a constant
   fallback (0.0000125/hour) when the API is unavailable.
+- A Hyperliquid 429 during the freqtrade run is retried twice with 30s/90s
+  backoff (`desk/backtest.py`); any other failure raises immediately and
+  `desk backtest` prints a JSON error object instead of a traceback.
 - Each result also carries `walk_forward` (trades split into 4 chronological
   windows: consistency, average expectancy, verdict stable/mixed/fragile) and
   `monte_carlo` (2000 seeded bootstrap resamples: P(profit), P(ruin), return

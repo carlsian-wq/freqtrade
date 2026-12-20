@@ -1,7 +1,7 @@
 ---
 description: Submits an approved order plan through the desk risk guard exactly once
 mode: all
-model: grok-build/grok-4.7#medium
+model: nvidia/thinkingmachines/inkling-2-mini
 permissions:
   - action: edit
     resource: "*"
