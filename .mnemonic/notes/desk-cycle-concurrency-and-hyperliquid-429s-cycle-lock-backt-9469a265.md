@@ -11,7 +11,7 @@ tags:
   - backtest
 lifecycle: permanent
 createdAt: '2026-12-20T23:28:47.454Z'
-updatedAt: '2026-12-20T23:28:48.599Z'
+updatedAt: '2026-12-20T23:28:49.180Z'
 role: reference
 alwaysLoad: false
 project: github-com-carlsian-wq-freqtrade
@@ -20,6 +20,8 @@ relatedTo:
   - id: desk-session-2026-12-20-nvidia-profile-measured-model-speeds-c7814de6
     type: related-to
   - id: desk-agent-timeout-overlap-shared-opencode-service-keeps-gen-78fe9359
+    type: related-to
+  - id: freqtrade-ai-perps-desk-build-state-b2b3ed4d
     type: related-to
 memoryVersion: 1
 ---

@@ -8,7 +8,7 @@ tags:
   - backtest
 lifecycle: permanent
 createdAt: '2026-12-13T05:48:31.597Z'
-updatedAt: '2026-12-20T18:54:42.326Z'
+updatedAt: '2026-12-20T23:28:49.180Z'
 role: summary
 alwaysLoad: false
 project: github-com-freqtrade-freqtrade
@@ -26,6 +26,8 @@ relatedTo:
   - id: desk-agent-timeout-overlap-shared-opencode-service-keeps-gen-78fe9359
     type: related-to
   - id: desk-session-2026-12-20-nvidia-profile-measured-model-speeds-c7814de6
+    type: related-to
+  - id: desk-cycle-concurrency-and-hyperliquid-429s-cycle-lock-backt-9469a265
     type: related-to
 memoryVersion: 1
 ---
