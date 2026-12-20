@@ -10,13 +10,15 @@ tags:
   - overlap
 lifecycle: permanent
 createdAt: '2026-12-20T15:23:46.908Z'
-updatedAt: '2026-12-20T15:23:47.612Z'
+updatedAt: '2026-12-20T15:23:48.173Z'
 role: reference
 alwaysLoad: false
 project: github-com-carlsian-wq-freqtrade
 projectName: freqtrade
 relatedTo:
   - id: freqtrade-ai-perps-desk-build-state-b2b3ed4d
+    type: related-to
+  - id: desk-session-2026-12-19-desk-trades-command-epoch-001-card-p-43da742d
     type: related-to
 memoryVersion: 1
 ---
