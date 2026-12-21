@@ -1,0 +1,1304 @@
+<!DOCTYPE html>
+            <html>
+                <head>                    
+                    <meta http-equiv="X-UA-Compatible" content="IE=edge"></meta>
+                    <meta http-equiv="content-type" content="text/html; charset=utf-8"></meta>
+                    <title>FT-OPERATIONS.md</title>
+                    <style type="text/css">
+                    /*
+Copyright (c) 2017 Chris Patuzzo
+https://twitter.com/chrispatuzzo
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+The above copyright notice and this permission notice shall be included in all
+copies or substantial portions of the Software.
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+SOFTWARE.
+*/
+
+body {
+    font-family: Helvetica, arial, sans-serif;
+    font-size: 14px;
+    line-height: 1.6;
+    padding-top: 10px;
+    padding-bottom: 10px;
+    background-color: #202020;
+    padding: 30px;
+    color: #CCCCCC;
+    min-width: 250px;
+}
+
+    body > *:first-child {
+        margin-top: 0 !important;
+    }
+
+    body > *:last-child {
+        margin-bottom: 0 !important;
+    }
+
+a {
+    color: #BE7C3B;
+    text-decoration: none;
+}
+
+    a.absent {
+        color: #33FFFF;
+    }
+
+    a.anchor {
+        display: block;
+        padding-left: 30px;
+        margin-left: -30px;
+        cursor: pointer;
+        position: absolute;
+        top: 0;
+        left: 0;
+        bottom: 0;
+    }
+
+h1, h2, h3, h4, h5, h6 {
+    margin: 20px 0 10px;
+    padding: 0;
+    font-weight: bold;
+    -webkit-font-smoothing: antialiased;
+    cursor: text;
+    position: relative;
+}
+
+    h2:first-child, h1:first-child, h1:first-child + h2, h3:first-child, h4:first-child, h5:first-child, h6:first-child {
+        margin-top: 0;
+        padding-top: 0;
+    }
+
+    h1:hover a.anchor, h2:hover a.anchor, h3:hover a.anchor, h4:hover a.anchor, h5:hover a.anchor, h6:hover a.anchor {
+        text-decoration: none;
+    }
+
+    h1 tt, h1 code {
+        font-size: inherit;
+    }
+
+    h2 tt, h2 code {
+        font-size: inherit;
+    }
+
+    h3 tt, h3 code {
+        font-size: inherit;
+    }
+
+    h4 tt, h4 code {
+        font-size: inherit;
+    }
+
+    h5 tt, h5 code {
+        font-size: inherit;
+    }
+
+    h6 tt, h6 code {
+        font-size: inherit;
+    }
+
+h1 {
+    font-size: 28px;
+    color: white;
+}
+
+h2 {
+    font-size: 24px;
+    border-bottom: 1px solid #cccccc;
+    color: white;
+}
+
+h3 {
+    font-size: 18px;
+}
+
+h4 {
+    font-size: 16px;
+}
+
+h5 {
+    font-size: 14px;
+}
+
+h6 {
+    color: #888888;
+    font-size: 14px;
+}
+
+p, blockquote, ul, ol, dl, li, table, pre {
+    margin: 15px 0;
+}
+
+/*
+hr {
+  border: 0 none;
+  color: #333333;
+  height: 4px;
+  padding: 0;
+}
+*/
+body > h2:first-child {
+    margin-top: 0;
+    padding-top: 0;
+}
+
+body > h1:first-child {
+    margin-top: 0;
+    padding-top: 0;
+}
+
+    body > h1:first-child + h2 {
+        margin-top: 0;
+        padding-top: 0;
+    }
+
+body > h3:first-child, body > h4:first-child, body > h5:first-child, body > h6:first-child {
+    margin-top: 0;
+    padding-top: 0;
+}
+
+a:first-child h1, a:first-child h2, a:first-child h3, a:first-child h4, a:first-child h5, a:first-child h6 {
+    margin-top: 0;
+    padding-top: 0;
+}
+
+h1 p, h2 p, h3 p, h4 p, h5 p, h6 p {
+    margin-top: 0;
+}
+
+li p.first {
+    display: inline-block;
+}
+
+ul, ol {
+    padding-left: 30px;
+}
+
+    ul :first-child, ol :first-child {
+        margin-top: 0;
+    }
+
+    ul :last-child, ol :last-child {
+        margin-bottom: 0;
+    }
+
+dl {
+    padding: 0;
+}
+
+    dl dt {
+        font-size: 14px;
+        font-weight: bold;
+        font-style: italic;
+        padding: 0;
+        margin: 15px 0 5px;
+    }
+
+        dl dt:first-child {
+            padding: 0;
+        }
+
+        dl dt > :first-child {
+            margin-top: 0;
+        }
+
+        dl dt > :last-child {
+            margin-bottom: 0;
+        }
+
+    dl dd {
+        margin: 0 0 15px;
+        padding: 0 15px;
+    }
+
+        dl dd > :first-child {
+            margin-top: 0;
+        }
+
+        dl dd > :last-child {
+            margin-bottom: 0;
+        }
+
+blockquote {
+    border-left: 4px solid #dddddd;
+    padding: 0 15px;
+    color: #888888;
+}
+
+    blockquote > :first-child {
+        margin-top: 0;
+    }
+
+    blockquote > :last-child {
+        margin-bottom: 0;
+    }
+
+table {
+  padding: 0;
+  border-collapse: collapse;
+}
+table tr {
+  border-top: 1px solid #cccccc;
+  background-color: black;
+  margin: 0;
+  padding: 0;
+}
+
+table tr:nth-child(2n) {
+  background-color: #202834;
+}
+
+table tr th {
+  font-weight: bold;
+  border: 1px solid #cccccc;
+  text-align: left;
+  margin: 0;
+  padding: 6px 13px;
+}
+
+table tr td {
+  border: 1px solid #cccccc;
+  text-align: left;
+  margin: 0;
+  padding: 6px 13px;
+}
+
+table tr th :first-child, table tr td :first-child {
+  margin-top: 0;
+}
+
+table tr th :last-child, table tr td :last-child {
+  margin-bottom: 0;
+}
+
+img {
+    width: auto;
+    height: auto;
+    max-width: 100%;
+}
+
+span.frame {
+    display: block;
+    overflow: hidden;
+}
+
+    span.frame > span {
+        border: 1px solid #dddddd;
+        display: block;
+        float: left;
+        overflow: hidden;
+        margin: 13px 0 0;
+        padding: 7px;
+        width: auto;
+    }
+
+    span.frame span img {
+        display: block;
+        float: left;
+    }
+
+    span.frame span span {
+        clear: both;
+        color: #CCCCCC;
+        display: block;
+        padding: 5px 0 0;
+    }
+
+span.align-center {
+    display: block;
+    overflow: hidden;
+    clear: both;
+}
+
+    span.align-center > span {
+        display: block;
+        overflow: hidden;
+        margin: 13px auto 0;
+        text-align: center;
+    }
+
+    span.align-center span img {
+        margin: 0 auto;
+        text-align: center;
+    }
+
+span.align-right {
+    display: block;
+    overflow: hidden;
+    clear: both;
+}
+
+    span.align-right > span {
+        display: block;
+        overflow: hidden;
+        margin: 13px 0 0;
+        text-align: right;
+    }
+
+    span.align-right span img {
+        margin: 0;
+        text-align: right;
+    }
+
+span.float-left {
+    display: block;
+    margin-right: 13px;
+    overflow: hidden;
+    float: left;
+}
+
+    span.float-left span {
+        margin: 13px 0 0;
+    }
+
+span.float-right {
+    display: block;
+    margin-left: 13px;
+    overflow: hidden;
+    float: right;
+}
+
+    span.float-right > span {
+        display: block;
+        overflow: hidden;
+        margin: 13px auto 0;
+        text-align: right;
+    }
+
+code, tt {
+    margin: 0 2px;
+    padding: 0 5px;
+    white-space: nowrap;
+    border: 1px solid #eaeaea;
+    background-color: #333;
+    border-radius: 3px;
+}
+
+pre code {
+    margin: 0;
+    padding: 0;
+    white-space: pre;
+    border: none;
+    background: transparent;
+}
+
+.highlight pre {
+    background-color: #333;
+    border: 1px solid #eaeaea;
+    font-size: 13px;
+    line-height: 19px;
+    overflow: auto;
+    padding: 6px 10px;
+    border-radius: 3px;
+}
+
+pre {
+    background-color: #333;
+    border: 1px solid #eaeaea;
+    font-size: 13px;
+    line-height: 19px;
+    overflow: auto;
+    padding: 6px 10px;
+    border-radius: 3px;
+}
+
+    pre code, pre tt {
+        background-color: transparent;
+        border: none;
+    }
+
+/* Syntax Highlighting */
+
+.plainText {
+    background-color: #FFFFFF;
+    color: #000000;
+}
+
+.htmlServerSideScript {
+    background-color: #FFFF00;
+}
+
+.htmlComment {
+    color: #307F30;
+}
+
+.htmlTagDelimiter {
+    color: #7F7FFF;
+}
+
+.htmlElementName {
+    color: #CC6C4E;
+}
+
+.htmlAttributeName {
+    color: #FF0000;
+}
+
+.htmlAttributeValue {
+    color: #7F7FFF;
+}
+
+.htmlOperator {
+    color: #7F7FFF;
+}
+
+.comment {
+    color: #307F30;
+}
+
+.xmlDocTag {
+    color: #808080;
+}
+
+.xmlDocComment {
+    color: #307F30;
+}
+
+.string {
+    color: #CC6C4E;
+}
+
+.stringCSharpVerbatim {
+    color: #CC6C4E;
+}
+
+.keyword {
+    color: #7F7FFF;
+}
+
+.preprocessorKeyword {
+    color: #7F7FFF;
+}
+
+.htmlEntity {
+    color: #FF0000;
+}
+
+.xmlAttribute {
+    color: #FF0000;
+}
+
+.xmlAttributeQuotes {
+    color: #000000;
+}
+
+.xmlAttributeValue {
+    color: #7F7FFF;
+}
+
+.xmlCDataSection {
+    color: #808080;
+}
+
+.xmlComment {
+    color: #307F30;
+}
+
+.xmlDelimiter {
+    color: #7F7FFF;
+}
+
+.xmlName {
+    color: #CC6C4E;
+}
+
+.className {
+    color: #48D1CC;
+}
+
+.cssSelector {
+    color: #CC6C4E;
+}
+
+.cssPropertyName {
+    color: #FF0000;
+}
+
+.cssPropertyValue {
+    color: #7F7FFF;
+}
+
+.sqlSystemFunction {
+    color: #FF00FF;
+}
+
+.powershellAttribute {
+    color: #B0E0E6;
+}
+
+.powershellOperator {
+    color: #808080;
+}
+
+.powershellType {
+    color: #008080;
+}
+
+.powershellVariable {
+    color: #FF4500;
+}
+
+.type {
+    color: #008080;
+}
+
+.typeVariable {
+    color: #008080;
+    font-style: italic;
+}
+
+.namespace {
+    color: #000080;
+}
+
+.constructor {
+    color: #800080;
+}
+
+.predefined {
+    color: #000080;
+}
+
+.pseudoKeyword {
+    color: #000080;
+}
+
+.stringEscape {
+    color: #808080;
+}
+
+.controlKeyword {
+    color: #7F7FFF;
+}
+
+.number {
+}
+
+.operator {
+}
+
+.delimiter {
+}
+
+.markdownHeader {
+    font-weight: bold;
+}
+
+.markdownCode {
+    color: #008080;
+}
+
+.markdownListItem {
+    font-weight: bold;
+}
+
+.italic {
+    font-style: italic;
+}
+
+.bold {
+    font-weight: bold;
+}
+
+/* Styles for github alerts */
+:root {
+    --color-note: #2f81f7;
+    --color-tip: #3fb950;
+    --color-warning: #d29922;
+    --color-severe: #db6d28;
+    --color-caution: #f85149;
+    --color-important: #a371f7;
+}
+
+.markdown-alert {
+    padding: 0.5rem 1rem;
+    margin-bottom: 16px;
+    color: inherit;
+    border-left: .25em solid #888;
+}
+
+    .markdown-alert > :first-child {
+        margin-top: 0
+    }
+
+    .markdown-alert > :last-child {
+        margin-bottom: 0
+    }
+
+    .markdown-alert .markdown-alert-title {
+        display: flex;
+        font-weight: 500;
+        align-items: center;
+        line-height: 1
+    }
+
+        .markdown-alert .markdown-alert-title svg {
+            margin-right: 0.5rem;
+            display: inline-block;
+            overflow: visible !important;
+            vertical-align: text-bottom;
+            fill: currentColor;
+        }
+
+    .markdown-alert.markdown-alert-note {
+        border-left-color: var(--color-note);
+    }
+
+        .markdown-alert.markdown-alert-note .markdown-alert-title {
+            color: var(--color-note);
+        }
+
+    .markdown-alert.markdown-alert-important {
+        border-left-color: var(--color-important);
+    }
+
+        .markdown-alert.markdown-alert-important .markdown-alert-title {
+            color: var(--color-important);
+        }
+
+    .markdown-alert.markdown-alert-warning {
+        border-left-color: var(--color-warning);
+    }
+
+        .markdown-alert.markdown-alert-warning .markdown-alert-title {
+            color: var(--color-warning);
+        }
+
+    .markdown-alert.markdown-alert-tip {
+        border-left-color: var(--color-tip);
+    }
+
+        .markdown-alert.markdown-alert-tip .markdown-alert-title {
+            color: var(--color-tip);
+        }
+
+    .markdown-alert.markdown-alert-caution {
+        border-left-color: var(--color-caution);
+    }
+
+        .markdown-alert.markdown-alert-caution .markdown-alert-title {
+            color: var(--color-caution);
+        }
+
+/* Outline sidebar */
+body.outline-enabled {
+    display: flex;
+    padding: 0;
+    margin: 0;
+}
+
+.outline-sidebar {
+    width: 220px;
+    min-width: 220px;
+    height: 100vh;
+    overflow-y: auto;
+    border-right: 1px solid #3a3a3a;
+    background-color: #252525;
+    position: sticky;
+    top: 0;
+}
+
+.outline-header {
+    padding: 10px 42px;
+    font-weight: 600;
+    font-size: 13px;
+    color: #999;
+    border-bottom: 1px solid #3a3a3a;
+    position: sticky;
+    top: 0;
+    background-color: #252525;
+    z-index: 1;
+}
+
+.outline-content {
+    padding: 8px 0;
+}
+
+.outline-item {
+    display: block;
+    padding: 4px 12px;
+    font-size: 12px;
+    line-height: 1.4;
+    color: #999;
+    text-decoration: none;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    cursor: pointer;
+    border-left: 2px solid transparent;
+}
+
+.outline-item:hover {
+    color: #ddd;
+    background-color: #333;
+}
+
+.outline-item.active {
+    color: #ddd;
+    background-color: #1a3350;
+    border-left-color: #58a6ff;
+    font-weight: 600;
+}
+
+.outline-l1 { padding-left: 12px; font-weight: 600; font-size: 13px; }
+.outline-l2 { padding-left: 24px; }
+.outline-l3 { padding-left: 36px; }
+.outline-l4 { padding-left: 48px; }
+.outline-l5 { padding-left: 60px; }
+.outline-l6 { padding-left: 72px; }
+
+.outline-main {
+    flex: 1;
+    min-width: 0;
+    padding: 30px;
+}
+
+.outline-toggle {
+    position: fixed;
+    top: 8px;
+    left: 8px;
+    z-index: 10;
+    background: #252525;
+    border: 1px solid #555;
+    border-radius: 4px;
+    padding: 4px 8px;
+    font-size: 14px;
+    cursor: pointer;
+    line-height: 1;
+    color: #999;
+}
+
+.outline-toggle:hover {
+    background: #333;
+}
+
+.outline-sidebar.collapsed {
+    display: none;
+}
+
+                    </style>
+<body>
+<h1>FT-OPERATIONS - running the AI perps desk</h1>
+<p>Every command a user or scheduled task can run against this project. Keep this
+file current whenever a command, switch, port or schedule changes (see
+<code>AGENTS.md</code>).</p>
+<p>All commands run from the repository root in PowerShell 7:</p>
+<pre><code class="language-powershell">Set-Location C:\Users\c_sia\Documents\GitHub\freqtrade
+</code></pre>
+<h2>1. Environment</h2>
+<pre><code class="language-powershell"># Activate the venv (optional; direct .\venv\Scripts\... paths also work)
+.\venv\Scripts\Activate.ps1
+
+# Versions
+.\venv\Scripts\freqtrade.exe --version
+.\venv\Scripts\python.exe --version
+</code></pre>
+<p>Python 3.12.10, Freqtrade 2026.11-dev-a6456ff8d.</p>
+<h2>2. Start the trading bot</h2>
+<pre><code class="language-powershell">.\venv\Scripts\freqtrade.exe trade -c user_data\config.json --strategy DeskStrategy
+</code></pre>
+<p><code>user_data\config.json</code> already sets dry-run, Hyperliquid futures, isolated
+margin, USDC stake, max 4 trades and the 10% tradable balance ratio.</p>
+<h3><code>trade</code> switches available in this version</h3>
+<table>
+<thead>
+<tr>
+<th>Switch</th>
+<th>Meaning</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>-c PATH, --config PATH</code></td>
+<td>Config file. Repeatable. <code>-</code> reads stdin</td>
+</tr>
+<tr>
+<td><code>-s NAME, --strategy NAME</code></td>
+<td>Strategy class name</td>
+</tr>
+<tr>
+<td><code>--strategy-path PATH</code></td>
+<td>Extra strategy lookup path</td>
+</tr>
+<tr>
+<td><code>--recursive-strategy-search</code></td>
+<td>Search strategy subfolders recursively</td>
+</tr>
+<tr>
+<td><code>--userdir PATH</code></td>
+<td>User data directory</td>
+</tr>
+<tr>
+<td><code>-d PATH, --datadir PATH</code></td>
+<td>Historical data directory</td>
+</tr>
+<tr>
+<td><code>--db-url PATH</code></td>
+<td>Trade database URL (default dry-run: <code>sqlite:///tradesv3.dryrun.sqlite</code>)</td>
+</tr>
+<tr>
+<td><code>--dry-run</code></td>
+<td>Force dry-run and strip exchange secrets</td>
+</tr>
+<tr>
+<td><code>--dry-run-wallet AMOUNT</code></td>
+<td>Starting balance for dry-run/backtest</td>
+</tr>
+<tr>
+<td><code>--fee FLOAT</code></td>
+<td>Fee ratio, applied on entry and exit</td>
+</tr>
+<tr>
+<td><code>--logfile FILE</code></td>
+<td>Log destination (<code>syslog</code> and <code>journald</code> are special values)</td>
+</tr>
+<tr>
+<td><code>-v, --verbose</code></td>
+<td>More logging (<code>-vv</code>, <code>-vvv</code>)</td>
+</tr>
+<tr>
+<td><code>--no-color</code></td>
+<td>Disable colored output</td>
+</tr>
+<tr>
+<td><code>--sd-notify</code></td>
+<td>Notify systemd</td>
+</tr>
+</tbody>
+</table>
+<p>Start detached (background) example:</p>
+<pre><code class="language-powershell">Start-Process -FilePath &quot;.\venv\Scripts\freqtrade.exe&quot; `
+  -ArgumentList &quot;trade&quot;,&quot;-c&quot;,&quot;user_data\config.json&quot;,&quot;--strategy&quot;,&quot;DeskStrategy&quot; `
+  -WorkingDirectory (Get-Location)
+</code></pre>
+<p>Stop the bot with Ctrl+C in its terminal. If it was started detached, stop the
+process listening on the REST port (this kills whatever owns port 8080):</p>
+<pre><code class="language-powershell">Get-NetTCPConnection -LocalPort 8080 -State Listen -ErrorAction SilentlyContinue |
+  ForEach-Object { Stop-Process -Id $_.OwningProcess }
+</code></pre>
+<p>Files: log <code>user_data\logs\desk-bot.log</code>, dry-run DB
+<code>tradesv3.dryrun.sqlite</code>, REST API <code>http://127.0.0.1:8080/api/v1</code>.</p>
+<h2>3. Bot status and REST API</h2>
+<pre><code class="language-powershell"># API health
+.\venv\Scripts\python.exe -m desk ping
+
+# Balance and open trades from the running bot
+.\venv\Scripts\python.exe -m desk status
+
+# Recent desk decisions
+.\venv\Scripts\python.exe -m desk journal --limit 20
+
+# Plain-English brief
+.\venv\Scripts\python.exe -m desk report
+.\venv\Scripts\python.exe -m desk report --file user_data\desk\last_review.json
+.\venv\Scripts\python.exe -m desk report --pair BTC/USDC:USDC --side long
+</code></pre>
+<p><code>report</code> with no arguments summarizes the latest cycle in the journal.
+With <code>--pair/--side</code> it runs the review first and saves the result to
+<code>user_data\desk\last_review.json</code>.</p>
+<p>Raw endpoint: <code>http://127.0.0.1:8080/api/v1/ping</code> returns <code>{&quot;status&quot;:&quot;pong&quot;}</code>.
+Credentials are in <code>user_data\config.json</code> (<code>api_server.username</code> / <code>password</code>).</p>
+<h2>4. Desk brain commands</h2>
+<pre><code class="language-powershell"># Scan the whitelist with the scout agent
+.\venv\Scripts\python.exe -m desk scan
+.\venv\Scripts\python.exe -m desk scan --pairs BTC/USDC:USDC ETH/USDC:USDC
+
+# Scan every pair in watchlist.json (42 Hyperliquid perps by default)
+.\venv\Scripts\python.exe -m desk scan --watchlist
+
+# Use another watchlist file (JSON or TXT)
+.\venv\Scripts\python.exe -m desk scan --watchlist --watchlist-file user_data\my_list.json
+
+# One automated pass: refresh candles, scan, review, optionally submit
+.\venv\Scripts\python.exe -m desk cycle --watchlist --refresh
+.\venv\Scripts\python.exe -m desk cycle --watchlist --refresh --submit
+.\venv\Scripts\python.exe -m desk cycle --pairs BTC/USDC:USDC ETH/USDC:USDC --json
+
+# Market-anchored schedule (Pacific time, DST handled)
+.\venv\Scripts\python.exe -m desk schedule --list
+.\venv\Scripts\python.exe -m desk schedule --check
+.\venv\Scripts\python.exe -m desk schedule --run --refresh
+
+# Agent health: probe each desk agent's model, swap offline ones
+.\venv\Scripts\python.exe -m desk agent-check
+.\venv\Scripts\python.exe -m desk agent-check --apply
+.\venv\Scripts\python.exe -m desk agent-check --json
+.\venv\Scripts\python.exe -m desk agent-check --subscribed --apply
+.\venv\Scripts\python.exe -m desk agent-check --openfree --apply
+.\venv\Scripts\python.exe -m desk agent-check --nvidia --apply
+.\venv\Scripts\python.exe -m desk agent-check --mixmodel --apply
+
+# Deterministic backtest of a setup: converts the 1m archive to Freqtrade
+# data, generates a strategy, runs backtesting with fees and funding.
+.\venv\Scripts\python.exe -m desk backtest --pair BTC/USDC:USDC --side long --stop 0.02 --entry-low 47550 --entry-high 47750 --target 48264
+.\venv\Scripts\python.exe -m desk backtest --setup user_data\desk\setup.json
+# Pool the setup geometry across 6 watchlist pairs for a usable sample
+.\venv\Scripts\python.exe -m desk backtest --setup user_data\desk\setup.json --basket 6
+
+# Full review: technician -&gt; book pre-check -&gt; backtester -&gt; sentiment -&gt; committee
+# (drops right after the technician when that side's position slots are full,
+#  the stop is under 0.25 of the 1h ATR, or the first target pays under 1R in
+#  the traded direction (a target on the wrong side of the entry counts too), and
+#  right after the backtest when it has fewer than 30 trades)
+.\venv\Scripts\python.exe -m desk review --pair BTC/USDC:USDC --side long
+.\venv\Scripts\python.exe -m desk review --pair ETH/USDC:USDC --side short
+
+# Submit an approved plan (risk guard sizes it, then calls the REST API)
+.\venv\Scripts\python.exe -m desk submit --pair BTC/USDC:USDC --side long --stop 0.02 --leverage 5 --dry-run
+.\venv\Scripts\python.exe -m desk submit --pair BTC/USDC:USDC --side long --stop 0.02 --leverage 5
+
+# Optional explicit margin cap (the guard only shrinks, never grows)
+.\venv\Scripts\python.exe -m desk submit --pair BTC/USDC:USDC --side long --stop 0.02 --leverage 5 --margin 100
+</code></pre>
+<p><code>submit</code> flags: <code>--pair</code>, <code>--side long|short</code>, <code>--stop</code> (fraction of price),
+<code>--leverage</code> (default 5), <code>--margin</code>, <code>--dry-run</code>.</p>
+<p><code>cycle</code> flags: <code>--pairs</code>, <code>--watchlist</code>, <code>--watchlist-file</code>, <code>--refresh</code>
+(pull fresh candles first), <code>--submit</code> (send agreed setups through the risk
+guard), <code>--max-candidates</code> (default 6), <code>--json</code>. Without <code>--submit</code> it only
+proposes. <code>--submit</code> needs <code>force_entry_enable: true</code> in the bot config (it is
+set now; restart the bot after changing it). A cycle holds
+<code>user_data\desk\cycle.lock</code> for its whole run: a second <code>desk cycle</code> started
+meanwhile exits at once with a <code>skipped</code> journal entry (a lock older than 90
+minutes counts as a crashed run and is replaced).</p>
+<p><code>schedule</code> flags: <code>--list</code> (upcoming windows in Pacific), <code>--check</code> (exit 0
+inside a window), <code>--run</code> (run a cycle inside a window), <code>--days</code>, <code>--submit</code>,
+<code>--refresh</code>, <code>--ensure-agents</code> (probe agent models and swap offline ones
+before the cycle; <code>scripts\run_desk_schedule.ps1</code> already passes it, so every
+scheduled window self-heals first).</p>
+<p><code>backtest</code> flags: <code>--setup</code> (technician JSON file) or <code>--pair</code>, <code>--side</code>,
+<code>--stop</code>, <code>--entry-low</code>, <code>--entry-high</code>, <code>--target</code>; plus <code>--timeframe</code>
+(default <code>auto</code>: 5m when the archive spans 30+ days, 15m at 7+ days, else 1h),
+<code>--basket</code> (default 6: the setup pair plus the most liquid watchlist pairs,
+each re-anchored to the setup's zone/target geometry; 1 = setup pair only),
+<code>--target-r N</code> (experimental: exit at N x the stop distance from the zone
+mid), <code>--fade</code> (experimental: invert the side and mirror the target),
+<code>--fee</code> (default 0.00045), <code>--wallet</code> (default 10000), <code>--timerange</code>,
+<code>--funding-rate</code> (constant hourly override).</p>
+<ul>
+<li>The basket runs every pair in ONE freqtrade invocation, so trades,
+walk-forward and Monte Carlo use the pooled sample (a 6-pair COMP setup gave
+122 trades instead of 1). <code>trades_per_pair</code> in the result shows where they
+came from; the setup pair keeps its exact levels and the siblings only
+borrow the relative geometry.</li>
+<li>Reads the 1m archive, writes Freqtrade data under
+<code>user_data\data\hyperliquid\futures\</code>, generates a strategy under
+<code>user_data\strategies\desk\</code>, and stores results under
+<code>user_data\backtest_results\desk\</code>.</li>
+<li>When the 1m archive is short, it also fetches the latest 5000 candles of the
+requested timeframe directly from Hyperliquid (1h is about 208 days), so a
+recently listed coin still gets a meaningful sample. Archive candles win on
+overlap; if the API fails it falls back to the archive only.</li>
+<li>Funding comes from Hyperliquid hourly funding history, with a constant
+fallback (0.0000125/hour) when the API is unavailable.</li>
+<li>A Hyperliquid 429 during the freqtrade run is retried twice with 30s/90s
+backoff (<code>desk/backtest.py</code>); any other failure raises immediately and
+<code>desk backtest</code> prints a JSON error object instead of a traceback.</li>
+<li>Each result also carries <code>walk_forward</code> (trades split into 4 chronological
+windows: consistency, average expectancy, verdict stable/mixed/fragile) and
+<code>monte_carlo</code> (2000 seeded bootstrap resamples: P(profit), P(ruin), return
+and drawdown percentiles). The committee vetoes when P(profit) is below 60%
+or the walk-forward verdict is fragile.</li>
+</ul>
+<p>Watchlist (<code>watchlist.json</code> in the repo root):</p>
+<ul>
+<li>JSON list, or an object with <code>coins</code>, <code>pairs</code> or <code>watchlist</code>.</li>
+<li>Entries are tickers (<code>ETH</code>) or full pairs (<code>ETH/USDC:USDC</code>); tickers expand
+to <code>&lt;COIN&gt;/USDC:USDC</code>.</li>
+<li><code>--watchlist-file</code> also accepts a TXT file, one entry per line, <code>#</code> comments.</li>
+<li>Pairs with no archived candles appear under <code>skipped</code>; seed them with
+<code>scripts\hl_1m_archive.py</code>.</li>
+<li>Candidates are pre-screened deterministically (archive age &lt;= 25h,
+|24h change| &gt;= 1%, 24h range &gt;= 1.5x ATR, volume &gt; 0). The scout only writes
+thesis and invalidation for that fixed shortlist, so the set is stable across
+runs; <code>passed</code> lists rejected pairs with reasons.</li>
+<li>Each snapshot also carries a 1h regime label (trend_up / trend_down / range)
+computed from the full archive (EMA20 slope, price vs EMA50, ATR%). It is
+context for the scout and technician and does not change the chosen side.</li>
+</ul>
+<p>Desk environment overrides (<code>DESK_</code> variables, all optional):
+<code>DESK_FT_API_URL</code>, <code>DESK_FT_API_USER</code>, <code>DESK_FT_API_PASSWORD</code>,
+<code>DESK_JOURNAL_PATH</code>, <code>DESK_OPENCODE_BIN</code>, <code>DESK_AGENT_TIMEOUT_SEC</code> (default 600),
+<code>DESK_AGENT_ATTEMPT_TIMEOUT_SEC</code> (default 360), <code>DESK_AGENT_MAX_ATTEMPTS</code>
+(default 6), <code>DESK_MAX_LEVERAGE</code>, <code>DESK_MAX_EQUITY_FRACTION</code>,
+<code>DESK_MAX_POSITIONS</code>, <code>DESK_MAX_RISK_PER_TRADE</code>, <code>DESK_MIN_BACKTEST_TRADES</code>
+(default 30), <code>DESK_SUBMIT_ORDERS</code>, <code>DESK_ARCHIVE_SESSIONS</code> (default off; the
+scheduled runner sets it so its agent sessions stay out of the app's session
+lists), <code>DESK_FADE_SETUPS</code> (default on: the technician's setup is mirrored -
+same zone, inverted side and target - because its continuation reads have
+been anti-predictive; set 0 to trade the technician's direction as-is),
+<code>DESK_MAX_DAILY_LOSS</code> (default 0.03: entries lock for the UTC day when
+equity drops that far below the day baseline), <code>DESK_MAX_OPEN_R</code> (default 8)
+and <code>DESK_MAX_CORRELATED_R</code> (default 4) for the residual-R portfolio caps,
+<code>DESK_LOSS_COOLDOWN_MINUTES</code> (default 60: no re-entry on the same pair+side
+after a losing close).</p>
+<p>Agent calls run with <code>--auto</code> (non-denied permissions approved) and fail closed:
+a failed stage is journaled and the review returns a veto instead of crashing.
+Analysis stages (scout, technician, backtest, sentiment, committee) retry on
+the next model in <code>desk/agent_models.json</code> when an attempt times out or
+errors: each attempt is capped by <code>DESK_AGENT_ATTEMPT_TIMEOUT_SEC</code>, up to
+<code>DESK_AGENT_MAX_ATTEMPTS</code> models. The executor is never retried, so a timeout
+can never double-submit an order.</p>
+<p>Every agent call prints a <code>[desk] &lt;stage&gt; -&gt; &lt;agent&gt; via &lt;model&gt; (attempt N)</code>
+line to stderr and titles its session <code>desk &lt;stage&gt; &lt;pair&gt;</code>, so a manual run
+shows progress and its sessions stay visible in the OpenCode sidebar unless
+<code>DESK_ARCHIVE_SESSIONS</code> is on.</p>
+<h3>Desk agent roster (model assignments)</h3>
+<p>Last verified 2026-12-19.</p>
+<table>
+<thead>
+<tr>
+<th>Agent</th>
+<th>Job</th>
+<th>Model</th>
+<th>Defined in</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>desk-scout</code></td>
+<td>thesis + invalidation for each screened candidate</td>
+<td><code>nvidia/poolside/laguna-xs-2.1</code></td>
+<td><code>.opencode/agents/desk-scout.md</code></td>
+</tr>
+<tr>
+<td><code>desk-technician</code></td>
+<td>entry zone, stop, targets</td>
+<td><code>google/gemma-4-26b-a4b-it</code></td>
+<td><code>.opencode/agents/desk-technician.md</code></td>
+</tr>
+<tr>
+<td><code>desk-backtester</code></td>
+<td>runs <code>desk backtest</code>, reports metrics</td>
+<td><code>nvidia/thinkingmachines/inkling-2-mini</code></td>
+<td><code>.opencode/agents/desk-backtester.md</code></td>
+</tr>
+<tr>
+<td><code>desk-sentiment</code></td>
+<td>news + social score (the desk pre-fetches RSS headlines; browser tools only as fallback)</td>
+<td><code>google/gemini-3.5-flash-lite#high</code></td>
+<td><code>.opencode/agents/desk-sentiment.md</code></td>
+</tr>
+<tr>
+<td><code>desk-committee</code></td>
+<td>agree or veto the setup</td>
+<td><code>google/gemma-4-26b-a4b-it</code></td>
+<td><code>.opencode/agents/desk-committee.md</code></td>
+</tr>
+<tr>
+<td><code>desk-executor</code></td>
+<td>submits the approved plan once through the risk guard</td>
+<td><code>google/gemini-3.5-flash-lite#high</code></td>
+<td><code>.opencode/agents/desk-executor.md</code></td>
+</tr>
+</tbody>
+</table>
+<p><code>desk/agent_models.json</code> holds the ordered model preferences. qwen4-35b-a3b
+was removed on 2026-12-19 (about 180s per turn and one masked failure on
+NIM). Free-first lineup: scout on laguna, backtester on inkling, technician
+and committee on Gemini 3 Flash, sentiment and executor on Flash-Lite
+(Google free tier - Flash is ~5 RPM and 20-500 RPD shared per project, RPD
+resets at midnight Pacific, and free-tier prompts are used for training);
+Gemma 4 26B is a scout backup (14,400 RPD tier). Catalog-listed but unusable
+from this install: glm-5.3-flash and step-5-preview (timeouts at 120s and
+180s), gemma-4-31b-it, nemotron-3.5-bolt-e4b, kimi-k3.1-pro. The OpenCode
+free pool (per-model daily caps, resets ~00:00 UTC) and metered Cloudflare
+Workers AI are late fallbacks, and Grok Build (operator subscription) is the
+final fallback on every roster.</p>
+<p>When a model is retired or renamed in OpenCode, the agent call fails and the
+review vetoes (fail-closed) - check <code>user_data\desk\journal.jsonl</code> for the
+error. To replace it: pick an available model from the OpenCode model list,
+edit the <code>model:</code> line in that agent's file, update this table, and re-run a
+review to confirm. Suffixes (<code>#high</code>, <code>#max</code>) are reasoning variants; the model
+must exist with that variant or the call fails.</p>
+<p><code>desk agent-check</code> automates that: it probes the model each agent is using
+now, and only when that model is offline does it walk the ordered preferences
+in <code>desk/agent_models.json</code> and (with <code>--apply</code>) point the agent at the first
+online one. A working model is never replaced, so the check does not ping
+models that are not in active use. It probes each model once per run with one
+retry; the scheduled cycle runs it first, inside the window.</p>
+<h2>5. Hyperliquid candle archive</h2>
+<pre><code class="language-powershell"># Run the archive now for the pair whitelist plus watchlist
+.\venv\Scripts\python.exe scripts\hl_1m_archive.py
+
+# Options
+.\venv\Scripts\python.exe scripts\hl_1m_archive.py --dry-run
+.\venv\Scripts\python.exe scripts\hl_1m_archive.py --self-test
+.\venv\Scripts\python.exe scripts\hl_1m_archive.py --coins BTC,ETH
+
+# Wrapper
+powershell -NoProfile -ExecutionPolicy Bypass -File scripts\hl_1m_archive.ps1
+powershell -NoProfile -ExecutionPolicy Bypass -File scripts\hl_1m_archive.ps1 -DryRun
+</code></pre>
+<p>Data: <code>user_data\data\archive\hyperliquid\1m\{COIN}.parquet</code>, plus
+<code>_manifest.json</code> and <code>_archive.log</code>. Hyperliquid keeps only ~5000 bars, so the
+file grows forward one day at a time; a gap line is permanent.</p>
+<h3>Scheduled task (Desk_HL_1m_Archive)</h3>
+<pre><code class="language-powershell"># Install (daily 04:20, current user, BOT-HOUSE only)
+powershell -ExecutionPolicy Bypass -File scripts\install_hl_1m_archive_task.ps1
+
+# Install with another time
+powershell -ExecutionPolicy Bypass -File scripts\install_hl_1m_archive_task.ps1 -Time 04:20
+
+# Remove
+powershell -ExecutionPolicy Bypass -File scripts\install_hl_1m_archive_task.ps1 -Uninstall
+</code></pre>
+<p>Task management:</p>
+<pre><code class="language-powershell">schtasks /Query /TN &quot;Desk_HL_1m_Archive&quot; /V /FO LIST
+schtasks /Run /TN &quot;Desk_HL_1m_Archive&quot;
+schtasks /End /TN &quot;Desk_HL_1m_Archive&quot;
+schtasks /Delete /TN &quot;Desk_HL_1m_Archive&quot; /F
+</code></pre>
+<h3>Run without a logged-on user (survives reboot)</h3>
+<p>Run these in an elevated PowerShell. <code>StartWhenAvailable</code> is already true, so
+a run missed during a reboot executes when the machine comes back.</p>
+<pre><code class="language-powershell"># Recommended - run as SYSTEM: no password, runs with no user logged on,
+# and has network access for the Hyperliquid API.
+schtasks /Change /TN &quot;Desk_HL_1m_Archive&quot; /RU SYSTEM
+
+# Alternative - run as your account with a stored password
+# (schtasks prompts for the password; it is not written to history).
+schtasks /Change /TN &quot;Desk_HL_1m_Archive&quot; /RU &quot;$env:USERDOMAIN\$env:USERNAME&quot; /RP *
+
+# Verify: Logon Mode should no longer be &quot;Interactive only&quot;.
+schtasks /Query /TN &quot;Desk_HL_1m_Archive&quot; /V /FO LIST
+
+# Revert to interactive-only by re-running the installer.
+powershell -ExecutionPolicy Bypass -File scripts\install_hl_1m_archive_task.ps1
+</code></pre>
+<p>Current install: daily 04:20, status Ready, runs as SYSTEM (schtasks shows
+Logon Mode &quot;Interactive/Background&quot;), so it runs with no user logged on.</p>
+<h3>Desk cycle task (Desk_Cycle)</h3>
+<p>Runs every 15 minutes but starts a cycle only inside a scan window. Windows in
+Pacific time:</p>
+<table>
+<thead>
+<tr>
+<th>Window</th>
+<th>PST</th>
+<th>PDT</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>US pre-open (1h before 09:30 ET)</td>
+<td>Weekdays 05:30</td>
+<td>Weekdays 05:30</td>
+</tr>
+<tr>
+<td>US post-open (1h after US open)</td>
+<td>Weekdays 07:30</td>
+<td>Weekdays 07:30</td>
+</tr>
+<tr>
+<td>Tokyo post-open (1h after 09:00 JST)</td>
+<td>Sun-Thu 17:00</td>
+<td>Sun-Thu 18:00</td>
+</tr>
+<tr>
+<td>Tokyo Monday pre-open</td>
+<td>Sunday 15:00</td>
+<td>Sunday 16:00</td>
+</tr>
+</tbody>
+</table>
+<pre><code class="language-powershell"># Install: check every 15 minutes, current user
+powershell -ExecutionPolicy Bypass -File scripts\install_desk_cycle_task.ps1
+
+# Run with no user logged on (elevated)
+powershell -ExecutionPolicy Bypass -File scripts\install_desk_cycle_task.ps1 -RunAsSystem
+
+# Also submit setups the committee agrees on
+powershell -ExecutionPolicy Bypass -File scripts\install_desk_cycle_task.ps1 -RunAsSystem -Submit
+
+# Options: -EveryMinutes 15 -TaskName Desk_Cycle
+# Remove
+powershell -ExecutionPolicy Bypass -File scripts\install_desk_cycle_task.ps1 -Uninstall
+</code></pre>
+<p>The task runs <code>scripts\run_desk_schedule.ps1</code>, which starts
+<code>desk cycle --watchlist --refresh</code> only when <code>desk schedule --check</code> matches
+(handled in code, DST included). <code>MultipleInstances = IgnoreNew</code> prevents
+overlap. Task management uses the same <code>schtasks /Query|Run|End|Delete /TN &quot;Desk_Cycle&quot;</code> commands as the archive task above.</p>
+<h2>6. Validate and research commands</h2>
+<pre><code class="language-powershell"># Config and market checks
+.\venv\Scripts\freqtrade.exe show-config -c user_data\config.json
+.\venv\Scripts\freqtrade.exe test-pairlist -c user_data\config.json
+.\venv\Scripts\freqtrade.exe list-strategies -c user_data\config.json
+.\venv\Scripts\freqtrade.exe list-exchanges
+.\venv\Scripts\freqtrade.exe list-pairs -c user_data\config.json --quote USDC
+
+# Backtesting (DeskStrategy has no signals; backtest a signal strategy from
+# user_data\strategies\desk\ written by the backtester agent)
+.\venv\Scripts\freqtrade.exe backtesting -c user_data\config.json -s &lt;StrategyName&gt;
+
+# Data availability
+.\venv\Scripts\freqtrade.exe list-data -c user_data\config.json
+
+# Desk brain tests
+.\venv\Scripts\python.exe -m pytest tests\desk -q
+</code></pre>
+<p>Hyperliquid note: the exchange serves only the latest ~5000 candles and
+Freqtrade cannot download older Hyperliquid history. Use the 1m archive for
+backtesting data.</p>
+<h2>7. Secrets</h2>
+<ul>
+<li>Hyperliquid keys: <code>env\.env</code> (gitignored) with <code>HYPERLIQUID_PRIVATE_KEY</code> and
+<code>HYPERLIQUID_ADDRESS</code>.</li>
+<li>Freqtrade reads <code>FREQTRADE__EXCHANGE__PRIVATEKEY</code> and
+<code>FREQTRADE__EXCHANGE__WALLETADDRESS</code>. Map the two names above into those
+variables before a live start. Dry-run needs no exchange keys.</li>
+<li>Never commit keys, <code>.env</code>, or <code>config*.json</code>.</li>
+</ul>
+<h2>8. Dashboard (Streamlit)</h2>
+<p>The desk dashboard lives in <code>dashboard.py</code> and runs on port <strong>8510</strong> (8509 is the
+brk-out-bot dashboard).</p>
+<pre><code class="language-powershell"># Dependencies (already installed in the venv)
+.\venv\Scripts\python.exe -m pip install -r requirements-desk.txt
+
+# Run in a terminal (foreground: logs and errors print here, Ctrl+C to stop)
+.\venv\Scripts\streamlit.exe run dashboard.py --server.port 8510
+</code></pre>
+<h3>Links</h3>
+<ul>
+<li>Desk dashboard (local): <code>http://localhost:8510</code></li>
+<li>Desk dashboard (LAN): <code>http://10.0.0.200:8510</code></li>
+<li>Freqtrade GUI (FreqUI): <code>http://127.0.0.1:8080</code> (installed). Login form:
+Bot Name = any label you like; API URL = the bot address; Username and
+Password = the <code>api_server</code> values in <code>user_data\config.json</code>.</li>
+<li>API health: <code>http://127.0.0.1:8080/api/v1/ping</code></li>
+</ul>
+<p>Open <code>http://localhost:8510</code>. Tabs: Open trades, Closed trades, Desk journal.
+It reads the bot REST API plus <code>user_data\desk\journal.jsonl</code>, auto-refreshes
+every 30 seconds and shows times in Pacific.</p>
+<p>Freqtrade also ships its own GUI (FreqUI). To try it:
+<code>.\venv\Scripts\freqtrade.exe install-ui</code>, then open the bot API server at
+<code>http://127.0.0.1:8080</code> while the bot is running.</p>
+<h3>LAN access (view from another machine)</h3>
+<ul>
+<li>Dashboard: Streamlit listens on all interfaces, so no flag is needed.</li>
+<li>API: <code>api_server.listen_ip_address</code> must be <code>0.0.0.0</code> in
+<code>user_data/config.json</code> (it is now). Restart the bot to apply it.</li>
+<li>Firewall: open an elevated PowerShell once:</li>
+</ul>
+<pre><code class="language-powershell">New-NetFirewallRule -DisplayName &quot;Freqtrade API 8080 (LAN)&quot; -Direction Inbound -Protocol TCP -LocalPort 8080 -Action Allow -Profile Private -RemoteAddress LocalSubnet
+New-NetFirewallRule -DisplayName &quot;Desk Dashboard 8510 (LAN)&quot; -Direction Inbound -Protocol TCP -LocalPort 8510 -Action Allow -Profile Private -RemoteAddress LocalSubnet
+</code></pre>
+<p>Then from the laptop (BOT-HOUSE Wi-Fi is currently 10.0.0.200; check with
+<code>Get-NetIPAddress</code> if it changes):</p>
+<ul>
+<li>Dashboard: <code>http://10.0.0.200:8510</code></li>
+<li>API: <code>http://10.0.0.200:8080/api/v1/ping</code> (user/password in <code>user_data\config.json</code>)</li>
+</ul>
+<p>Keep these LAN-only. Never port-forward them to the internet: the API can place
+orders and the dashboard has no login.</p>
+</body>
+</html>
