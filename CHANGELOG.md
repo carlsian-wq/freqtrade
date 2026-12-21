@@ -1,5 +1,111 @@
 # Changelog
 
+## 2026-12-21 - Target guard measures reward in the traded direction
+
+**Project:** `freqtrade`
+**When:** 2026-12-21 07:58 PST
+**Summary:** The 1R target guard used the absolute distance from entry to target, so a target on the wrong side of the trade looked as good as one on the right side, and the fade's mirror of a sub-1R target passed the guard unchanged. It now uses the signed distance in the traded direction.
+
+**Details:**
+- `desk/orchestrator.py`: the reward is `(entry - target)` for a short and `(target - entry)` for a long. A target on the wrong side gives negative reward and is dropped as `target_too_close`; the fade mirrors the distance, so a sub-1R target is caught on the mirrored setup too.
+- Found on the 07:26 PST cycle: the ZEC short targeted 616.8 against a 628.75 entry with a 2.9% stop, only 0.66R, but the fade flipped it to a long targeting 640.7 and the guard saw the same 0.66R as a pass.
+- Tests: 158 passed (2 new: wrong-side target dropped with negative R, faded sub-1R target dropped). Two existing tests had their short targets on the wrong side and were corrected.
+
+**Verify / operate:**
+- Journal: a wrong-side or sub-1R target shows `skipped` / `target_too_close` with a negative or sub-1 `target_r`.
+- `.\venv\Scripts\python.exe -m pytest tests\desk -q` -> 158 passed.
+
+**Files:** `desk\orchestrator.py`, `tests\desk\test_orchestrator.py`, `FT-OPERATIONS.md`, `CHANGELOG.md`
+
+## 2026-12-21 - --nvidia technician: qwen4-35b-a3b out, super-vl-120b back
+
+**Project:** `freqtrade`
+**When:** 2026-12-21 06:21 PST
+**Summary:** qwen4-35b-a3b blew the 360s attempt cap on its first technician cycle and the stage fell through to Gemini Flash, so the `--nvidia` technician goes back to `nemotron-3.5-super-vl-120b-a12b`.
+
+**Details:**
+- `desk/agent_health.py`: `PROFILES["nvidia"]["desk-technician"]` -> `nvidia/nvidia/nemotron-3.5-super-vl-120b-a12b` (also the committee model). Applied to the live agent file.
+- qwen4-35b-a3b stays out of the roster: removed 2026-12-19 for ~180s turns, retried 2026-12-21, timed out at 360s. It is not a usable technician model on this NIM account.
+- super-vl measured ~127s per candidate in the 16:55 PST cycle - slower than nano-omni but inside the cap, and its setups did not show the broken geometry nano-omni produced.
+- Tests: agent-health suite passed (12).
+
+**Verify / operate:**
+- Next cycle: technician entries should show `nemotron-3.5-super-vl-120b-a12b`.
+- `.\venv\Scripts\python.exe -m desk agent-check --nvidia` shows the plan.
+
+**Files:** `desk\agent_health.py`, `.opencode\agents\desk-technician.md`, `CHANGELOG.md`
+
+## 2026-12-21 - --nvidia technician trial: qwen4-35b-a3b
+
+**Project:** `freqtrade`
+**When:** 2026-12-21 06:07 PST
+**Summary:** The `--nvidia` profile's technician is now `nvidia/qwen/qwen4-35b-a3b` for a trial, replacing `nemotron-3-nano-omni-30b-a3b-reasoning` after three of six technician setups in the 05:25 PST cycle had broken geometry (0.16% stop, target inside the entry zone, target on the wrong side of the trade).
+
+**Details:**
+- `desk/agent_health.py`: `PROFILES["nvidia"]["desk-technician"]` -> `nvidia/qwen/qwen4-35b-a3b`. Applied to the live agent file.
+- Context: qwen4-35b-a3b was removed from the rosters on 2026-12-19 for ~180s turns on NIM, so expect slower technician stages than nano-omni (36-122s). The point of the trial is setup quality, not speed.
+- Revert: set the technician entry back to `nvidia/nvidia/nemotron-3-nano-omni-30b-a3b-reasoning` and run `desk agent-check --nvidia --apply`.
+- Tests: agent-health suite passed (12).
+
+**Verify / operate:**
+- Next cycle: technician journal entries should show `nvidia/qwen/qwen4-35b-a3b`, and the setups' stops and targets should be checked against the snapshot.
+- `.\venv\Scripts\python.exe -m desk agent-check --nvidia` shows the plan.
+
+**Files:** `desk\agent_health.py`, `.opencode\agents\desk-technician.md`, `CHANGELOG.md`
+
+## 2026-12-20 - Roster: Gemini 3.5 Flash-Lite ahead of Gemma 4 on technician and committee
+
+**Project:** `freqtrade`
+**When:** 2026-12-20 19:11 PST
+**Summary:** The technician and committee fallback lists now try `google/gemini-3.5-flash-lite#high` before `google/gemma-4-26b-a4b-it`, so an exhausted OpenCode free pool falls to the fast model instead of Gemma's long reasoning turns.
+
+**Details:**
+- `desk/agent_models.json`: flash-lite inserted at the top of `desk-technician` and `desk-committee`; the comment records why.
+- Trigger: cycle `83d0bccadfaf` (02:34-02:59 UTC) burned the free pool at 02:39 and every retry landed on Gemma, including a 361s technician call that was still discarded for gemini-flash. Flash-Lite answered the same cycle's sentiment calls in 7-44s.
+- This changes the retry order only - the assigned model in each agent file is untouched, and `agent-check` still keeps a working current model.
+- No test change: the roster order is data, not code.
+
+**Verify / operate:**
+- Next cycle after the pool runs out: the journal's `attempts` should show flash-lite before gemma.
+- `.\venv\Scripts\python.exe -m pytest tests\desk -q` -> 156 passed (unchanged).
+
+**Files:** `desk\agent_models.json`, `CHANGELOG.md`
+
+## 2026-12-20 - Handoff archive rebuilt and HANDOFF-NEW-OPERATOR.md refreshed
+
+**Project:** `freqtrade`
+**When:** 2026-12-20 18:37 PST
+**Summary:** Rebuilt `C:\Users\c_sia\Documents\GitHub\desk-handoff-2026-12-13.zip` from the current tree and refreshed the new-operator handoff doc for the current desk (guards, cycle lock, profiles, dashboard theme, 156 tests).
+
+**Details:**
+- Archive contents mirror the previous layout (desk package, docs, tests, scripts, agent files, DeskStrategy, watchlist) and now also include `desk/news.py`, `tests/desk/test_news.py`, `.opencode/commands/desk-trades.md`, `.opencode/skills/desk-trade-analysis/SKILL.md` and `.streamlit/config.toml` - 57 entries, no secrets, no trade DB, no journal or lock file.
+- `HANDOFF-NEW-OPERATOR.md`: pipeline now shows the pre-entry guards and the deterministic execute step; the envelope includes per-side caps, R caps and the daily lock; the model section documents the `agent-check --openfree/--nvidia/--subscribed/--mixmodel` profiles instead of one stale table; new `DESK_*` overrides; dashboard tabs/theme; the cycle lock in the scheduled-cycle section; a 429 troubleshooting row; test counts 63 -> 156.
+- Verified the staging tree programmatically for excluded state before zipping.
+
+**Verify / operate:**
+- Open the zip and check `desk-handoff/HANDOFF-NEW-OPERATOR.md` and `desk-handoff/desk/news.py` exist.
+- `.\venv\Scripts\python.exe -m pytest tests\desk -q` -> 156 passed.
+
+**Files:** `HANDOFF-NEW-OPERATOR.md`, `C:\Users\c_sia\Documents\GitHub\desk-handoff-2026-12-13.zip`
+
+## 2026-12-20 - --nvidia technician back to nano-omni; super-vl kept as slow backup
+
+**Project:** `freqtrade`
+**When:** 2026-12-20 17:36 PST
+**Summary:** The 16:55 PST scheduled cycle spent 12:42 in the technician stage (super-vl-120b, ~127s per candidate), so `--nvidia` puts the technician back on `nemotron-3-nano-omni-30b-a3b-reasoning`. super-vl stays on the committee and is now the last NVIDIA backup in the technician roster.
+
+**Details:**
+- `desk/agent_health.py`: `PROFILES["nvidia"]["desk-technician"]` -> `nvidia/nvidia/nemotron-3-nano-omni-30b-a3b-reasoning`; committee keeps `nvidia/nvidia/nemotron-3.5-super-vl-120b-a12b`.
+- `desk/agent_models.json`: added `nvidia/nvidia/nemotron-3.5-super-vl-120b-a12b` late in `desk-technician` (after the opencode free models, before Grok). The comment marks it as known-working but slow (~2x nano-omni per call).
+- Why: cycle `77585654481c` took 16:31 total with 12:42 in the technician; nano-omni measured 29-109s per candidate versus ~127s for super-vl.
+- Applied to the live agent files. Tests: 156 passed.
+
+**Verify / operate:**
+- `.\venv\Scripts\python.exe -m desk agent-check --nvidia` shows the plan; `--apply` writes it.
+- The technician chain is now nano-omni first, super-vl near the end, Grok last.
+
+**Files:** `desk\agent_health.py`, `desk\agent_models.json`, `CHANGELOG.md`
+
 ## 2026-12-20 - Cycle lock, backtest 429 retry, failed backtests journaled as errors
 
 **Project:** `freqtrade`

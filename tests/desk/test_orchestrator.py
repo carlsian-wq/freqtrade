@@ -549,7 +549,7 @@ def test_review_drops_first_target_under_one_r(tmp_path, monkeypatch):
             "desk-technician": (
                 '{"pair": "BTC/USDC:USDC", "side": "short", "valid": true, '
                 '"entry_zone": [99.0, 101.0], "stop_distance": 0.01, '
-                '"targets": [100.5], "rationale": "test"}'
+                '"targets": [99.5], "rationale": "test"}'
             ),
         }
     )
@@ -565,6 +565,59 @@ def test_review_drops_first_target_under_one_r(tmp_path, monkeypatch):
     assert "0.50R" in skipped[0]["payload"]["reason"]
 
 
+def test_review_drops_target_on_the_wrong_side_of_the_entry(tmp_path, monkeypatch):
+    monkeypatch.setattr(Orchestrator, "_model_chain", lambda self, agent: ["model/only"])
+    monkeypatch.setattr(
+        "desk.orchestrator.snapshot",
+        lambda pair: {"pair": pair, "last": 100.0, "atr": 2.0},
+    )
+    journal = DecisionJournal(tmp_path / "journal.jsonl")
+    runner = StubRunner(
+        {
+            "desk-technician": (
+                '{"pair": "BTC/USDC:USDC", "side": "short", "valid": true, '
+                '"entry_zone": [99.0, 101.0], "stop_distance": 0.01, '
+                '"targets": [103.0], "rationale": "test"}'
+            ),
+        }
+    )
+    desk = Orchestrator(config=DeskConfig(fade_setups=False), journal=journal, runner=runner)
+
+    result = desk.review("BTC/USDC:USDC", "short")
+
+    assert result["stage"] == "pre_entry"
+    skipped = [e for e in journal.read() if e["stage"] == "skipped"]
+    assert skipped and skipped[0]["status"] == "target_too_close"
+    assert skipped[0]["payload"]["target_r"] < 0
+
+
+def test_review_drops_a_faded_setup_whose_target_pays_under_one_r(tmp_path, monkeypatch):
+    # The fade mirrors the target, so the distance is unchanged and a sub-1R
+    # target must still be caught (the ZEC short, 2026-12-21).
+    monkeypatch.setattr(Orchestrator, "_model_chain", lambda self, agent: ["model/only"])
+    monkeypatch.setattr(
+        "desk.orchestrator.snapshot",
+        lambda pair: {"pair": pair, "last": 100.0, "atr": 2.0},
+    )
+    journal = DecisionJournal(tmp_path / "journal.jsonl")
+    runner = StubRunner(
+        {
+            "desk-technician": (
+                '{"pair": "BTC/USDC:USDC", "side": "short", "valid": true, '
+                '"entry_zone": [99.0, 101.0], "stop_distance": 0.01, '
+                '"targets": [99.5], "rationale": "test"}'
+            ),
+        }
+    )
+    desk = Orchestrator(config=DeskConfig(fade_setups=True), journal=journal, runner=runner)
+
+    result = desk.review("BTC/USDC:USDC", "short")
+
+    assert result["stage"] == "pre_entry"
+    skipped = [e for e in journal.read() if e["stage"] == "skipped"]
+    assert skipped and skipped[0]["status"] == "target_too_close"
+
+
 def test_review_keeps_first_target_over_one_r(tmp_path, monkeypatch):
     monkeypatch.setattr(Orchestrator, "_model_chain", lambda self, agent: ["model/only"])
     monkeypatch.setattr(
@@ -577,7 +630,7 @@ def test_review_keeps_first_target_over_one_r(tmp_path, monkeypatch):
             "desk-technician": (
                 '{"pair": "BTC/USDC:USDC", "side": "short", "valid": true, '
                 '"entry_zone": [99.0, 101.0], "stop_distance": 0.01, '
-                '"targets": [102.0], "rationale": "test"}'
+                '"targets": [98.0], "rationale": "test"}'
             ),
             "desk-backtester": '{"trades": 40, "expectancy": 0.001}',
             "desk-sentiment": '{"score": 0.0, "summary": "none"}',
@@ -637,7 +690,7 @@ def test_review_reports_a_failed_backtest_as_error(tmp_path, monkeypatch):
             "desk-technician": (
                 '{"pair": "BTC/USDC:USDC", "side": "short", "valid": true, '
                 '"entry_zone": [99.0, 101.0], "stop_distance": 0.01, '
-                '"targets": [102.0], "rationale": "test"}'
+                '"targets": [98.0], "rationale": "test"}'
             ),
             "desk-backtester": '{"error": "freqtrade backtesting failed: 429 Too Many Requests"}',
         }

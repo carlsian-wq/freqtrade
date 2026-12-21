@@ -136,7 +136,8 @@ Credentials are in `user_data\config.json` (`api_server.username` / `password`).
 
 # Full review: technician -> book pre-check -> backtester -> sentiment -> committee
 # (drops right after the technician when that side's position slots are full,
-#  the stop is under 0.25 of the 1h ATR, or the first target is under 1R, and
+#  the stop is under 0.25 of the 1h ATR, or the first target pays under 1R in
+#  the traded direction (a target on the wrong side of the entry counts too), and
 #  right after the backtest when it has fewer than 30 trades)
 .\venv\Scripts\python.exe -m desk review --pair BTC/USDC:USDC --side long
 .\venv\Scripts\python.exe -m desk review --pair ETH/USDC:USDC --side short

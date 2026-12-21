@@ -377,10 +377,13 @@ class Orchestrator:
                     "cycle_id": cycle_id, "decision": "veto", "stage": "pre_entry",
                     "drop_reason": reason,
                 }
-        # Reward guard: the first target must pay at least the risk it takes.
+        # Reward guard: the first target must pay at least the risk it takes,
+        # in the traded direction. A target on the wrong side of the entry is
+        # negative reward, not a free pass - abs() would hide it, and the fade
+        # mirrors the distance so it must be caught on the raw setup too.
         if reference > 0 and stop_probe > 0 and targets:
             risk_price = stop_probe * reference
-            reward_price = abs(targets[0] - reference)
+            reward_price = (reference - targets[0]) if side == "short" else (targets[0] - reference)
             target_r = reward_price / risk_price if risk_price else 0.0
             if target_r < MIN_TARGET_R:
                 reason = (

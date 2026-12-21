@@ -42,12 +42,18 @@ An AI-assisted crypto perpetuals trading desk on top of
   closed trades and the decision journal.
 
 Agent pipeline per candidate pair: **scout** (thesis) -> **technician**
-(entry/stop/targets) -> **backtester** (deterministic Freqtrade backtest) ->
-**sentiment** (news/social score) -> **committee** (agree or veto) ->
-**executor** (place the order through the risk guard).
+(entry/stop/targets) -> deterministic pre-entry guards (side-slot cap, stop
+under 0.25 ATR, first target under 1R, mark already through the stop) ->
+**backtester** (deterministic Freqtrade backtest) -> **sentiment**
+(news/social score over headlines the desk pre-fetches) -> **committee**
+(agree or veto) -> risk guard -> **execute** (submits through the Freqtrade
+REST API; deterministic and never retried). The technician's setup is faded
+(side mirrored) when `DESK_FADE_SETUPS` is on, which is the default.
 
-Risk envelope (hard-coded defaults in `desk/risk.py`): max 5x leverage, max
-10% of equity as total margin, max 4 open positions, max 2.5% risk per trade.
+Risk envelope (defaults in `desk/risk.py`): max 5x leverage, max 10% of
+equity as total margin, max 4 open positions (max 2 per side), max 2.5%
+risk per trade, max 8R open and 4R per side as residual portfolio risk, plus
+a 3% daily-loss lock.
 
 ---
 
@@ -96,17 +102,20 @@ exist:
 
 | Path | What it is |
 |------|------------|
-| `desk/` | The brain package (config, risk, journal, ft_api, market, screen, agent_runner, orchestrator, backtest, report, schedule, watchlist) |
-| `user_data/strategies/DeskStrategy.py` | Inert signal layer: no entries/exits of its own, 5x cap, -10% guard stop, per-trade stop from the entry tag |
+| `desk/` | The brain package (config, risk, journal, ft_api, market, news, screen, agent_runner, orchestrator, backtest, report, schedule, watchlist, state, agent_health) |
+| `user_data/strategies/DeskStrategy.py` | Inert signal layer: no entries/exits of its own, 5x cap, -10% guard stop, R-based management (time stops, ATR trail, 1R scale-out), per-trade stop from the entry tag |
 | `.opencode/agents/desk-scout.md` | Agent definitions (6 files) |
 | `.opencode/agents/desk-technician.md` | |
 | `.opencode/agents/desk-backtester.md` | |
 | `.opencode/agents/desk-sentiment.md` | |
 | `.opencode/agents/desk-committee.md` | |
 | `.opencode/agents/desk-executor.md` | |
+| `.opencode/commands/desk-trades.md` | `/desk-trades` slash command (closed-trade review) |
+| `.opencode/skills/desk-trade-analysis/SKILL.md` | Report-only trade-review skill the command loads |
 | `scripts/hl_1m_archive.py` (+ `.ps1`, installer) | 1-minute Hyperliquid candle archive |
 | `scripts/run_desk_cycle.ps1`, `run_desk_schedule.ps1`, `install_desk_cycle_task.ps1` | Scheduled-cycle helpers (optional) |
 | `dashboard.py`, `requirements-desk.txt` | Streamlit dashboard |
+| `.streamlit/config.toml` | Dashboard theme: 20px base font, dark pinned |
 | `watchlist.json` | 42 Hyperliquid perps |
 | `FT-OPERATIONS.md`, `STARTUP.md`, `AGENTS.md`, `CHANGELOG.md` | Docs and project rules |
 
@@ -146,7 +155,7 @@ Verify - the desk test suite must pass:
 .\venv\Scripts\python.exe -m pytest tests\desk -q
 ```
 
-Expected: `63 passed` (a warning is normal). If any fail, stop and report the
+Expected: `156 passed` (a warning is normal). If any fail, stop and report the
 failing test before continuing.
 
 Also check: `.\venv\Scripts\freqtrade.exe --version`.
@@ -159,20 +168,31 @@ The six desk agents live in `.opencode/agents/` and are picked up
 automatically when OpenCode runs from the repo root (OpenCode reads the
 project `AGENTS.md` too - that is what gives the agent the project rules).
 
-Current model assignments (the `model:` line in each file):
+Each agent's model is the `model:` line in its file, and the ordered fallbacks
+live in `desk/agent_models.json`. Whole-roster profiles are one command:
+
+```powershell
+.\venv\Scripts\python.exe -m desk agent-check --openfree     # free OpenCode pool
+.\venv\Scripts\python.exe -m desk agent-check --nvidia      # NVIDIA NIM free tier
+.\venv\Scripts\python.exe -m desk agent-check --subscribed  # Grok Build subscription
+.\venv\Scripts\python.exe -m desk agent-check --mixmodel    # first roster preference
+# add --apply to write; without it, it only reports
+```
+
+Example assignment with the free OpenCode pool (what a fresh install can use):
 
 | Agent | Model |
 |-------|-------|
-| `desk-scout` | `opencode/deepseek-v4.1-flash-free#high` |
-| `desk-technician` | `opencode/deepseek-v4.1-flash-free#high` |
+| `desk-scout` | `opencode/nemotron-3.5-lightning-free` |
+| `desk-technician` | `opencode/muse-ember-1.1-free#max` |
 | `desk-backtester` | `opencode/subq-savant-1.4-free#max` |
-| `desk-sentiment` | `opencode/mimo-v2.6-flash-free` |
-| `desk-committee` | `opencode/muse-ember-1.1-free#max` |
+| `desk-sentiment` | `opencode/muse-ember-1.1-free#max` |
+| `desk-committee` | `opencode/subq-savant-1.4-free#max` |
 | `desk-executor` | `opencode/nemotron-3.5-lightning-free` |
 
-All are free models on the `opencode` provider. If one is not available in her
-account, pick the closest free model, edit that agent's `model:` line, and
-update the roster table in `FT-OPERATIONS.md` (section 4) to match.
+If one is not available in her account, pick the closest free model, edit that
+agent's `model:` line, and update the roster table in `FT-OPERATIONS.md`
+(section 4) to match.
 
 Verify: `opencode models` lists the chosen models, and
 
@@ -196,6 +216,12 @@ Optional `DESK_*` environment overrides (defaults work on a standard install):
 | `DESK_OPENCODE_BIN` | OpenCode executable if not on PATH |
 | `DESK_AGENT_TIMEOUT_SEC` | Per-agent timeout (default 600) |
 | `DESK_MAX_LEVERAGE` / `DESK_MAX_EQUITY_FRACTION` / `DESK_MAX_POSITIONS` / `DESK_MAX_RISK_PER_TRADE` | Risk envelope overrides |
+| `DESK_FADE_SETUPS` | 0 trades the technician's own side instead of the faded side |
+| `DESK_AGENT_ATTEMPT_TIMEOUT_SEC` / `DESK_AGENT_MAX_ATTEMPTS` | Per-attempt cap (default 360) and max models tried per stage (6) |
+| `DESK_MAX_DAILY_LOSS` | Daily-loss lock as a fraction of equity (default 0.03) |
+| `DESK_MAX_OPEN_R` / `DESK_MAX_CORRELATED_R` | Residual-R portfolio caps (default 8 / 4) |
+| `DESK_LOSS_COOLDOWN_MINUTES` | No re-entry on a pair+side after a losing close (default 60) |
+| `DESK_MIN_BACKTEST_TRADES` | Committee sample bar (default 30) |
 | `DESK_SUBMIT_ORDERS` | Force allowing/blocking order submission |
 
 ---
@@ -333,9 +359,10 @@ journal entry per stage.
 .\venv\Scripts\streamlit.exe run dashboard.py --server.port 8510
 ```
 
-Open `http://localhost:8510`. Tabs: Open trades, Closed trades, Desk journal.
-It reads the bot REST API plus `user_data/desk/journal.jsonl` and refreshes
-every 30 seconds.
+Open `http://localhost:8510`. Tabs: Open trades, Closed trades, Desk journal,
+Agents. It reads the bot REST API plus `user_data/desk/journal.jsonl` and
+refreshes every 30 seconds. Fonts and colors come from `.streamlit/config.toml`
+(20px base font, dark theme pinned).
 
 ---
 
@@ -346,9 +373,15 @@ registers `Desk_Cycle` to run every 15 minutes, gated to the market-anchored
 windows. It needs an elevated PowerShell. Run it under **her user account**,
 not SYSTEM, if the sentiment agent should be able to reach her browser.
 
-Sentiment note: the sentiment agent reaches X/news through the browser tools
-when a browser MCP is configured; without one it returns a neutral score. That
-is fine for paper trading - do not block setup on it.
+A cycle holds `user_data\desk\cycle.lock` for its whole run, so a second
+cycle (scheduled or manual) started meanwhile exits immediately with a
+`skipped` journal entry instead of doubling Hyperliquid traffic (a lock older
+than 90 minutes is treated as a crashed run and replaced).
+
+Sentiment note: the desk fetches RSS headlines itself and hands them to the
+sentiment agent; the agent reaches X/news through browser tools only as a
+fallback when a browser MCP is configured. Without one it scores what it was
+given. That is fine for paper trading - do not block setup on it.
 
 ---
 
@@ -379,12 +412,13 @@ is fine for paper trading - do not block setup on it.
 | Sentiment always neutral | No browser MCP / web search available - expected |
 | Committee always vetoes | Expected with a small archive; it needs >= 30 backtest trades |
 | Two `python.exe` in Task Manager | Normal on Windows: the venv launcher plus its child worker is ONE process tree |
+| Backtest fails: `429 Too Many Requests` on `api.hyperliquid.xyz/info` | Hyperliquid rate limit shared per IP - the desk retries twice with backoff and the cycle lock stops overlapping cycles; if it persists, wait a minute and rerun |
 
 ---
 
 ## 15. Definition of done
 
-- [ ] `pytest tests\desk -q` -> 63 passed
+- [ ] `pytest tests\desk -q` -> 156 passed
 - [ ] `freqtrade --version` works, `DeskStrategy` loads
       (`freqtrade list-strategies -c user_data\config.json`)
 - [ ] Bot runs in dry-run, `desk ping` -> pong
