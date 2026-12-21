@@ -11,7 +11,7 @@ tags:
   - backtest
 lifecycle: permanent
 createdAt: '2026-12-20T23:28:47.454Z'
-updatedAt: '2026-12-20T23:28:49.180Z'
+updatedAt: '2026-12-21T16:02:20.684Z'
 role: reference
 alwaysLoad: false
 project: github-com-carlsian-wq-freqtrade
@@ -22,6 +22,8 @@ relatedTo:
   - id: desk-agent-timeout-overlap-shared-opencode-service-keeps-gen-78fe9359
     type: related-to
   - id: freqtrade-ai-perps-desk-build-state-b2b3ed4d
+    type: related-to
+  - id: target-guard-measures-reward-in-the-traded-direction-not-abs-35b8a061
     type: related-to
 memoryVersion: 1
 ---

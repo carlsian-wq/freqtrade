@@ -8,11 +8,14 @@ tags:
   - fade
 lifecycle: permanent
 createdAt: '2026-12-21T16:02:20.060Z'
-updatedAt: '2026-12-21T16:02:20.060Z'
+updatedAt: '2026-12-21T16:02:20.684Z'
 role: reference
 alwaysLoad: false
 project: github-com-carlsian-wq-freqtrade
 projectName: freqtrade
+relatedTo:
+  - id: desk-cycle-concurrency-and-hyperliquid-429s-cycle-lock-backt-9469a265
+    type: related-to
 memoryVersion: 1
 ---
 # Target guard: signed reward, not absolute distance (2026-12-21)
