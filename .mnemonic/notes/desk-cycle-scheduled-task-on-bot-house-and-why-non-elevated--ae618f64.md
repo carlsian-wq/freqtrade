@@ -8,13 +8,15 @@ tags:
   - bot-house
 lifecycle: permanent
 createdAt: '2026-12-22T16:55:17.713Z'
-updatedAt: '2026-12-22T16:55:18.325Z'
+updatedAt: '2026-12-22T16:55:18.870Z'
 role: reference
 alwaysLoad: false
 project: github-com-carlsian-wq-freqtrade
 projectName: freqtrade
 relatedTo:
   - id: desk-cycle-concurrency-and-hyperliquid-429s-cycle-lock-backt-9469a265
+    type: related-to
+  - id: freqtrade-ai-perps-desk-build-state-b2b3ed4d
     type: related-to
 memoryVersion: 1
 ---
