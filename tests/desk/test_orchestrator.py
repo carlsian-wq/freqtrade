@@ -659,6 +659,41 @@ def test_cycle_skips_when_another_cycle_holds_the_lock(tmp_path):
     assert entries[-1]["status"] == "skipped"
 
 
+def test_cycle_skip_names_the_manual_lock_holder(tmp_path):
+    journal = DecisionJournal(tmp_path / "journal.jsonl")
+    (tmp_path / "cycle.lock").write_text(
+        '{"pid": 4242, "source": "manual", "ts": "2026-12-22T15:25:00+00:00"}',
+        encoding="utf-8",
+    )
+    desk = Orchestrator(config=DeskConfig(), journal=journal, runner=StubRunner({}))
+
+    result = desk.cycle(["BTC/USDC:USDC"])
+
+    assert "manual" in result["skipped"]
+    assert "4242" in result["skipped"]
+
+
+def test_cycle_start_records_the_run_source(tmp_path, monkeypatch):
+    monkeypatch.setenv("DESK_RUN_SOURCE", "scheduled")
+    monkeypatch.setattr("desk.orchestrator.has_archive", lambda pair: True)
+    monkeypatch.setattr(
+        "desk.orchestrator.screen_pairs", lambda pairs: _screen_result()
+    )
+    journal = DecisionJournal(tmp_path / "journal.jsonl")
+    desk = Orchestrator(
+        config=DeskConfig(),
+        journal=journal,
+        runner=StubRunner({"desk-scout": '{"candidates": []}'}),
+    )
+
+    desk.cycle(["BTC/USDC:USDC"])
+
+    starts = [
+        e for e in journal.read() if e["stage"] == "cycle" and e["status"] == "start"
+    ]
+    assert starts and starts[0]["payload"]["source"] == "scheduled"
+
+
 def test_cycle_replaces_a_stale_lock(tmp_path, monkeypatch):
     monkeypatch.setattr("desk.orchestrator.has_archive", lambda pair: True)
     monkeypatch.setattr(

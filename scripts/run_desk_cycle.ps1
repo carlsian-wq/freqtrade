@@ -18,6 +18,8 @@ if (-not (Test-Path $Python)) {
 }
 
 Set-Location $ProjectRoot
+# Journal the cycle as scheduled so it is distinguishable from a manual run.
+$env:DESK_RUN_SOURCE = "scheduled"
 $argList = @("-m", "desk", "cycle", "--watchlist", "--refresh")
 if ($Submit) { $argList += "--submit" }
 if ($Json) { $argList += "--json" }

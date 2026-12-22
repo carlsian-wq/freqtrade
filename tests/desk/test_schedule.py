@@ -2,6 +2,7 @@
 
 from datetime import datetime, timezone
 
+from desk.config import DeskConfig
 from desk.schedule import match_scan, upcoming_events
 
 
@@ -55,3 +56,35 @@ def test_upcoming_events_sorted():
     assert all(
         events[i].when_utc <= events[i + 1].when_utc for i in range(len(events) - 1)
     )
+
+
+def test_wait_for_lock_returns_true_when_free(monkeypatch):
+    from desk import __main__ as cli
+
+    monkeypatch.setattr(cli, "_cycle_locked", lambda config: False)
+    assert cli._wait_for_lock(DeskConfig()) is True
+
+
+def test_wait_for_lock_gives_up_when_window_closes(monkeypatch):
+    from desk import __main__ as cli
+
+    monkeypatch.setattr(cli, "_cycle_locked", lambda config: True)
+    monkeypatch.setattr(cli, "match_scan", lambda now: None)
+    assert cli._wait_for_lock(DeskConfig()) is False
+
+
+def test_wait_for_lock_sleeps_until_the_lock_frees(monkeypatch):
+    from desk import __main__ as cli
+
+    state = {"locked": True}
+    sleeps: list[int] = []
+
+    def sleep(seconds: int) -> None:
+        sleeps.append(seconds)
+        state["locked"] = False
+
+    monkeypatch.setattr(cli, "_cycle_locked", lambda config: state["locked"])
+    monkeypatch.setattr(cli, "match_scan", lambda now: object())
+
+    assert cli._wait_for_lock(DeskConfig(), sleep=sleep) is True
+    assert sleeps == [cli.CYCLE_RETRY_SEC]

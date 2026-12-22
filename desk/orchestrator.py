@@ -799,7 +799,12 @@ class Orchestrator:
         """
         lock = self._cycle_lock()
         if lock is None:
-            reason = "another desk cycle is running (cycle.lock held)"
+            holder = self._lock_holder_text()
+            reason = (
+                f"another desk cycle is running ({holder})"
+                if holder
+                else "another desk cycle is running (cycle.lock held)"
+            )
             self.journal.append(
                 cycle_id=new_cycle_id(), stage="cycle", status="skipped",
                 payload={"reason": reason},
@@ -825,7 +830,11 @@ class Orchestrator:
         lock = Path(self.journal.path).parent / "cycle.lock"
         lock.parent.mkdir(parents=True, exist_ok=True)
         payload = json.dumps(
-            {"pid": os.getpid(), "ts": datetime.now(timezone.utc).isoformat()}
+            {
+                "pid": os.getpid(),
+                "ts": datetime.now(timezone.utc).isoformat(),
+                "source": self.run_source(),
+            }
         )
         for _ in range(2):
             try:
@@ -847,6 +856,30 @@ class Orchestrator:
             return lock
         return None
 
+    @staticmethod
+    def run_source() -> str:
+        """Who started this process: 'scheduled' from the runner scripts, else 'manual'."""
+        return os.environ.get("DESK_RUN_SOURCE", "manual")
+
+    def _lock_holder_text(self) -> str:
+        """Describe the live lock holder for the skip reason (best effort)."""
+        lock = Path(self.journal.path).parent / "cycle.lock"
+        try:
+            holder = json.loads(lock.read_text(encoding="utf-8"))
+        except (OSError, ValueError):
+            return ""
+        if not isinstance(holder, dict):
+            return ""
+        parts = [str(holder.get("source") or "unknown")]
+        if holder.get("pid"):
+            parts.append(f"pid {holder['pid']}")
+        try:
+            started = datetime.fromisoformat(str(holder.get("ts"))).astimezone()
+            parts.append(f"started {started:%H:%M} local")
+        except ValueError:
+            pass
+        return ", ".join(parts)
+
     def _cycle(
         self,
         pairs: list[str],
@@ -863,6 +896,7 @@ class Orchestrator:
             stage="cycle",
             status="start",
             payload={
+                "source": self.run_source(),
                 "max_candidates": max_candidates,
                 "fade_setups": self.config.fade_setups,
                 "min_backtest_trades": self.config.min_backtest_trades,

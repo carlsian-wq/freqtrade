@@ -160,10 +160,16 @@ proposes. `--submit` needs `force_entry_enable: true` in the bot config (it is
 set now; restart the bot after changing it). A cycle holds
 `user_data\desk\cycle.lock` for its whole run: a second `desk cycle` started
 meanwhile exits at once with a `skipped` journal entry (a lock older than 90
-minutes counts as a crashed run and is replaced).
+minutes counts as a crashed run and is replaced). The lock records the
+holder's pid, start time and source, and `cycle/start` records the same
+`source` - `scheduled` when started by `run_desk_schedule.ps1` or
+`run_desk_cycle.ps1`, `manual` for a hand-run `desk cycle` - so a skipped
+entry names the run that held it.
 
 `schedule` flags: `--list` (upcoming windows in Pacific), `--check` (exit 0
-inside a window), `--run` (run a cycle inside a window), `--days`, `--submit`,
+inside a window), `--run` (run a cycle inside a window - waits out a cycle
+that still holds the lock and retries while the window stays open),
+`--days`, `--submit`,
 `--refresh`, `--ensure-agents` (probe agent models and swap offline ones
 before the cycle; `scripts\run_desk_schedule.ps1` already passes it, so every
 scheduled window self-heals first).

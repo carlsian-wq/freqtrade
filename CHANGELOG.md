@@ -1,5 +1,63 @@
 # Changelog
 
+## 2026-12-22 - Correction: the Desk_Cycle scheduled task DOES exist
+
+**Project:** `freqtrade`
+**When:** 2026-12-22 08:52 PST
+**Summary:** Two earlier entries today said no Desk_Cycle task exists on BOT-HOUSE. That was wrong: a non-elevated query silently omitted it, and the elevated query plus the Task Scheduler GUI show it. It is registered as `\Desk_Cycle` since 2026-12-13.
+
+**Details:**
+- `schtasks /Query /TN "Desk_Cycle" /V /FO LIST` (elevated): runs as `c_sia`, every 15 minutes, action `powershell.exe -NoProfile -ExecutionPolicy Bypass -File ...\scripts\run_desk_schedule.ps1 -Submit`, Interactive/Background logon, 3h limit.
+- Why the searches missed it: `schtasks /Query` and `Get-ScheduledTask` in the non-elevated session did not list it (its security descriptor hides it there); the GUI summary and the elevated query do show it. Lesson: verify task existence from an elevated shell or the GUI, not a non-elevated CLI.
+- This explains the 05:30 kickoff and the 07:22-07:25 attempt: the latter hit the 07:30 window while a manual terminal run held the cycle lock.
+- The fixes made earlier today (window wait/retry in `desk schedule --run`, source logging, cycle lock) apply to this task as installed - no reinstall needed.
+- Note: the task runs with `-Submit`, so scheduled cycles can submit agreed orders.
+
+**Verify / operate:**
+- Elevated: `schtasks /Query /TN "Desk_Cycle" /V /FO LIST` (look for `Task To Run` and `Repeat: Every: 15 Minute(s)`).
+- GUI: `taskschd.msc` -> Task Scheduler Library -> Desk_Cycle -> Triggers / Actions tabs.
+
+**Files:** `CHANGELOG.md`
+
+## 2026-12-22 - Cycle source logged: scheduled vs manual runs
+
+**Project:** `freqtrade`
+**When:** 2026-12-22 08:06 PST
+**Summary:** A desk cycle now records whether it was started by the scheduled runner or by hand, and a skipped cycle names the run that held the lock - so an overlap like the lost 07:30 window is readable from the journal instead of a mystery.
+
+**Details:**
+- `desk/orchestrator.py`: `run_source()` reads `DESK_RUN_SOURCE` (default `manual`); the lock file payload gains `source`, `cycle/start` payload gains `source`, and the skip reason becomes "another desk cycle is running (manual, pid 4242, started 07:25 local)" when the holder is readable.
+- `scripts/run_desk_schedule.ps1` and `scripts/run_desk_cycle.ps1` set `DESK_RUN_SOURCE=scheduled` before invoking the desk.
+- Context: the 07:30 window was lost because a manual terminal run held the lock; nothing in the journal said so. The operator confirmed the manual run.
+- Also confirmed while investigating: no Desk_Cycle scheduled task exists on BOT-HOUSE (searched by task name and by task action); only Desk_HL_1m_Archive runs any desk script, so the "normal scheduled runs" are not Task Scheduler on this machine.
+- Tests: 163 passed (2 new: skip names the manual holder, start records the source).
+
+**Verify / operate:**
+- Next manual run: `cycle/start` payload has `"source": "manual"`; a concurrent scheduled tick's skip entry names it.
+- `.\venv\Scripts\python.exe -m pytest tests\desk -q` -> 163 passed.
+
+**Files:** `desk\orchestrator.py`, `scripts\run_desk_schedule.ps1`, `scripts\run_desk_cycle.ps1`, `tests\desk\test_orchestrator.py`, `FT-OPERATIONS.md`, `CHANGELOG.md`
+
+## 2026-12-22 - 07:30 window lost to a running cycle; runner now waits and retries
+
+**Project:** `freqtrade`
+**When:** 2026-12-22 07:51 PST
+**Summary:** The 07:30 PST US post-open window produced no cycle. The only in-window tick (07:25) found the previous 26-minute cycle still holding the cycle lock, and the runner both crashed on the skip result and gave up; the next tick (07:40) was outside the window. `desk schedule --run` now waits for the running cycle and retries while the window is open.
+
+**Details:**
+- Evidence: cycle `12d0659a90c0` ran 14:59:32-15:26:04 UTC; at 15:25:25 UTC a second runner did `agent_health` then journaled `cycle/skipped (another desk cycle is running)`; nothing ran in the 15:30-15:37:30 window (the schedule matches within `TOLERANCE_MINUTES` = 7.5 of each event).
+- Crash: the skipped result is `{"skipped": ..., "results": []}`, but the CLI printed `result["scanned"]` and raised KeyError, so the tick died instead of retrying.
+- `desk/__main__.py`: `_cycle_locked()` (fresh lock only - a stale one does not count) and `_wait_for_lock()` (waits in `CYCLE_RETRY_SEC` = 60s steps only while the scan window is still open). `schedule --run` waits before `--ensure-agents` (so probes are not spent on a cycle that cannot start) and retries the cycle while it keeps coming back skipped. A final skip prints its reason and exits 1.
+- Note: no Desk_Cycle scheduled task is installed on this machine (only Desk_HL_1m_Archive), so the 15-minute runner lives elsewhere or is started by hand; the fix is in the script it calls.
+- Tests: 161 passed (3 new: free lock, window closes while waiting, sleeps until the lock frees).
+
+**Verify / operate:**
+- `.\venv\Scripts\python.exe -m desk schedule --check` (exit 0 only inside a window).
+- Next window with a long previous cycle: the runner should wait, then start, instead of losing the window.
+- `.\venv\Scripts\python.exe -m pytest tests\desk -q` -> 161 passed.
+
+**Files:** `desk\__main__.py`, `tests\desk\test_schedule.py`, `FT-OPERATIONS.md`, `CHANGELOG.md`
+
 ## 2026-12-21 - Target guard measures reward in the traded direction
 
 **Project:** `freqtrade`

@@ -5,6 +5,7 @@ from __future__ import annotations
 import argparse
 import json
 import sys
+import time
 from dataclasses import replace
 from datetime import datetime, timezone
 from pathlib import Path
@@ -15,12 +16,13 @@ from .backtest import BacktestError, apply_variant, run_backtest
 from .config import DeskConfig
 from .ft_api import FreqtradeAPI
 from .journal import DecisionJournal, new_cycle_id
-from .orchestrator import Orchestrator
+from .orchestrator import CYCLE_LOCK_STALE_SEC, Orchestrator
 from .report import format_brief, latest_cycle
 from .schedule import match_scan, upcoming_events
 from .watchlist import DEFAULT_WATCHLIST, load_watchlist
 
 DEFAULT_PAIRS = ["BTC/USDC:USDC", "ETH/USDC:USDC", "SOL/USDC:USDC"]
+CYCLE_RETRY_SEC = 60
 
 
 def _api(config: DeskConfig) -> FreqtradeAPI:
@@ -38,6 +40,29 @@ def _orchestrator(config: DeskConfig) -> Orchestrator:
         ),
         api=_api(config),
     )
+
+
+def _cycle_locked(config: DeskConfig) -> bool:
+    """True when a live cycle holds the lock (a stale lock does not count)."""
+    lock = Path(config.journal_path).parent / "cycle.lock"
+    try:
+        return lock.exists() and (time.time() - lock.stat().st_mtime) < CYCLE_LOCK_STALE_SEC
+    except OSError:
+        return False
+
+
+def _wait_for_lock(config: DeskConfig, sleep=time.sleep) -> bool:
+    """Wait while a live cycle holds the lock and the scan window stays open.
+
+    A long previous cycle can overlap the first minutes of the next window;
+    waiting here is what keeps the window from being silently lost.
+    Returns True when the cycle can proceed, False when the window closed.
+    """
+    while _cycle_locked(config):
+        if match_scan(datetime.now(timezone.utc)) is None:
+            return False
+        sleep(CYCLE_RETRY_SEC)
+    return True
 
 
 def build_parser() -> argparse.ArgumentParser:
@@ -284,6 +309,11 @@ def main(argv: list[str] | None = None) -> int:
         if args.check:
             return 0
         if args.ensure_agents:
+            # Do not probe agents for a cycle that would immediately be
+            # skipped while the previous one still holds the lock.
+            if not _wait_for_lock(config):
+                print("Scan window closed while another desk cycle was running.")
+                return 1
             health = AgentHealth().check(apply=True)
             DecisionJournal(config.journal_path).append(
                 cycle_id=new_cycle_id(),
@@ -300,6 +330,21 @@ def main(argv: list[str] | None = None) -> int:
             submit=args.submit,
             refresh=args.refresh,
         )
+        # A skipped cycle is not a finished run: keep retrying while the
+        # window is still open (the lock holder may finish within it).
+        while (
+            result.get("skipped")
+            and _wait_for_lock(config)
+            and match_scan(datetime.now(timezone.utc)) is not None
+        ):
+            result = _orchestrator(config).cycle(
+                load_watchlist(DEFAULT_WATCHLIST),
+                submit=args.submit,
+                refresh=args.refresh,
+            )
+        if result.get("skipped"):
+            print(f"Cycle skipped: {result['skipped']}")
+            return 1
         print(
             f"Scanned {result['scanned']} pairs. Candidates {result['candidates']}, "
             f"reviewed {result['reviewed']}, agreed {result['agreed']}, "
