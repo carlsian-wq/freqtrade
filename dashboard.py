@@ -9,6 +9,7 @@ Reads the Freqtrade REST API (running bot) and the desk decision journal.
 
 from __future__ import annotations
 
+import json
 from pathlib import Path
 from zoneinfo import ZoneInfo
 
@@ -27,6 +28,7 @@ except ImportError:  # optional
 
 ROOT = Path(__file__).resolve().parent
 PACIFIC = ZoneInfo("America/Los_Angeles")
+STOP_EVENTS_PATH = ROOT / "user_data" / "desk" / "stop_events.jsonl"
 
 st.set_page_config(page_title="AI Perps Desk", page_icon="📈", layout="wide")
 
@@ -152,10 +154,48 @@ def _r_metrics(trade: dict) -> dict:
     }
 
 
+def _stop_armed() -> dict[int, dict]:
+    """Stored stop-management arms per trade, from stop_events.jsonl.
+
+    fee_be_lock is ON once the strategy stored a be_lock (or trail) event, and
+    trail is ON after a trail event. Stored readings only: neither is
+    recomputed from the live mark, so a price that has not been written by the
+    engine cannot flash an arm that then disappears.
+    """
+    armed: dict[int, dict] = {}
+    try:
+        lines = STOP_EVENTS_PATH.read_text(encoding="utf-8").splitlines()
+    except OSError:
+        return armed
+    for line in lines:
+        try:
+            event = json.loads(line)
+        except ValueError:
+            continue
+        try:
+            trade_id = int(event.get("trade_id") or 0)
+        except (TypeError, ValueError):
+            continue
+        state = armed.setdefault(trade_id, {"be_lock": False, "trail": False})
+        kind = str(event.get("event") or "")
+        if kind in ("be_lock", "trail"):
+            state["be_lock"] = True
+        if kind == "trail":
+            state["trail"] = True
+    return armed
+
+
 def _open_frame(trades: list[dict]) -> pd.DataFrame:
+    armed = _stop_armed()
     rows = []
     for trade in trades or []:
         r = _r_metrics(trade)
+        try:
+            trade_id = int(trade.get("trade_id") or 0)
+        except (TypeError, ValueError):
+            trade_id = 0
+        state = armed.get(trade_id, {"be_lock": False, "trail": False})
+        trail = state["trail"] or bool(trade.get("is_stop_loss_trailing"))
         rows.append(
             {
                 "pair": trade.get("pair"),
@@ -168,6 +208,8 @@ def _open_frame(trades: list[dict]) -> pd.DataFrame:
                 "Stop R": r["Stop R"],
                 "R now": r["R now"],
                 "Peak R": r["Peak R"],
+                "Trail armed": "ON" if trail else "off",
+                "fee_be_lock": "ON" if state["be_lock"] else "off",
                 "liquidation": trade.get("liquidation_price"),
                 "profit %": round(float(trade.get("profit_pct") or 0), 2),
                 "profit USDC": round(float(trade.get("profit_abs") or 0), 2),

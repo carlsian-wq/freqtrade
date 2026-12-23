@@ -22,7 +22,7 @@ Set-Location $ProjectRoot
 $env:DESK_ARCHIVE_SESSIONS = "1"
 # Journal the cycle as scheduled so it is distinguishable from a manual run.
 $env:DESK_RUN_SOURCE = "scheduled"
-$argList = @("-m", "desk", "schedule", "--run", "--refresh", "--ensure-agents")
+$argList = @("-m", "desk", "schedule", "--run", "--refresh", "--ensure-agents", "--hourly")
 if ($Submit) { $argList += "--submit" }
 & $Python @argList
 exit $LASTEXITCODE

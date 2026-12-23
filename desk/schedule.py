@@ -20,12 +20,17 @@ NEW_YORK = ZoneInfo("America/New_York")
 TOKYO = ZoneInfo("Asia/Tokyo")
 
 TOLERANCE_MINUTES = 7.5
+# Hourly runs are one-sided: only after the candle close (never before, so the
+# scout never reads a still-forming 1h bar), with a wider grace so the tick
+# after the intended one can still start the cycle if the first was blocked.
+HOURLY_TOLERANCE_MINUTES = 12.0
 
 EVENT_LABELS = {
     "us_pre_open": "US pre-open (1h before US open)",
     "us_post_open": "US post-open (1h after US open)",
     "tokyo_post_open": "Tokyo post-open (1h after Tokyo open)",
     "tokyo_monday_pre_open": "Tokyo Monday pre-open (Sunday PT)",
+    "hourly": "Hourly candle close",
 }
 
 
@@ -74,21 +79,54 @@ def _tokyo_events(now: datetime, days: int) -> list[ScanEvent]:
     return events
 
 
-def _events(now: datetime, days: int) -> list[ScanEvent]:
+def _hourly_events(now: datetime, days: int) -> list[ScanEvent]:
+    """Every hour just after the 1h candle close (:01 UTC).
+
+    Opt-in via `hourly=True`: this is the "more runs per day" experiment, not
+    one of the market-anchored events.
+    """
+    start = now.astimezone(timezone.utc).replace(
+        minute=0, second=0, microsecond=0
+    ) - timedelta(hours=1)
+    count = (days + 1) * 24 + 2
+    return [
+        ScanEvent("hourly", start + timedelta(hours=offset, minutes=1))
+        for offset in range(count)
+    ]
+
+
+def _events(now: datetime, days: int, hourly: bool = False) -> list[ScanEvent]:
     events = _us_events(now, days) + _tokyo_events(now, days)
+    if hourly:
+        events += _hourly_events(now, days)
     return sorted(events, key=lambda event: event.when_utc)
 
 
-def match_scan(now: datetime, tolerance_minutes: float = TOLERANCE_MINUTES) -> ScanEvent | None:
-    """The scan event happening now (within tolerance), or None."""
+def match_scan(
+    now: datetime, tolerance_minutes: float = TOLERANCE_MINUTES, hourly: bool = False
+) -> ScanEvent | None:
+    """The scan event happening now (within tolerance), or None.
+
+    With `hourly`, the hourly candle close is also a candidate, but the
+    market-anchored events win when both fall inside the tolerance.
+    """
     now = _aware(now)
-    for event in _events(now, days=0):
-        if abs((now - event.when_utc).total_seconds()) <= tolerance_minutes * 60:
+    for event in _events(now, days=0, hourly=hourly):
+        offset = (now - event.when_utc).total_seconds()
+        if event.label == "hourly":
+            if 0 <= offset <= HOURLY_TOLERANCE_MINUTES * 60:
+                return event
+            continue
+        if abs(offset) <= tolerance_minutes * 60:
             return event
     return None
 
 
-def upcoming_events(now: datetime, days: int = 7) -> list[ScanEvent]:
+def upcoming_events(
+    now: datetime, days: int = 7, hourly: bool = False
+) -> list[ScanEvent]:
     """Scan events in the next `days` days, in order."""
     now = _aware(now)
-    return [event for event in _events(now, days=days) if event.when_utc >= now]
+    return [
+        event for event in _events(now, days=days, hourly=hourly) if event.when_utc >= now
+    ]

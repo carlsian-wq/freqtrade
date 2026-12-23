@@ -22,6 +22,7 @@ from .news import fetch_headlines
 from .risk import OrderPlan, evaluate
 from .screen import screen_pairs
 from .state import DeskState
+from .trigger import drain_hotlist, load_hotlist
 
 ROOT = Path(__file__).resolve().parents[1]
 # Only analysis stages retry on another model. Never the executor: a timeout
@@ -227,6 +228,23 @@ class Orchestrator:
         # Cap before prompting: the scout must annotate a short list, not all
         # 38 screened pairs - its JSON gets truncated past a few thousand chars.
         candidates = screened["candidates"][:limit]
+        # Event-driven suggestions come first: the trigger loop already picked
+        # the side, and these pairs may not pass the deterministic screen.
+        hot = [
+            {
+                "pair": str(item.get("pair")),
+                "side": str(item.get("side") or ""),
+                "score": 1.0,
+                "thesis": f"trigger {item.get('trigger')} at {item.get('level')}",
+                "invalidation": "",
+                "trigger": item,
+            }
+            for item in load_hotlist()
+            if item.get("pair")
+        ]
+        if hot:
+            hot_pairs = {item["pair"] for item in hot}
+            candidates = hot + [c for c in candidates if c.get("pair") not in hot_pairs]
         if candidates:
             context = "\n".join(snapshot_line(item["pair"]) for item in candidates)
             prompt = (
@@ -268,7 +286,18 @@ class Orchestrator:
             "passed": screened["passed"],
         }
 
-    def review(self, pair: str, side: str, cycle_id: str | None = None) -> dict:
+    def review(
+        self,
+        pair: str,
+        side: str,
+        cycle_id: str | None = None,
+        fade: bool | None = None,
+    ) -> dict:
+        """Technician -> guards -> backtest -> sentiment -> committee.
+
+        `fade` overrides the configured fade for this review: a deterministic
+        trigger suggestion already carries its side and must not be mirrored.
+        """
         cycle_id = cycle_id or new_cycle_id()
         market = snapshot_text(pair)
 
@@ -291,8 +320,9 @@ class Orchestrator:
             )
             return {"cycle_id": cycle_id, "decision": "veto", "stage": "technician", "technician": tech}
 
+        use_fade = self.config.fade_setups if fade is None else fade
         faded_note = ""
-        if self.config.fade_setups:
+        if use_fade:
             original_side = tech.get("side")
             tech = apply_variant(tech, fade=True)
             tech["faded"] = True
@@ -861,6 +891,11 @@ class Orchestrator:
         """Who started this process: 'scheduled' from the runner scripts, else 'manual'."""
         return os.environ.get("DESK_RUN_SOURCE", "manual")
 
+    @staticmethod
+    def run_window() -> str | None:
+        """The schedule window label `schedule --run` matched, if any."""
+        return os.environ.get("DESK_RUN_WINDOW") or None
+
     def _lock_holder_text(self) -> str:
         """Describe the live lock holder for the skip reason (best effort)."""
         lock = Path(self.journal.path).parent / "cycle.lock"
@@ -897,6 +932,7 @@ class Orchestrator:
             status="start",
             payload={
                 "source": self.run_source(),
+                "window": self.run_window(),
                 "max_candidates": max_candidates,
                 "fade_setups": self.config.fade_setups,
                 "min_backtest_trades": self.config.min_backtest_trades,
@@ -913,6 +949,12 @@ class Orchestrator:
         refresh_result = self.refresh_archive(pairs, cycle_id) if refresh else None
         closed = self.sync_closes(cycle_id)
         scan = self.scan(pairs, cycle_id=cycle_id, limit=max_candidates)
+        consumed = drain_hotlist()
+        if consumed:
+            self.journal.append(
+                cycle_id=cycle_id, stage="hotlist", status="consumed",
+                payload={"items": consumed},
+            )
         results = []
         for candidate in scan["candidates"][:max_candidates]:
             _, open_positions, _ = self.account_state()
@@ -932,7 +974,9 @@ class Orchestrator:
                 )
                 continue
             try:
-                review = self.review(pair, side)
+                review = self.review(
+                    pair, side, fade=False if candidate.get("trigger") else None
+                )
                 committee = review.get("committee") or {}
                 action = None
                 if committee.get("decision") == "agree":

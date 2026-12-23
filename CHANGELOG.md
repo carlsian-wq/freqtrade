@@ -1,5 +1,62 @@
 # Changelog
 
+## 2026-12-23 - Dashboard open trades: Trail armed and fee_be_lock columns
+
+**Project:** `freqtrade`
+**When:** 2026-12-23 06:26 PST
+**Summary:** The Open trades table now has two On/Off columns after Peak R - `Trail armed` and `fee_be_lock` - matching the paper trades tab in hyperliquid-bot's streamlit dashboard.
+
+**Details:**
+- `dashboard.py`: `_stop_armed()` reads `user_data/desk/stop_events.jsonl` and arms per trade id - `fee_be_lock` ON after a stored `be_lock` (or `trail`) event, `Trail armed` ON after a stored `trail` event or when the bot's `is_stop_loss_trailing` is set.
+- Stored readings only: neither cell is recomputed from the live mark, so a price the engine has not written cannot flash an arm that then disappears (the reference dashboard's rule).
+- Verified on a headless instance with the agent API: both columns present in the rendered app; open trade 13 (TRUMP short, only an `initial` stop event) shows off/off.
+- No desk test covers the dashboard script; the desk suite is unchanged.
+
+**Verify / operate:**
+- Refresh http://localhost:8510 -> Open trades: the two columns appear after Peak R.
+- An open trade that has written a `be_lock`/`trail` event to `stop_events.jsonl` shows ON in the matching column.
+
+**Files:** `dashboard.py`, `CHANGELOG.md`
+
+## 2026-12-22 - Hourly windows only open after the candle close
+
+**Project:** `freqtrade`
+**When:** 2026-12-22 19:19 PST
+**Summary:** The hourly window was symmetric (+-7.5 min), so the :55 tick started a cycle whose scout read the still-forming 1h candle. Hourly events now match only after the close, and an early tick waits for it.
+
+**Details:**
+- Evidence: the last six hourly cycles all started at :55:15-:56:13 and scanned at :56:46-:58:06 - 2-3 minutes before the hour closed (`cycle/start` `window=hourly` entries).
+- `desk/schedule.py`: `HOURLY_TOLERANCE_MINUTES = 12`; hourly events match only when `0 <= now - event <= 12 min` (market-anchored events keep the symmetric 7.5 min).
+- `desk/__main__.py`: `_seconds_until_hourly()` and a wait in `schedule --run` - when the next hourly close is within `PRE_CLOSE_WAIT_SEC` (450s), it sleeps to just past the close before running, so the :55 tick starts the cycle at :01.
+- Tests: 178 passed (4 new: no pre-close match, post-close grace, wait decision).
+
+**Verify / operate:**
+- Next hourly cycle: `cycle/start` should be at :01-:12, not :55, and the scan after it.
+- `.\venv\Scripts\python.exe -m desk schedule --check --hourly` (exit 0 only in that band).
+
+**Files:** `desk/schedule.py`, `desk/__main__.py`, `tests/desk/test_schedule.py`, `FT-OPERATIONS.md`, `CHANGELOG.md`
+
+## 2026-12-22 - Run tags, hourly windows experiment, and the disabled trigger hotlist
+
+**Project:** `freqtrade`
+**When:** 2026-12-22 10:35 PST
+**Summary:** Three builds from the brainstorming session: cycles now record their source and window in the journal, the schedule can treat every hourly candle close as a window (experiment, on in the runner), and a deterministic 60s trigger script feeds a hotlist queue that cycles consume first with the fade off - disabled until the hourly experiment has been evaluated.
+
+**Details:**
+- Tags: `cycle/start` payload now carries `source` (`scheduled` from the runner scripts, `manual` by default) and `window` (the matched event label, set by `schedule --run`). The lock already carried the source.
+- Hourly windows: `desk/schedule.py` `match_scan(..., hourly=True)` / `upcoming_events(..., hourly=True)` add an event at :01 UTC of every hour; market-anchored events still win when both fall in the 7.5-minute tolerance. CLI `schedule --hourly`; `scripts/run_desk_schedule.ps1` passes it, so the experiment is live on the next tick. Remove that flag to stop it.
+- Trigger: `desk/trigger.py` polls the running bot's REST API (`FreqtradeAPI.candles` -> `/pair_candles`, no second Hyperliquid client), detects a 20-bar range breakout on 1.5x volume, and queues the suggestion in `user_data/desk/hotlist.json` (TTL 120 min, 6 max, 90 min per-pair cooldown, one entry per pair). `desk trigger --once|--watchlist --interval`. Refuses to run unless `DESK_TRIGGER_ENABLED=1`.
+- Cycle side: `scan()` puts hotlist pairs first; the cycle journals `hotlist/consumed` and reviews those pairs with `fade=False` (the trigger already picked the side) so the entry tag records `fd=0`.
+- Launcher `scripts/run_desk_trigger.ps1` exists but is not installed as a task - flip `DESK_TRIGGER_ENABLED` when the hourly experiment is evaluated.
+- Tests: 175 passed (6 trigger tests, 2 orchestrator tests, hourly/tag schedule tests).
+
+**Verify / operate:**
+- Hourly experiment: `desk schedule --list --hourly` shows hourly entries; `cycle/start` payload shows the `window` used.
+- Trigger switch: `desk trigger --once` prints "trigger loop disabled - set DESK_TRIGGER_ENABLED=1 to run" until the env var is set.
+- `.\venv\Scripts\python.exe -m pytest tests\desk -q` -> 175 passed.
+
+**Files:** `desk/orchestrator.py`, `desk/schedule.py`, `desk/trigger.py`, `desk/ft_api.py`, `desk/__main__.py`, `scripts/run_desk_schedule.ps1`, `scripts/run_desk_trigger.ps1`, `tests/desk/test_trigger.py`, `tests/desk/test_schedule.py`, `tests/desk/test_orchestrator.py`, `FT-OPERATIONS.md`, `CHANGELOG.md`
+
 ## 2026-12-22 - Correction: the Desk_Cycle scheduled task DOES exist
 
 **Project:** `freqtrade`

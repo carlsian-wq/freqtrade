@@ -2,6 +2,7 @@
 
 import os
 import time
+from datetime import datetime, timezone
 
 import pytest
 
@@ -675,6 +676,7 @@ def test_cycle_skip_names_the_manual_lock_holder(tmp_path):
 
 def test_cycle_start_records_the_run_source(tmp_path, monkeypatch):
     monkeypatch.setenv("DESK_RUN_SOURCE", "scheduled")
+    monkeypatch.setenv("DESK_RUN_WINDOW", "us_post_open")
     monkeypatch.setattr("desk.orchestrator.has_archive", lambda pair: True)
     monkeypatch.setattr(
         "desk.orchestrator.screen_pairs", lambda pairs: _screen_result()
@@ -692,6 +694,7 @@ def test_cycle_start_records_the_run_source(tmp_path, monkeypatch):
         e for e in journal.read() if e["stage"] == "cycle" and e["status"] == "start"
     ]
     assert starts and starts[0]["payload"]["source"] == "scheduled"
+    assert starts[0]["payload"]["window"] == "us_post_open"
 
 
 def test_cycle_replaces_a_stale_lock(tmp_path, monkeypatch):
@@ -738,3 +741,47 @@ def test_review_reports_a_failed_backtest_as_error(tmp_path, monkeypatch):
     assert "429" in result["error"]
     errors = [e for e in journal.read() if e["stage"] == "backtest" and e["status"] == "error"]
     assert errors
+
+
+def test_scan_prepends_hotlist_candidates(tmp_path, monkeypatch):
+    from desk import trigger as trig
+
+    monkeypatch.setattr(trig, "HOTLIST_PATH", tmp_path / "hotlist.json")
+    trig.save_hotlist(
+        [
+            {
+                "pair": "APT/USDC:USDC",
+                "side": "short",
+                "trigger": "range_break_down",
+                "level": 0.35,
+                "ts": datetime.now(timezone.utc).isoformat(),
+            }
+        ]
+    )
+    monkeypatch.setattr("desk.orchestrator.has_archive", lambda pair: True)
+    monkeypatch.setattr(
+        "desk.orchestrator.screen_pairs", lambda pairs: _screen_result([_CANDIDATE])
+    )
+    journal = DecisionJournal(tmp_path / "journal.jsonl")
+    desk = Orchestrator(
+        config=DeskConfig(), journal=journal, runner=StubRunner({"desk-scout": '{"candidates": []}'})
+    )
+
+    result = desk.scan(["BTC/USDC:USDC"])
+
+    assert [c["pair"] for c in result["candidates"][:2]] == [
+        "APT/USDC:USDC",
+        "BTC/USDC:USDC",
+    ]
+    assert result["candidates"][0]["trigger"]["trigger"] == "range_break_down"
+
+
+def test_review_fade_override_disables_the_flip(tmp_path, monkeypatch):
+    monkeypatch.setattr(Orchestrator, "_model_chain", lambda self, agent: ["model/only"])
+    monkeypatch.setattr("desk.orchestrator.snapshot", lambda pair: {"pair": pair, "last": 105.0})
+    journal = DecisionJournal(tmp_path / "journal.jsonl")
+    desk = Orchestrator(config=DeskConfig(), journal=journal, runner=_fade_runner())
+
+    desk.review("BTC/USDC:USDC", "long", fade=False)
+
+    assert not [e for e in journal.read() if e["stage"] == "fade"]

@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import argparse
 import json
+import os
 import sys
 import time
 from dataclasses import replace
@@ -23,6 +24,8 @@ from .watchlist import DEFAULT_WATCHLIST, load_watchlist
 
 DEFAULT_PAIRS = ["BTC/USDC:USDC", "ETH/USDC:USDC", "SOL/USDC:USDC"]
 CYCLE_RETRY_SEC = 60
+# The task ticks at :55; wait for the hourly close instead of scanning early.
+PRE_CLOSE_WAIT_SEC = 450
 
 
 def _api(config: DeskConfig) -> FreqtradeAPI:
@@ -63,6 +66,18 @@ def _wait_for_lock(config: DeskConfig, sleep=time.sleep) -> bool:
             return False
         sleep(CYCLE_RETRY_SEC)
     return True
+
+
+def _seconds_until_hourly(now: datetime) -> float | None:
+    """Seconds to the next hourly close when the tick is a few minutes early."""
+    upcoming = next(
+        (e for e in upcoming_events(now, days=0, hourly=True) if e.label == "hourly"),
+        None,
+    )
+    if upcoming is None:
+        return None
+    delta = (upcoming.when_utc - now).total_seconds()
+    return delta if 0 < delta <= PRE_CLOSE_WAIT_SEC else None
 
 
 def build_parser() -> argparse.ArgumentParser:
@@ -144,6 +159,11 @@ def build_parser() -> argparse.ArgumentParser:
     schedule.add_argument("--check", action="store_true", help="exit 0 when now is a scan window")
     schedule.add_argument("--list", action="store_true", help="show upcoming windows in Pacific time")
     schedule.add_argument("--run", action="store_true", help="run a cycle when now is a scan window")
+    schedule.add_argument(
+        "--hourly",
+        action="store_true",
+        help="also treat the hourly candle close (:01) as a window (more-runs experiment)",
+    )
     schedule.add_argument("--days", type=int, default=7)
     schedule.add_argument("--submit", action="store_true")
     schedule.add_argument("--refresh", action="store_true")
@@ -176,6 +196,15 @@ def build_parser() -> argparse.ArgumentParser:
         action="store_true",
         help="assign every desk agent an NVIDIA NIM free model",
     )
+
+    trig = sub.add_parser(
+        "trigger",
+        help="deterministic 60s setup trigger -> hotlist (disabled unless DESK_TRIGGER_ENABLED=1)",
+    )
+    trig.add_argument("--once", action="store_true", help="one pass, then exit")
+    trig.add_argument("--interval", type=int, default=60, help="seconds between passes")
+    trig.add_argument("--pairs", nargs="+")
+    trig.add_argument("--watchlist", action="store_true", help="watch every pair in watchlist.json")
 
     sub.add_parser("status", help="print balance and open trades")
     return parser
@@ -299,13 +328,24 @@ def main(argv: list[str] | None = None) -> int:
     if args.command == "schedule":
         now = datetime.now(timezone.utc)
         if args.list or not (args.check or args.run):
-            for event in upcoming_events(now, days=args.days):
+            for event in upcoming_events(now, days=args.days, hourly=args.hourly):
                 print(f"{event.when_pacific:%Y-%m-%d %H:%M %Z}  {event.description}")
             return 0
-        event = match_scan(now)
+        event = match_scan(now, hourly=args.hourly)
+        if event is None and args.hourly:
+            wait_sec = _seconds_until_hourly(now)
+            if wait_sec is not None:
+                # The tick landed a few minutes before the hourly close: wait
+                # so the scout reads the finished candle, not a forming one.
+                print(f"waiting {wait_sec:.0f}s for the hourly candle close")
+                time.sleep(wait_sec + 2)
+                now = datetime.now(timezone.utc)
+                event = match_scan(now, hourly=True)
         if event is None:
             return 1 if args.check else 0
         print(f"scan window: {event.description} at {event.when_pacific:%Y-%m-%d %H:%M %Z}")
+        # Journaled in cycle/start so a run is attributable to its window.
+        os.environ["DESK_RUN_WINDOW"] = event.label
         if args.check:
             return 0
         if args.ensure_agents:
@@ -402,6 +442,18 @@ def main(argv: list[str] | None = None) -> int:
         else:
             pairs = args.pairs or DEFAULT_PAIRS
         print(json.dumps(desk.scan(pairs), indent=2))
+        return 0
+    if args.command == "trigger":
+        from .trigger import watch
+
+        pairs = (
+            load_watchlist(DEFAULT_WATCHLIST)
+            if args.watchlist
+            else (args.pairs or DEFAULT_PAIRS)
+        )
+        fired = watch(_api(config), pairs, interval=args.interval, once=args.once)
+        if args.once:
+            print(json.dumps(fired, indent=2))
         return 0
     if args.command == "cycle":
         if args.watchlist:

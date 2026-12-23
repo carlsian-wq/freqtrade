@@ -113,6 +113,12 @@ Credentials are in `user_data\config.json` (`api_server.username` / `password`).
 .\venv\Scripts\python.exe -m desk cycle --watchlist --refresh --submit
 .\venv\Scripts\python.exe -m desk cycle --pairs BTC/USDC:USDC ETH/USDC:USDC --json
 
+# Deterministic 60s trigger loop -> user_data\desk\hotlist.json
+# (DISABLED by default; the next cycle reviews hotlist pairs first, fade off)
+$env:DESK_TRIGGER_ENABLED = "1"
+.\venv\Scripts\python.exe -m desk trigger --watchlist --once
+.\venv\Scripts\python.exe -m desk trigger --watchlist
+
 # Market-anchored schedule (Pacific time, DST handled)
 .\venv\Scripts\python.exe -m desk schedule --list
 .\venv\Scripts\python.exe -m desk schedule --check
@@ -164,11 +170,19 @@ minutes counts as a crashed run and is replaced). The lock records the
 holder's pid, start time and source, and `cycle/start` records the same
 `source` - `scheduled` when started by `run_desk_schedule.ps1` or
 `run_desk_cycle.ps1`, `manual` for a hand-run `desk cycle` - so a skipped
-entry names the run that held it.
+entry names the run that held it. Each `cycle/start` also records the matched
+`window` label, so runs are attributable. When `user_data\desk\hotlist.json`
+has entries, `scan` puts those pairs first and the cycle journals a
+`hotlist/consumed` entry; their reviews run with the fade off (the trigger
+already picked the side) and the entry tag records `fd=0`.
 
 `schedule` flags: `--list` (upcoming windows in Pacific), `--check` (exit 0
 inside a window), `--run` (run a cycle inside a window - waits out a cycle
 that still holds the lock and retries while the window stays open),
+`--hourly` (also treat the hourly candle close at :01 as a window - the
+"more runs per day" experiment; it matches only AFTER the close and a tick
+that lands a few minutes early waits for it; `run_desk_schedule.ps1` passes
+it),
 `--days`, `--submit`,
 `--refresh`, `--ensure-agents` (probe agent models and swap offline ones
 before the cycle; `scripts\run_desk_schedule.ps1` already passes it, so every

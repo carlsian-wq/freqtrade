@@ -24,6 +24,10 @@ class FreqtradeAPI:
     def profit(self) -> dict:
         return self._client.profit()
 
+    def candles(self, pair: str, timeframe: str = "1h", limit: int = 25) -> dict:
+        """OHLCV rows for a pair from the running bot (no extra market client)."""
+        return self._client.pair_candles(pair, timeframe, limit=limit)
+
     def forceenter(
         self,
         pair: str,
