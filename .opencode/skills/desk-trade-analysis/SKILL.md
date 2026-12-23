@@ -93,3 +93,9 @@ the anomaly pass: name the trade id, say whether it looks like a logic bug or a
 strategy that lost money while following its knobs, and recommend - do not
 apply. End with the epoch record (window, count, PF, win rate, decision). With
 fewer than ~30 closed trades everything is descriptive only.
+
+After every analysis, remember it: store the report's durable content with the
+memory MCP (`remember`, project scope, `cwd` = the desk repo, tags such as
+`freqtrade`, `desk`, `trade-review`) so later sessions can recall it. That
+memory write is the only write this skill performs - it never authorizes a
+change to config, strategy, journal or state.

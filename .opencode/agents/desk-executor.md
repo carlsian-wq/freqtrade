@@ -1,7 +1,7 @@
 ---
 description: Submits an approved order plan through the desk risk guard exactly once
 mode: all
-model: google/gemini-3.5-flash-lite#high
+model: nvidia/thinkingmachines/inkling-2-mini
 permissions:
   - action: edit
     resource: "*"

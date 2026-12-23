@@ -1,5 +1,20 @@
 # Changelog
 
+## 2026-12-23 - desk-trade-analysis skill: remember every analysis
+
+**Project:** `freqtrade`
+**When:** 2026-12-23 12:19 PST
+**Summary:** The desk-trade-analysis skill now requires storing each analysis with the memory MCP after the report, so later sessions can recall past trade reviews.
+
+**Details:**
+- `.opencode/skills/desk-trade-analysis/SKILL.md`: added the rule at the end of the Output section - `remember` with project scope, `cwd` = the desk repo, tags like `freqtrade`, `desk`, `trade-review`.
+- The memory write is the only write the skill performs; it still never authorizes a change to config, strategy, journal or state.
+
+**Verify / operate:**
+- Run `/desk-trades`: the report should be followed by a saved memory note in the project vault.
+
+**Files:** `.opencode\skills\desk-trade-analysis\SKILL.md`, `CHANGELOG.md`
+
 ## 2026-12-23 - Dashboard open trades: Trail armed and fee_be_lock columns
 
 **Project:** `freqtrade`

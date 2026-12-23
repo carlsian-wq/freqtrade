@@ -1,7 +1,7 @@
 ---
 description: Runs the deterministic backtest for a setup and reports the normalized metrics
 mode: all
-model: google/gemini-3.5-flash-lite#high
+model: nvidia/thinkingmachines/inkling-2-mini
 permissions:
   - action: edit
     resource: "*"
