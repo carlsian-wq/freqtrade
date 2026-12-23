@@ -8,7 +8,7 @@ tags:
   - backtest
 lifecycle: permanent
 createdAt: '2026-12-13T05:48:31.597Z'
-updatedAt: '2026-12-22T16:55:18.870Z'
+updatedAt: '2026-12-23T20:11:00.790Z'
 role: summary
 alwaysLoad: false
 project: github-com-freqtrade-freqtrade
@@ -30,6 +30,8 @@ relatedTo:
   - id: desk-cycle-concurrency-and-hyperliquid-429s-cycle-lock-backt-9469a265
     type: related-to
   - id: desk-cycle-scheduled-task-on-bot-house-and-why-non-elevated--ae618f64
+    type: related-to
+  - id: trade-review-2026-12-23-wld-short-1-19r-clean-pump-short-1-4-175d20dd
     type: related-to
 memoryVersion: 1
 ---

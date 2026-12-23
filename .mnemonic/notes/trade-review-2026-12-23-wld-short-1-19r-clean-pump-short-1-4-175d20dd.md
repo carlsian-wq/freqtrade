@@ -11,11 +11,14 @@ tags:
   - epoch
 lifecycle: permanent
 createdAt: '2026-12-23T20:11:00.212Z'
-updatedAt: '2026-12-23T20:11:00.212Z'
+updatedAt: '2026-12-23T20:11:00.790Z'
 role: review
 alwaysLoad: false
 project: github-com-carlsian-wq-freqtrade
 projectName: freqtrade
+relatedTo:
+  - id: freqtrade-ai-perps-desk-build-state-b2b3ed4d
+    type: related-to
 memoryVersion: 1
 ---
 # Trade review 2026-12-23 (trades 14 and 15, both faded fd=1)
