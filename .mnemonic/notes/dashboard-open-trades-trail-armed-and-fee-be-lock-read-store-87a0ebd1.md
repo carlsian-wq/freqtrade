@@ -8,11 +8,14 @@ tags:
   - archive
 lifecycle: permanent
 createdAt: '2026-12-23T15:18:52.823Z'
-updatedAt: '2026-12-23T15:18:52.823Z'
+updatedAt: '2026-12-23T15:18:53.405Z'
 role: reference
 alwaysLoad: false
 project: github-com-carlsian-wq-freqtrade
 projectName: freqtrade
+relatedTo:
+  - id: desk-session-2026-12-20-nvidia-profile-measured-model-speeds-c7814de6
+    type: related-to
 memoryVersion: 1
 ---
 # Dashboard stop-arm columns (2026-12-23)
