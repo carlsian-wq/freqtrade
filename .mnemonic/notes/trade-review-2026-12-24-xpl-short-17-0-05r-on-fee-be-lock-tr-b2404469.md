@@ -13,7 +13,7 @@ tags:
   - epoch
 lifecycle: permanent
 createdAt: '2026-12-24T01:55:08.545Z'
-updatedAt: '2026-12-24T04:35:52.685Z'
+updatedAt: '2026-12-24T05:55:19.011Z'
 role: review
 alwaysLoad: false
 project: github-com-carlsian-wq-freqtrade
@@ -26,6 +26,8 @@ relatedTo:
   - id: trade-review-2026-12-23-pst-wld-short-16-0-577r-trail-armed--8cfcb209
     type: related-to
   - id: open-xpl-short-18-fee-be-lock-includes-the-0-05-slippage-cus-94175f14
+    type: related-to
+  - id: trade-review-2026-12-23-pst-xpl-short-18-1-29-usdc-trailing--1756cd0a
     type: related-to
 memoryVersion: 1
 ---

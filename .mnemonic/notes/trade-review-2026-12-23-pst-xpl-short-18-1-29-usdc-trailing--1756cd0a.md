@@ -9,7 +9,7 @@ tags:
   - xpl
 lifecycle: permanent
 createdAt: '2026-12-24T05:55:14.455Z'
-updatedAt: '2026-12-24T05:55:18.480Z'
+updatedAt: '2026-12-24T05:55:19.011Z'
 role: review
 alwaysLoad: false
 project: github-com-carlsian-wq-freqtrade
@@ -17,6 +17,8 @@ projectName: freqtrade
 relatedTo:
   - id: open-xpl-short-18-fee-be-lock-includes-the-0-05-slippage-cus-94175f14
     type: follows
+  - id: trade-review-2026-12-24-xpl-short-17-0-05r-on-fee-be-lock-tr-b2404469
+    type: related-to
 memoryVersion: 1
 ---
 XPL/USDC short #18 (dry run, rules v2) closed in profit on trailing_stop_loss. The exit followed the knobs. It is not the XPL #17 fee-only BE-lock bug.
