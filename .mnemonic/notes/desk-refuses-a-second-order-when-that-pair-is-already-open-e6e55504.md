@@ -7,11 +7,14 @@ tags:
   - stops
 lifecycle: permanent
 createdAt: '2026-12-24T19:30:41.706Z'
-updatedAt: '2026-12-24T19:30:41.706Z'
+updatedAt: '2026-12-24T19:30:42.287Z'
 role: decision
 alwaysLoad: false
 project: github-com-carlsian-wq-freqtrade
 projectName: freqtrade
+relatedTo:
+  - id: jup-07-26-faded-short-was-added-to-open-short-21-a4041a15
+    type: related-to
 memoryVersion: 1
 ---
 Freqtrade merges a second forceenter for a pair into the existing trade. That rewrites the average and can replace a tighter stop with a new initial stop. Seen on ONDO #19, JUP #21, and PUMP #23.

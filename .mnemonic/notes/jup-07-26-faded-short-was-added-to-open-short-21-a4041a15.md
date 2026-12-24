@@ -7,7 +7,7 @@ tags:
   - jup
 lifecycle: permanent
 createdAt: '2026-12-24T15:40:53.784Z'
-updatedAt: '2026-12-24T15:43:55.281Z'
+updatedAt: '2026-12-24T19:30:42.287Z'
 role: review
 alwaysLoad: false
 project: github-com-carlsian-wq-freqtrade
@@ -16,6 +16,8 @@ relatedTo:
   - id: journal-cards-show-the-faded-side-and-the-execution-result-0159b757
     type: example-of
   - id: overnight-review-2026-12-24-07-41-pst-five-v2-faded-shorts-n-91e30b98
+    type: related-to
+  - id: desk-refuses-a-second-order-when-that-pair-is-already-open-e6e55504
     type: related-to
 memoryVersion: 1
 ---
