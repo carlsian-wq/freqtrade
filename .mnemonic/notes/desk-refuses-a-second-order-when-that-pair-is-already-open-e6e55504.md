@@ -7,13 +7,15 @@ tags:
   - stops
 lifecycle: permanent
 createdAt: '2026-12-24T19:30:41.706Z'
-updatedAt: '2026-12-24T19:30:42.287Z'
+updatedAt: '2026-12-24T19:30:42.832Z'
 role: decision
 alwaysLoad: false
 project: github-com-carlsian-wq-freqtrade
 projectName: freqtrade
 relatedTo:
   - id: jup-07-26-faded-short-was-added-to-open-short-21-a4041a15
+    type: related-to
+  - id: overnight-review-2026-12-24-07-41-pst-five-v2-faded-shorts-n-91e30b98
     type: related-to
 memoryVersion: 1
 ---
