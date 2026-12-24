@@ -8,13 +8,15 @@ tags:
   - archive
 lifecycle: permanent
 createdAt: '2026-12-23T15:18:52.823Z'
-updatedAt: '2026-12-23T15:18:53.405Z'
+updatedAt: '2026-12-24T02:30:51.976Z'
 role: reference
 alwaysLoad: false
 project: github-com-carlsian-wq-freqtrade
 projectName: freqtrade
 relatedTo:
   - id: desk-session-2026-12-20-nvidia-profile-measured-model-speeds-c7814de6
+    type: related-to
+  - id: desk-fix-2026-12-23-be-lock-slippage-cushion-and-trail-armed-547fdc49
     type: related-to
 memoryVersion: 1
 ---
