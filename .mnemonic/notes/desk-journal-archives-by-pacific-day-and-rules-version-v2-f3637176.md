@@ -7,7 +7,7 @@ tags:
   - archive
 lifecycle: permanent
 createdAt: '2026-12-24T04:22:37.037Z'
-updatedAt: '2026-12-24T04:22:40.718Z'
+updatedAt: '2026-12-24T04:32:25.564Z'
 role: decision
 alwaysLoad: false
 project: github-com-carlsian-wq-freqtrade
@@ -17,7 +17,7 @@ relatedTo:
     type: related-to
 memoryVersion: 1
 ---
-The freqtrade desk decision journal rotates completed Pacific days and older rules versions into user_data/desk/archive/. The live journal was not rotated on 2026-12-23 because cycle.lock was still inside the 90-minute stale window.
+The freqtrade desk decision journal rotates completed Pacific days and older rules versions into user_data/desk/archive/. The first rotation completed on 2026-12-23 20:32 PST, after cycle.lock cleared: 3,253 pre-restart rows are archived as v1 and 67 post-restart rows stay active as v2.
 
 ## Scheme
 
@@ -29,11 +29,11 @@ The freqtrade desk decision journal rotates completed Pacific days and older rul
 - Recent read(limit=N) already falls back into archives. Full history is journal --include-archive and journal check --include-archive. sync_closes dedupes against archived close rows. Trade reviews must read the archive directory, not only the active file.
 - stop_events.jsonl stays unrotated until about 2 MB or 10,000 lines, and only with the bot stopped. desk-bot.log already uses the built-in 10 MB by 10 rotating handler.
 
-## Live migration still pending
+## Migration applied
 
-Code, tests (203 passed), docs, the trade-review skill, and desk-handoff-2026-12-13.zip were updated on 2026-12-23 about 20:21 PST. The live journal was left whole. cycle.lock held pid 14528 with no command line, written 20:01 PST, so it was a dead holder but not yet stale.
+Applied 2026-12-23 20:32 PST. cycle.lock was absent at 20:31 PST. No cycle straddled the 2026-12-24T02:58:57Z restart. Stamped 67 post-restart rows with rules_version 2 and left the 3,253 earlier rows as implicit v1.
 
-Before the first real rotation, stamp post-restart rows (timestamps at or after 2026-12-24T02:58:57Z) with rules_version 2. Rows written before the new append code have no version field, and a rules rotation would archive them too. Then run python -m desk journal rotate --reason rules --dry-run. A copy of the journal at about 20:13 PST planned one archive, journal_0001_v1_20261212-20261223.jsonl, for 3,253 pre-restart rows, leaving the post-restart v2 rows active. Apply only if that plan still matches, then journal check --include-archive.
+Archive: user_data/desk/archive/journal_0001_v1_20261212-20261223.jsonl (3,253 lines, sha256 43350035d6ab76160213da42dc0acbf143694394e49ab0966f4cf179b711cf7c). Active journal: 67 lines, all v2. journal check --include-archive was OK (3,320 lines, v1 3,253, v2 67). One-time backup: user_data/desk/archive/journal.pre-rotation.bak. Do not rotate this range again.
 
 ## Commands
 
@@ -43,4 +43,4 @@ Before the first real rotation, stamp post-restart rows (timestamps at or after 
 - python -m desk journal rotate --reason rules --dry-run
 - python -m desk journal --include-archive
 - python -m desk report --include-archive
-e
+  e
