@@ -8,11 +8,14 @@ tags:
   - xrp
 lifecycle: permanent
 createdAt: '2026-12-24T23:09:07.229Z'
-updatedAt: '2026-12-24T23:09:07.229Z'
+updatedAt: '2026-12-24T23:09:09.645Z'
 role: review
 alwaysLoad: false
 project: github-com-carlsian-wq-freqtrade
 projectName: freqtrade
+relatedTo:
+  - id: desk-refuses-a-second-order-when-that-pair-is-already-open-e6e55504
+    type: related-to
 memoryVersion: 1
 ---
 Window: the two dry-run shorts that closed 2026-12-24 22:13 and 22:34 UTC (14:13 and 14:34 PST). Rules v2, both fd=1. Sources: tradesv3.dryrun.sqlite trades 23 and 26 and orders 51, 55, 59-61; journal cycles f18ee8394a50, 2b81c79c8130, 6106d8878424, 8a6ba4258b0a; stop_events.jsonl; PUMP and XRP 1m archive with no gaps in the cited windows. Epoch-001 stays open. n=2, descriptive only.

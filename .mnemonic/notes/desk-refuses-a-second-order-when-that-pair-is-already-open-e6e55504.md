@@ -7,7 +7,7 @@ tags:
   - stops
 lifecycle: permanent
 createdAt: '2026-12-24T19:30:41.706Z'
-updatedAt: '2026-12-24T21:36:00.849Z'
+updatedAt: '2026-12-24T23:09:09.645Z'
 role: decision
 alwaysLoad: false
 project: github-com-carlsian-wq-freqtrade
@@ -18,6 +18,8 @@ relatedTo:
   - id: overnight-review-2026-12-24-07-41-pst-five-v2-faded-shorts-n-91e30b98
     type: related-to
   - id: journal-dashboard-shows-skipped-at-pre-fade-for-the-already--42273529
+    type: related-to
+  - id: trade-review-2026-12-24-15-07-pst-pump-23-and-xrp-26-closed--1b1972b3
     type: related-to
 memoryVersion: 1
 ---
