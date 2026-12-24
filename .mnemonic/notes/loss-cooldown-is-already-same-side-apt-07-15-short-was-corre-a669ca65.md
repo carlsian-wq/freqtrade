@@ -6,11 +6,14 @@ tags:
   - cooldown
 lifecycle: permanent
 createdAt: '2026-12-24T15:40:52.999Z'
-updatedAt: '2026-12-24T15:40:52.999Z'
+updatedAt: '2026-12-24T15:40:54.995Z'
 role: decision
 alwaysLoad: false
 project: github-com-carlsian-wq-freqtrade
 projectName: freqtrade
+relatedTo:
+  - id: journal-cards-show-the-faded-side-and-the-execution-result-0159b757
+    type: related-to
 memoryVersion: 1
 ---
 The desk loss cooldown is already same-side only. loss_cooldown skips a closed trade unless its side matches the new order. A loss on a short does not block a later long in that coin. Do not change it to a whole-coin cooldown.

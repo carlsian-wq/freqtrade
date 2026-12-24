@@ -7,11 +7,14 @@ tags:
   - dashboard
 lifecycle: permanent
 createdAt: '2026-12-24T15:40:52.234Z'
-updatedAt: '2026-12-24T15:40:52.234Z'
+updatedAt: '2026-12-24T15:40:54.995Z'
 role: decision
 alwaysLoad: false
 project: github-com-carlsian-wq-freqtrade
 projectName: freqtrade
+relatedTo:
+  - id: loss-cooldown-is-already-same-side-apt-07-15-short-was-corre-a669ca65
+    type: related-to
 memoryVersion: 1
 ---
 Desk journal cards must show the side the desk trades after a fade, not the technician's original side. A fade of a technician long is a short.
