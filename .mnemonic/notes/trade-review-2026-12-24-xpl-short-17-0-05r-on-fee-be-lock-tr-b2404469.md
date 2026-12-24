@@ -13,7 +13,7 @@ tags:
   - epoch
 lifecycle: permanent
 createdAt: '2026-12-24T01:55:08.545Z'
-updatedAt: '2026-12-24T03:09:50.535Z'
+updatedAt: '2026-12-24T04:35:52.685Z'
 role: review
 alwaysLoad: false
 project: github-com-carlsian-wq-freqtrade
@@ -24,6 +24,8 @@ relatedTo:
   - id: desk-fix-2026-12-23-be-lock-slippage-cushion-and-trail-armed-547fdc49
     type: related-to
   - id: trade-review-2026-12-23-pst-wld-short-16-0-577r-trail-armed--8cfcb209
+    type: related-to
+  - id: open-xpl-short-18-fee-be-lock-includes-the-0-05-slippage-cus-94175f14
     type: related-to
 memoryVersion: 1
 ---
