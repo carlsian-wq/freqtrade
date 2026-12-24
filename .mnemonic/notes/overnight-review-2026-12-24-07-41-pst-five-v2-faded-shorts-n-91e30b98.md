@@ -6,11 +6,14 @@ tags:
   - trade-review
 lifecycle: permanent
 createdAt: '2026-12-24T15:43:04.230Z'
-updatedAt: '2026-12-24T15:43:04.230Z'
+updatedAt: '2026-12-24T15:43:55.285Z'
 role: review
 alwaysLoad: false
 project: github-com-carlsian-wq-freqtrade
 projectName: freqtrade
+relatedTo:
+  - id: trade-review-2026-12-23-pst-xpl-short-18-1-29-usdc-trailing--1756cd0a
+    type: follows
 memoryVersion: 1
 ---
 Dry-run overnight window 2026-12-24 05:17-15:37 UTC (2026-12-23 21:17 PST to 2026-12-24 07:37 PST). Five closed trades, all rules v2, all fd=1 shorts. Sources: tradesv3.dryrun.sqlite, stop_events.jsonl, active journal. Descriptive only. Epoch-001 stays open. XPL #18 was already reviewed.

@@ -7,7 +7,7 @@ tags:
   - jup
 lifecycle: permanent
 createdAt: '2026-12-24T15:40:53.784Z'
-updatedAt: '2026-12-24T15:40:54.452Z'
+updatedAt: '2026-12-24T15:43:55.281Z'
 role: review
 alwaysLoad: false
 project: github-com-carlsian-wq-freqtrade
@@ -15,6 +15,8 @@ projectName: freqtrade
 relatedTo:
   - id: journal-cards-show-the-faded-side-and-the-execution-result-0159b757
     type: example-of
+  - id: overnight-review-2026-12-24-07-41-pst-five-v2-faded-shorts-n-91e30b98
+    type: related-to
 memoryVersion: 1
 ---
 The 2026-12-24 07:26 PST JUP committee agreement was a faded short, not a new long. The technician said long. The fade traded short. The committee agreed at confidence 0.72, 3x, stop 1.3%. Risk approved about 249 USDC margin.
