@@ -7,13 +7,15 @@ tags:
   - dashboard
 lifecycle: permanent
 createdAt: '2026-12-24T15:40:52.234Z'
-updatedAt: '2026-12-24T15:40:54.995Z'
+updatedAt: '2026-12-24T21:36:01.379Z'
 role: decision
 alwaysLoad: false
 project: github-com-carlsian-wq-freqtrade
 projectName: freqtrade
 relatedTo:
   - id: loss-cooldown-is-already-same-side-apt-07-15-short-was-corre-a669ca65
+    type: related-to
+  - id: journal-dashboard-shows-skipped-at-pre-fade-for-the-already--42273529
     type: related-to
 memoryVersion: 1
 ---
