@@ -12,13 +12,15 @@ tags:
   - wld
 lifecycle: permanent
 createdAt: '2026-12-24T03:09:43.422Z'
-updatedAt: '2026-12-24T03:09:49.988Z'
+updatedAt: '2026-12-24T03:09:50.535Z'
 role: review
 alwaysLoad: false
 project: github-com-carlsian-wq-freqtrade
 projectName: freqtrade
 relatedTo:
   - id: trade-review-2026-12-23-wld-short-1-19r-clean-pump-short-1-4-175d20dd
+    type: related-to
+  - id: trade-review-2026-12-24-xpl-short-17-0-05r-on-fee-be-lock-tr-b2404469
     type: related-to
 memoryVersion: 1
 ---
