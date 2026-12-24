@@ -9,14 +9,16 @@ Reads the Freqtrade REST API (running bot) and the desk decision journal.
 
 from __future__ import annotations
 
-import json
-from pathlib import Path
-from zoneinfo import ZoneInfo
-
 import pandas as pd
 import streamlit as st
 
 from desk.config import DeskConfig
+from desk.dashboard_view import (
+    closed_frame as _closed_frame,
+    open_frame as _open_frame,
+    pacific as _pacific,
+    style_signed as _style_signed,
+)
 from desk.ft_api import FreqtradeAPI
 from desk.journal import DecisionJournal
 from desk.report import cycle_reviews, format_brief
@@ -25,10 +27,6 @@ try:
     from streamlit_autorefresh import st_autorefresh
 except ImportError:  # optional
     st_autorefresh = None
-
-ROOT = Path(__file__).resolve().parent
-PACIFIC = ZoneInfo("America/Los_Angeles")
-STOP_EVENTS_PATH = ROOT / "user_data" / "desk" / "stop_events.jsonl"
 
 st.set_page_config(page_title="AI Perps Desk", page_icon="📈", layout="wide")
 
@@ -55,189 +53,11 @@ def _api(url: str, user: str, password: str) -> FreqtradeAPI:
 API = _api(CONFIG.ft_api_url, CONFIG.ft_api_user, CONFIG.ft_api_password)
 
 
-def _pacific(value) -> str:
-    if value in (None, ""):
-        return ""
-    try:
-        stamp = pd.Timestamp(value)
-    except (TypeError, ValueError):
-        return str(value)
-    if stamp.tzinfo is None:
-        stamp = stamp.tz_localize("UTC")
-    return stamp.tz_convert(PACIFIC).strftime("%Y-%m-%d %H:%M %Z")
-
-
 def _safe(fn, default):
     try:
         return fn()
     except Exception:
         return default
-
-
-def _signed_cell(value) -> str:
-    try:
-        number = float(value)
-    except (TypeError, ValueError):
-        return ""
-    if number > 0:
-        return "color: #16a34a; font-weight: 600"
-    if number < 0:
-        return "color: #dc2626; font-weight: 600"
-    return "color: #9ca3af"
-
-
-def _style_signed(frame: pd.DataFrame):
-    if frame is None or frame.empty:
-        return frame
-    columns = [
-        column
-        for column in frame.columns
-        if "profit" in str(column).lower() or str(column) in ("R now", "Peak R", "Stop R")
-    ]
-    if not columns:
-        return frame
-    try:
-        return frame.style.map(_signed_cell, subset=columns)
-    except Exception:
-        return frame
-
-
-def _duration(trade: dict) -> str:
-    start, end = trade.get("open_date"), trade.get("close_date")
-    if not start or not end:
-        return ""
-    try:
-        seconds = (pd.Timestamp(end) - pd.Timestamp(start)).total_seconds()
-    except (TypeError, ValueError):
-        return ""
-    hours, minutes = divmod(int(seconds // 60), 60)
-    return f"{hours}h {minutes:02d}m"
-
-
-def _stop_from_tag(tag) -> float | None:
-    for part in str(tag or "").split(":"):
-        if part.startswith("sl="):
-            try:
-                value = float(part[3:])
-            except ValueError:
-                return None
-            return value if 0 < value < 0.5 else None
-    return None
-
-
-def _r_metrics(trade: dict) -> dict:
-    """R multiples from the entry tag's initial risk (stop fallback).
-
-    R now is the live mark, Peak R the best excursion (the trail basis) and
-    Stop R where the resting stop sits: 1.0 initial, ~0 breakeven, >1 locked.
-    """
-    entry = float(trade.get("open_rate") or 0)
-    if entry <= 0:
-        return {"R now": None, "Peak R": None, "Stop R": None}
-    stop_dist = _stop_from_tag(trade.get("enter_tag"))
-    if stop_dist is None:
-        initial = float(trade.get("initial_stop_loss_abs") or trade.get("stop_loss_abs") or 0)
-        stop_dist = abs(initial - entry) / entry if initial else 0.0
-    risk = entry * stop_dist if stop_dist else 0.0
-    if risk <= 0:
-        return {"R now": None, "Peak R": None, "Stop R": None}
-    short = bool(trade.get("is_short"))
-    sign = -1 if short else 1
-    current = float(trade.get("current_rate") or entry)
-    extreme = float((trade.get("min_rate") if short else trade.get("max_rate")) or entry)
-    stop = float(trade.get("stop_loss_abs") or 0)
-    stop_r = sign * (stop - entry) / risk if stop else None
-    return {
-        "R now": round(sign * (current - entry) / risk, 2),
-        "Peak R": round(sign * (extreme - entry) / risk, 2),
-        "Stop R": round(stop_r, 2) if stop_r is not None else None,
-    }
-
-
-def _stop_armed() -> dict[int, dict]:
-    """Stored stop-management arms per trade, from stop_events.jsonl.
-
-    fee_be_lock is ON once the strategy stored a be_lock (or trail) event, and
-    trail is ON after a trail event. Stored readings only: neither is
-    recomputed from the live mark, so a price that has not been written by the
-    engine cannot flash an arm that then disappears.
-    """
-    armed: dict[int, dict] = {}
-    try:
-        lines = STOP_EVENTS_PATH.read_text(encoding="utf-8").splitlines()
-    except OSError:
-        return armed
-    for line in lines:
-        try:
-            event = json.loads(line)
-        except ValueError:
-            continue
-        try:
-            trade_id = int(event.get("trade_id") or 0)
-        except (TypeError, ValueError):
-            continue
-        state = armed.setdefault(trade_id, {"be_lock": False, "trail": False})
-        kind = str(event.get("event") or "")
-        if kind in ("be_lock", "trail"):
-            state["be_lock"] = True
-        if kind == "trail":
-            state["trail"] = True
-    return armed
-
-
-def _open_frame(trades: list[dict]) -> pd.DataFrame:
-    armed = _stop_armed()
-    rows = []
-    for trade in trades or []:
-        r = _r_metrics(trade)
-        try:
-            trade_id = int(trade.get("trade_id") or 0)
-        except (TypeError, ValueError):
-            trade_id = 0
-        state = armed.get(trade_id, {"be_lock": False, "trail": False})
-        trail = state["trail"] or bool(trade.get("is_stop_loss_trailing"))
-        rows.append(
-            {
-                "pair": trade.get("pair"),
-                "direction": "SHORT" if trade.get("is_short") else "LONG",
-                "leverage": trade.get("leverage"),
-                "stake": round(float(trade.get("stake_amount") or 0), 2),
-                "entry": trade.get("open_rate"),
-                "current": trade.get("current_rate"),
-                "stop": trade.get("stop_loss_abs"),
-                "Stop R": r["Stop R"],
-                "R now": r["R now"],
-                "Peak R": r["Peak R"],
-                "Trail armed": "ON" if trail else "off",
-                "fee_be_lock": "ON" if state["be_lock"] else "off",
-                "liquidation": trade.get("liquidation_price"),
-                "profit %": round(float(trade.get("profit_pct") or 0), 2),
-                "profit USDC": round(float(trade.get("profit_abs") or 0), 2),
-                "opened": _pacific(trade.get("open_date")),
-            }
-        )
-    return pd.DataFrame(rows)
-
-
-def _closed_frame(trades: list[dict]) -> pd.DataFrame:
-    rows = []
-    for trade in trades or []:
-        rows.append(
-            {
-                "pair": trade.get("pair"),
-                "direction": "SHORT" if trade.get("is_short") else "LONG",
-                "leverage": trade.get("leverage"),
-                "stake": round(float(trade.get("stake_amount") or 0), 2),
-                "entry": trade.get("open_rate"),
-                "exit": trade.get("close_rate"),
-                "exit reason": trade.get("exit_reason") or "",
-                "profit %": round(float(trade.get("close_profit") or 0) * 100, 2),
-                "profit USDC": round(float(trade.get("close_profit_abs") or 0), 2),
-                "held": _duration(trade),
-                "closed": _pacific(trade.get("close_date")),
-            }
-        )
-    return pd.DataFrame(rows)
 
 
 # -- header -----------------------------------------------------------------

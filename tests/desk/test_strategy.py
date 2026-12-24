@@ -91,7 +91,38 @@ def test_leverage_capped(strategy):
 def test_breakeven_lock_at_half_r(strategy):
     trade = _trade(max_rate=101.2, min_rate=100.0)
     stop = strategy.managed_stop_price(trade, 101.2, 0.02)
-    assert stop == pytest.approx(100.0 * 1.0009)
+    assert stop == pytest.approx(100.0 * (1 + 0.0009 + 0.0005))
+
+
+def test_breakeven_lock_short_with_slippage_buffer(strategy):
+    trade = _trade(is_short=True, max_rate=100.0, min_rate=98.8)
+    stop = strategy.managed_stop_price(trade, 98.8, 0.02)
+    assert stop == pytest.approx(100.0 * (1 - 0.0009 - 0.0005))
+
+
+def test_breakeven_buffer_capped_inside_half_r(strategy):
+    trade = _trade(stop="0.002", max_rate=100.11, min_rate=100.0)
+    stop = strategy.managed_stop_price(trade, 100.11, 0.002)
+    assert stop == pytest.approx(100.0 * (1 + 0.001 - 1e-5))
+    assert stop < 100.11
+
+
+def test_be_lock_absorbs_normal_stop_slippage(strategy):
+    entry = 0.024986
+    stop_dist = 0.0073
+    # XPL #17: peak 0.724R; the 0.45% trail candidate is looser than the BE
+    # lock, so the BE lock is the resting stop.
+    trade = _trade(
+        open_rate=entry,
+        is_short=True,
+        stop="0.0073",
+        min_rate=0.024854,
+        max_rate=entry,
+    )
+    stop = strategy.managed_stop_price(trade, 0.024966, stop_dist)
+    assert stop == pytest.approx(entry * (1 - 0.0009 - 0.0005))
+    # The observed 0.038% stop-market overshoot still fills below fee parity.
+    assert stop * 1.00038 < entry * (1 - 0.0009)
 
 
 def test_trail_arms_from_peak_r(strategy):

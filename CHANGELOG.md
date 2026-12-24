@@ -1,5 +1,26 @@
 # Changelog
 
+## 2026-12-23 - BE lock slippage buffer and Trail armed label fix
+
+**Project:** `freqtrade`
+**When:** 2026-12-23 18:14 PST
+**Summary:** The 0.5R breakeven lock now covers round-trip fees plus a 0.05% slippage cushion so a normal stop-market fill stays positive, and the dashboard no longer labels a BE-lock-only trade as trail-armed.
+
+**Details:**
+- `user_data/strategies/DeskStrategy.py`: added `be_slippage_buffer = 0.0005` and `be_lock_price()` so the 0.5R lock is `entry * (1 +/- (round_trip_fee + buffer))`. On XPL #17 that moves the BE stop from 0.02496351 to 0.02495102; with the observed 0.038% fill overshoot it stays net positive instead of -0.050R. The lock is capped just inside the 0.5R excursion (`0.5 * stop - 1e-5`) so a very tight stop cannot invert at arming and trigger immediately.
+- Chose the flat 0.05% cushion over ATR-adaptive for now because observed stop-fill overshoot does not track ATR well (TRUMP #5: ATR 0.110%, overshoot 0.154%; XPL #17: ATR 0.284%, overshoot 0.038%). ATR-adaptive can be added later with a cap if more BE-lock fills show volatility scaling.
+- `desk/dashboard_view.py`: extracted pure dashboard framing helpers so they can be tested without Streamlit or the bot API. `Trail armed` now uses only a stored `trail` event, ignoring freqtrade's `is_stop_loss_trailing` (set for any custom stop change, including BE lock). Closed trades with `trailing_stop_loss` and only a stored `be_lock` event display `BE lock (trailing_stop_loss)`.
+- `dashboard.py`: imports the extracted view helpers; UI behavior is otherwise unchanged.
+- Tests: updated the BE lock expectation, added short-side, tight-stop cap, XPL slippage regression and dashboard view tests.
+- Requires a bot restart to load the strategy change; the dashboard needs a refresh/restart to load the module split.
+
+**Verify / operate:**
+- `.\venv\Scripts\python.exe -m pytest tests\desk -q`
+- Restart the desk bot when ready (`DeskStrategy` change), then confirm new `be_lock` stops include the 0.05% cushion.
+- Refresh http://localhost:8510: a be_lock-only open trade shows `Trail armed` off and `fee_be_lock` ON; its closed row shows `BE lock (trailing_stop_loss)`.
+
+**Files:** `user_data\strategies\DeskStrategy.py`, `desk\dashboard_view.py`, `dashboard.py`, `tests\desk\test_strategy.py`, `tests\desk\test_dashboard_view.py`, `STARTUP.md`, `FT-OPERATIONS.md`, `CHANGELOG.md`
+
 ## 2026-12-23 - desk-trade-analysis skill: remember every analysis
 
 **Project:** `freqtrade`

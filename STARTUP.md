@@ -36,6 +36,7 @@ Command reference for everything runnable: `FT-OPERATIONS.md`.
 ## Strategy
 
 - `user_data/strategies/DeskStrategy.py`: inert signal layer. It produces no entries or exits; the external brain forces trades over REST. Leverage is capped at 5x and a -10% guard stoploss protects against liquidation.
+- Managed stops: at 0.5R peak the stop locks breakeven + round-trip fees (0.09%) + a 0.05% slippage cushion (capped inside the 0.5R excursion on very tight stops); at 0.7R it trails by max(0.45% of peak, 1x ATR). Stop changes append to `user_data/desk/stop_events.jsonl`.
 - List: `.\venv\Scripts\freqtrade.exe list-strategies -c user_data/config.json`
 
 ## Candle archive

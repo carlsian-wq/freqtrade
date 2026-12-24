@@ -461,9 +461,13 @@ brk-out-bot dashboard).
   Password = the `api_server` values in `user_data\config.json`.
 - API health: `http://127.0.0.1:8080/api/v1/ping`
 
-Open `http://localhost:8510`. Tabs: Open trades, Closed trades, Desk journal.
+Open `http://localhost:8510`. Tabs: Open trades, Closed trades, Desk journal, Agents.
 It reads the bot REST API plus `user_data\desk\journal.jsonl`, auto-refreshes
-every 30 seconds and shows times in Pacific.
+every 30 seconds and shows times in Pacific. The Open trades `Trail armed`
+column lights only from a stored `trail` event in `user_data\desk\stop_events.jsonl`
+(`fee_be_lock` lights from `be_lock` or `trail`). Closed trades label a
+`trailing_stop_loss` with only a stored `be_lock` event as
+`BE lock (trailing_stop_loss)`.
 
 Freqtrade also ships its own GUI (FreqUI). To try it:
 `.\venv\Scripts\freqtrade.exe install-ui`, then open the bot API server at
