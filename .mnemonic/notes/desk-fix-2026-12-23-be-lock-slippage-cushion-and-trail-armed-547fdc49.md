@@ -11,11 +11,14 @@ tags:
   - fix
 lifecycle: permanent
 createdAt: '2026-12-24T02:30:51.345Z'
-updatedAt: '2026-12-24T02:30:51.345Z'
+updatedAt: '2026-12-24T02:30:51.976Z'
 role: reference
 alwaysLoad: false
 project: github-com-carlsian-wq-freqtrade
 projectName: freqtrade
+relatedTo:
+  - id: dashboard-open-trades-trail-armed-and-fee-be-lock-read-store-87a0ebd1
+    type: related-to
 memoryVersion: 1
 ---
 # Desk fix 2026-12-23 - BE lock slippage cushion and Trail armed label correction

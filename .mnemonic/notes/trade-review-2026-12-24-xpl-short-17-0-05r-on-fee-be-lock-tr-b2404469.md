@@ -13,13 +13,15 @@ tags:
   - epoch
 lifecycle: permanent
 createdAt: '2026-12-24T01:55:08.545Z'
-updatedAt: '2026-12-24T01:55:11.645Z'
+updatedAt: '2026-12-24T02:30:51.973Z'
 role: review
 alwaysLoad: false
 project: github-com-carlsian-wq-freqtrade
 projectName: freqtrade
 relatedTo:
   - id: trade-review-2026-12-23-wld-short-1-19r-clean-pump-short-1-4-175d20dd
+    type: related-to
+  - id: desk-fix-2026-12-23-be-lock-slippage-cushion-and-trail-armed-547fdc49
     type: related-to
 memoryVersion: 1
 ---
