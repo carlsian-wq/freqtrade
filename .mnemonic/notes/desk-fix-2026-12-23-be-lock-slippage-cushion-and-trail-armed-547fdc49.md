@@ -11,13 +11,15 @@ tags:
   - fix
 lifecycle: permanent
 createdAt: '2026-12-24T02:30:51.345Z'
-updatedAt: '2026-12-24T02:30:51.976Z'
+updatedAt: '2026-12-24T03:09:51.065Z'
 role: reference
 alwaysLoad: false
 project: github-com-carlsian-wq-freqtrade
 projectName: freqtrade
 relatedTo:
   - id: dashboard-open-trades-trail-armed-and-fee-be-lock-read-store-87a0ebd1
+    type: related-to
+  - id: trade-review-2026-12-23-pst-wld-short-16-0-577r-trail-armed--8cfcb209
     type: related-to
 memoryVersion: 1
 ---
