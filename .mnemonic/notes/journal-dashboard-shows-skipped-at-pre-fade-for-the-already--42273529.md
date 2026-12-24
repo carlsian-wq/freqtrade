@@ -7,11 +7,14 @@ tags:
   - dashboard
 lifecycle: permanent
 createdAt: '2026-12-24T21:36:00.294Z'
-updatedAt: '2026-12-24T21:36:00.294Z'
+updatedAt: '2026-12-24T21:36:00.849Z'
 role: decision
 alwaysLoad: false
 project: github-com-carlsian-wq-freqtrade
 projectName: freqtrade
+relatedTo:
+  - id: desk-refuses-a-second-order-when-that-pair-is-already-open-e6e55504
+    type: related-to
 memoryVersion: 1
 ---
 The already-open guard writes a skipped journal row before the technician. The dashboard only built cards for reviews that reached technician, backtest, sentiment, committee, or a close, so the 2026-12-24 13:00 PST PUMP drop was invisible on the Desk journal tab.
