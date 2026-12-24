@@ -11,7 +11,7 @@ tags:
   - backtest
 lifecycle: permanent
 createdAt: '2026-12-20T23:28:47.454Z'
-updatedAt: '2026-12-22T16:55:18.325Z'
+updatedAt: '2026-12-24T04:22:40.718Z'
 role: reference
 alwaysLoad: false
 project: github-com-carlsian-wq-freqtrade
@@ -26,6 +26,8 @@ relatedTo:
   - id: target-guard-measures-reward-in-the-traded-direction-not-abs-35b8a061
     type: related-to
   - id: desk-cycle-scheduled-task-on-bot-house-and-why-non-elevated--ae618f64
+    type: related-to
+  - id: desk-journal-archives-by-pacific-day-and-rules-version-v2-f3637176
     type: related-to
 memoryVersion: 1
 ---
