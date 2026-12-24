@@ -129,9 +129,9 @@ PROFILES: dict[str, dict[str, str]] = {
     "openfree": {
         "desk-scout": "opencode/nemotron-3.5-lightning-free",
         "desk-technician": "opencode/muse-ember-1.1-free#max",
-        "desk-backtester": "opencode/subq-savant-1.4-free#max",
+        "desk-backtester": "opencode/deepseek-v4.1-flash-free#high",
         "desk-sentiment": "opencode/muse-ember-1.1-free#max",
-        "desk-committee": "opencode/subq-savant-1.4-free#max",
+        "desk-committee": "opencode/deepseek-v4.1-flash-free#high",
         "desk-executor": "opencode/nemotron-3.5-lightning-free",
     },
     "nvidia": {

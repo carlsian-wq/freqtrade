@@ -281,8 +281,13 @@ Last verified 2026-12-19.
 
 `desk/agent_models.json` holds the ordered model preferences. qwen4-35b-a3b
 was removed on 2026-12-19 (about 180s per turn and one masked failure on
-NIM). Free-first lineup: scout on laguna, backtester on inkling, technician
-and committee on Gemini 3 Flash, sentiment and executor on Flash-Lite
+NIM). SubQ Savant 1.4 Free was retired on 2026-12-23; DeepSeek V4.1 Flash
+1214 Free (`opencode/deepseek-v4.1-flash-free#high`) takes its `--openfree`
+backtester/committee slots and every roster fallback. `--nvidia` and
+`--subscribed` never used SubQ; `--mixmodel` restores each roster's first
+preference, none of which was SubQ. Free-first lineup: scout on laguna,
+backtester on inkling, technician and committee on Gemini 3 Flash, sentiment
+and executor on Flash-Lite
 (Google free tier - Flash is ~5 RPM and 20-500 RPD shared per project, RPD
 resets at midnight Pacific, and free-tier prompts are used for training);
 Gemma 4 26B is a scout backup (14,400 RPD tier). Catalog-listed but unusable

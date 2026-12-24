@@ -1,5 +1,26 @@
 # Changelog
 
+## 2026-12-23 - --openfree roster: SubQ Savant retired, DeepSeek V4.1 Flash replaces it
+
+**Project:** `freqtrade`
+**When:** 2026-12-23 18:40 PST
+**Summary:** Replaced retired SubQ Savant 1.4 Free with DeepSeek V4.1 Flash 1214 Free (`opencode/deepseek-v4.1-flash-free#high`) in the `--openfree` profile and every desk roster fallback that listed it.
+
+**Details:**
+- `desk/agent_health.py`: `PROFILES["openfree"]` now assigns `opencode/deepseek-v4.1-flash-free#high` to `desk-backtester` and `desk-committee` (the two roles that shared SubQ). Verified the model with `probe_model` (`#high` and the base model both returned `ok`).
+- `desk/agent_models.json`: removed all six SubQ backup entries. DeepSeek took each slot; on scout and technician, where DeepSeek was already listed later, the duplicate was removed and DeepSeek moved into SubQ's earlier preference position.
+- `--nvidia` and `--subscribed` never referenced SubQ, so their fixed maps are unchanged. `--mixmodel` restores each roster's first preference, and no first preference was SubQ; its fallbacks still benefit from the roster cleanup.
+- Live `.opencode/agents/desk-*.md` files were not changed - the desk remains on its current `--nvidia` assignments. Run `agent-check --openfree --apply` to switch.
+- `HANDOFF-NEW-OPERATOR.md` and `FT-OPERATIONS.md` document the new openfree assignments and retirement note.
+- Tests: updated the openfree target assertion and added a guard that no profile or roster references SubQ; 184 desk tests pass.
+
+**Verify / operate:**
+- `.\venv\Scripts\python.exe -m desk agent-check --openfree` shows `desk-backtester` and `desk-committee` targeting `opencode/deepseek-v4.1-flash-free#high`.
+- Add `--apply` when ready to switch all six agents to the free OpenCode pool.
+- `.\venv\Scripts\python.exe -m pytest tests\desk -q` -> 184 passed.
+
+**Files:** `desk\agent_health.py`, `desk\agent_models.json`, `tests\desk\test_agent_health.py`, `HANDOFF-NEW-OPERATOR.md`, `FT-OPERATIONS.md`, `CHANGELOG.md`
+
 ## 2026-12-23 - BE lock slippage buffer and Trail armed label fix
 
 **Project:** `freqtrade`

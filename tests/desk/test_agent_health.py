@@ -5,7 +5,14 @@ from __future__ import annotations
 import json
 from pathlib import Path
 
-from desk.agent_health import AgentHealth, apply_profile, read_model, write_model
+from desk.agent_health import (
+    PROFILES,
+    AgentHealth,
+    apply_profile,
+    load_preferences,
+    read_model,
+    write_model,
+)
 
 
 def make_agent(directory: Path, name: str, model: str) -> Path:
@@ -212,13 +219,22 @@ def test_apply_profile_subscribed_writes_grok_models(tmp_path):
 def test_apply_profile_openfree_is_dry_without_apply(tmp_path):
     agents = tmp_path / "agents"
     agents.mkdir()
+    make_agent(agents, "desk-backtester", "old/model")
     make_agent(agents, "desk-committee", "old/model")
     roster = make_roster(tmp_path / "roster.json", {})
 
     results = apply_profile("openfree", agents_dir=agents, roster_path=roster)
 
-    assert results[0]["target"] == "opencode/subq-savant-1.4-free#max"
+    targets = {item["agent"]: item["target"] for item in results}
+    assert targets["desk-backtester"] == "opencode/deepseek-v4.1-flash-free#high"
+    assert targets["desk-committee"] == "opencode/deepseek-v4.1-flash-free#high"
     assert read_model(agents / "desk-committee.md") == "old/model"
+
+
+def test_profiles_and_rosters_have_no_retired_subq():
+    models = [model for models in load_preferences().values() for model in models]
+    models += [model for targets in PROFILES.values() for model in targets.values()]
+    assert not [model for model in models if "subq" in model.lower()]
 
 
 def test_apply_profile_mixmodel_restores_first_preference(tmp_path):
