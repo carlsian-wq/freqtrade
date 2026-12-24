@@ -7,11 +7,14 @@ tags:
   - archive
 lifecycle: permanent
 createdAt: '2026-12-24T04:22:37.037Z'
-updatedAt: '2026-12-24T04:22:37.037Z'
+updatedAt: '2026-12-24T04:22:40.718Z'
 role: decision
 alwaysLoad: false
 project: github-com-carlsian-wq-freqtrade
 projectName: freqtrade
+relatedTo:
+  - id: desk-cycle-concurrency-and-hyperliquid-429s-cycle-lock-backt-9469a265
+    type: related-to
 memoryVersion: 1
 ---
 The freqtrade desk decision journal rotates completed Pacific days and older rules versions into user_data/desk/archive/. The live journal was not rotated on 2026-12-23 because cycle.lock was still inside the 90-minute stale window.
@@ -40,3 +43,4 @@ Before the first real rotation, stamp post-restart rows (timestamps at or after 
 - python -m desk journal rotate --reason rules --dry-run
 - python -m desk journal --include-archive
 - python -m desk report --include-archive
+e
