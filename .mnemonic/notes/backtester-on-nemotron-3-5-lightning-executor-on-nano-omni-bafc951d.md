@@ -7,13 +7,15 @@ tags:
   - nvidia
 lifecycle: permanent
 createdAt: '2026-12-24T18:56:23.435Z'
-updatedAt: '2026-12-24T18:56:24.545Z'
+updatedAt: '2026-12-24T18:56:30.843Z'
 role: decision
 alwaysLoad: false
 project: github-com-carlsian-wq-freqtrade
 projectName: freqtrade
 relatedTo:
   - id: desk-agent-model-roster-rules-limits-providers-and-model-typ-123fa397
+    type: related-to
+  - id: desk-session-2026-12-20-nvidia-profile-measured-model-speeds-c7814de6
     type: related-to
 memoryVersion: 1
 ---
