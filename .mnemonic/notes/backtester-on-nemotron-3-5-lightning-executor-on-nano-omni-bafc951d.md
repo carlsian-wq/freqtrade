@@ -7,7 +7,7 @@ tags:
   - nvidia
 lifecycle: permanent
 createdAt: '2026-12-24T18:56:23.435Z'
-updatedAt: '2026-12-24T18:56:30.843Z'
+updatedAt: '2026-12-24T19:10:29.954Z'
 role: decision
 alwaysLoad: false
 project: github-com-carlsian-wq-freqtrade
@@ -16,6 +16,8 @@ relatedTo:
   - id: desk-agent-model-roster-rules-limits-providers-and-model-typ-123fa397
     type: related-to
   - id: desk-session-2026-12-20-nvidia-profile-measured-model-speeds-c7814de6
+    type: related-to
+  - id: scout-scan-must-pass-laguna-or-opencode-uses-the-kimi-defaul-08139cb7
     type: related-to
 memoryVersion: 1
 ---

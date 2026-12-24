@@ -7,13 +7,15 @@ tags:
   - scout
 lifecycle: permanent
 createdAt: '2026-12-24T19:10:27.715Z'
-updatedAt: '2026-12-24T19:10:29.065Z'
+updatedAt: '2026-12-24T19:10:29.954Z'
 role: decision
 alwaysLoad: false
 project: github-com-carlsian-wq-freqtrade
 projectName: freqtrade
 relatedTo:
   - id: desk-agent-model-roster-rules-limits-providers-and-model-typ-123fa397
+    type: related-to
+  - id: backtester-on-nemotron-3-5-lightning-executor-on-nano-omni-bafc951d
     type: related-to
 memoryVersion: 1
 ---
