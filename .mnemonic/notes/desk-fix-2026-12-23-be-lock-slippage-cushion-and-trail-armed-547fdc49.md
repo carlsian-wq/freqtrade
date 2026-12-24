@@ -1,0 +1,46 @@
+---
+title: 'Desk fix 2026-12-23: BE lock slippage cushion and Trail armed label correction'
+tags:
+  - freqtrade
+  - desk
+  - be-lock
+  - slippage
+  - stop-loss
+  - dashboard
+  - trailing-stop
+  - fix
+lifecycle: permanent
+createdAt: '2026-12-24T02:30:51.345Z'
+updatedAt: '2026-12-24T02:30:51.345Z'
+role: reference
+alwaysLoad: false
+project: github-com-carlsian-wq-freqtrade
+projectName: freqtrade
+memoryVersion: 1
+---
+# Desk fix 2026-12-23 - BE lock slippage cushion and Trail armed label correction
+
+## Context
+
+Follow-up to the XPL #17 review (trade-review-2026-12-24-xpl-short-17-0-05r-on-fee-be-lock-tr-b2404469). XPL short #17 closed -0.050R because the 0.5R BE lock was set at exact round-trip fee parity with zero slippage cushion; a normal 0.038% stop-market overshoot turned a small positive into a negative. Freqtrade also labels any custom stop change as trailing_stop_loss / is_stop_loss_trailing=1, even when only a be_lock event was stored.
+
+## Decisions
+
+- Chose a flat 0.05% slippage cushion (`be_slippage_buffer = 0.0005`) over ATR-adaptive pacing for now. Observed overshoots did not track ATR well: TRUMP #5 had ATR 0.110% with 0.154% overshoot; XPL #17 had ATR 0.284% with 0.038% overshoot. Flat is simple and covers normal stop-market fills; revisit ATR-adaptive only if 10-20 BE-lock fills show volatility scaling. No fixed buffer can cover gap fills (e.g. PUMP #15 1.04% initial-stop gap).
+- Kept the buffer capped inside the 0.5R excursion (`max_lock = max(0, 0.5 * stop - 1e-5)`) so a very tight stop cannot invert at arming and trigger immediately.
+- Dashboard `Trail armed` must use only a stored `trail` event from stop_events.jsonl, never freqtrade's is_stop_loss_trailing flag.
+
+## Implemented
+
+- `user_data/strategies/DeskStrategy.py`: added `be_slippage_buffer = 0.0005` and `be_lock_price()`; 0.5R lock is now entry *(1 +/- (round_trip_fee + buffer)) = entry +/- 0.14% on normal stops. XPL #17 stop moves 0.02496351 -> 0.02495102; with the observed 0.038% overshoot net would be about +0.17 USDC (+0.018R) instead of -0.4565 USDC (-0.050R). DeskStrategy.py is gitignored under user_data/*; the live BOT-HOUSE edit is local, synced in the handoff zip.
+- `desk/dashboard_view.py` (new): extracted pure dashboard framing helpers; `Trail armed` now uses stored trail event only; closed trades with trailing_stop_loss and only a stored be_lock show `BE lock (trailing_stop_loss)`.
+- `dashboard.py`: imports helpers from desk/dashboard_view.py.
+- Tests: `tests/desk/test_strategy.py` updated for buffered BE lock plus short-side, tight-stop cap and XPL slippage regression; `tests/desk/test_dashboard_view.py` added for stored-trail-only arm and BE-lock closed label.
+- Docs: CHANGELOG.md, STARTUP.md, FT-OPERATIONS.md updated.
+- Verification: `python -m pytest tests/desk -q` -> 183 passed; py_compile passed; Streamlit AppTest rendered dashboard with no exception.
+- Committed and pushed to origin/develop as `d072bc7ee` (also pushed pending memory commits 443430f36 and db525bf17). Rebuilt `C:\Users\c_sia\Documents\GitHub\desk-handoff-2026-12-13.zip` with the changed docs/code/tests and DeskStrategy.py.
+
+## Pending operator action
+
+- Bot PID 23540 on BOT-HOUSE (and dashboard PID 27540 on :8510) were left running on old in-memory code. Restart the desk bot when ready and refresh the dashboard. Open trade #16 WLD is already trail-locked at 0.25692, so the new BE buffer will not move its stop.
+- On the next normal be_lock event, expect stop at entry +/- 0.0014 for stops with enough 0.5R room.
