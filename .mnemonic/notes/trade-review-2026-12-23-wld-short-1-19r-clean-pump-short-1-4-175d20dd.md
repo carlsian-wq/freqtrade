@@ -11,13 +11,15 @@ tags:
   - epoch
 lifecycle: permanent
 createdAt: '2026-12-23T20:11:00.212Z'
-updatedAt: '2026-12-23T20:11:00.790Z'
+updatedAt: '2026-12-24T01:55:11.645Z'
 role: review
 alwaysLoad: false
 project: github-com-carlsian-wq-freqtrade
 projectName: freqtrade
 relatedTo:
   - id: freqtrade-ai-perps-desk-build-state-b2b3ed4d
+    type: related-to
+  - id: trade-review-2026-12-24-xpl-short-17-0-05r-on-fee-be-lock-tr-b2404469
     type: related-to
 memoryVersion: 1
 ---

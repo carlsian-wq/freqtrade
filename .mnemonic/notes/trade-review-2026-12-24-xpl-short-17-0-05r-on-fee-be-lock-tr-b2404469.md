@@ -13,11 +13,14 @@ tags:
   - epoch
 lifecycle: permanent
 createdAt: '2026-12-24T01:55:08.545Z'
-updatedAt: '2026-12-24T01:55:08.545Z'
+updatedAt: '2026-12-24T01:55:11.645Z'
 role: review
 alwaysLoad: false
 project: github-com-carlsian-wq-freqtrade
 projectName: freqtrade
+relatedTo:
+  - id: trade-review-2026-12-23-wld-short-1-19r-clean-pump-short-1-4-175d20dd
+    type: related-to
 memoryVersion: 1
 ---
 # Trade review 2026-12-24 - XPL short #17 (report only)
