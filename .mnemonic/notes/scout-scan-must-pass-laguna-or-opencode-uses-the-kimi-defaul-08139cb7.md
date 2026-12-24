@@ -7,11 +7,14 @@ tags:
   - scout
 lifecycle: permanent
 createdAt: '2026-12-24T19:10:27.715Z'
-updatedAt: '2026-12-24T19:10:27.715Z'
+updatedAt: '2026-12-24T19:10:29.065Z'
 role: decision
 alwaysLoad: false
 project: github-com-carlsian-wq-freqtrade
 projectName: freqtrade
+relatedTo:
+  - id: desk-agent-model-roster-rules-limits-providers-and-model-typ-123fa397
+    type: related-to
 memoryVersion: 1
 ---
 The desk scout file stayed on nvidia/poolside/laguna-xs-2.1, but the 2026-12-24 11:05 PST hourly scan ran on Kimi K3. The journal recorded model null and attempts 1.

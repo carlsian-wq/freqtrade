@@ -8,7 +8,7 @@ tags:
   - roster
 lifecycle: permanent
 createdAt: '2026-12-19T16:07:54.420Z'
-updatedAt: '2026-12-24T18:56:24.545Z'
+updatedAt: '2026-12-24T19:10:29.065Z'
 alwaysLoad: false
 project: github-com-carlsian-wq-freqtrade
 projectName: freqtrade
@@ -18,6 +18,8 @@ relatedTo:
   - id: desk-session-2026-12-20-nvidia-profile-measured-model-speeds-c7814de6
     type: related-to
   - id: backtester-on-nemotron-3-5-lightning-executor-on-nano-omni-bafc951d
+    type: related-to
+  - id: scout-scan-must-pass-laguna-or-opencode-uses-the-kimi-defaul-08139cb7
     type: related-to
 memoryVersion: 1
 ---
