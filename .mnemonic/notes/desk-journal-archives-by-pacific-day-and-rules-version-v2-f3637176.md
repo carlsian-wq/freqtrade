@@ -7,7 +7,7 @@ tags:
   - archive
 lifecycle: permanent
 createdAt: '2026-12-24T04:22:37.037Z'
-updatedAt: '2026-12-24T04:32:25.564Z'
+updatedAt: '2026-12-24T04:33:16.606Z'
 role: decision
 alwaysLoad: false
 project: github-com-carlsian-wq-freqtrade
@@ -36,11 +36,3 @@ Applied 2026-12-23 20:32 PST. cycle.lock was absent at 20:31 PST. No cycle strad
 Archive: user_data/desk/archive/journal_0001_v1_20261212-20261223.jsonl (3,253 lines, sha256 43350035d6ab76160213da42dc0acbf143694394e49ab0966f4cf179b711cf7c). Active journal: 67 lines, all v2. journal check --include-archive was OK (3,320 lines, v1 3,253, v2 67). One-time backup: user_data/desk/archive/journal.pre-rotation.bak. Do not rotate this range again.
 
 ## Commands
-
-- python -m desk journal archives
-- python -m desk journal check --include-archive
-- python -m desk journal rotate --dry-run
-- python -m desk journal rotate --reason rules --dry-run
-- python -m desk journal --include-archive
-- python -m desk report --include-archive
-  e
