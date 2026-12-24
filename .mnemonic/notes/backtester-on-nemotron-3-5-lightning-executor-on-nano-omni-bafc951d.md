@@ -7,11 +7,14 @@ tags:
   - nvidia
 lifecycle: permanent
 createdAt: '2026-12-24T18:56:23.435Z'
-updatedAt: '2026-12-24T18:56:23.435Z'
+updatedAt: '2026-12-24T18:56:24.545Z'
 role: decision
 alwaysLoad: false
 project: github-com-carlsian-wq-freqtrade
 projectName: freqtrade
+relatedTo:
+  - id: desk-agent-model-roster-rules-limits-providers-and-model-typ-123fa397
+    type: related-to
 memoryVersion: 1
 ---
 Inkling-2-mini was timing out on the desk backtester and executor and falling over to google/gemini-3.5-flash-lite#high. A pong probe is not enough. On 2026-12-24 the same SOL short command the backtester runs was used as the test: python -m desk backtest --pair SOL/USDC:USDC --side short --stop 0.0084 --entry-low 61.3 --entry-high 61.5 --target 60.57. The direct run returned 124 trades, profit factor 1.425, expectancy 0.002376, Sharpe 6.90.
