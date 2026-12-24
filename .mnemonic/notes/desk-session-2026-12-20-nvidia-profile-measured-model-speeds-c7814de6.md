@@ -11,7 +11,7 @@ tags:
   - risk-guard
 lifecycle: permanent
 createdAt: '2026-12-20T18:54:41.716Z'
-updatedAt: '2026-12-23T15:18:53.405Z'
+updatedAt: '2026-12-24T18:56:24.017Z'
 role: summary
 alwaysLoad: false
 project: github-com-carlsian-wq-freqtrade
@@ -27,6 +27,8 @@ relatedTo:
     type: related-to
   - id: dashboard-open-trades-trail-armed-and-fee-be-lock-read-store-87a0ebd1
     type: related-to
+  - id: backtester-on-nemotron-3-5-lightning-executor-on-nano-omni-bafc951d
+    type: supersedes
 memoryVersion: 1
 ---
 # Desk session 2026-12-20: nvidia profile, benchmarks, dashboard, stop guard
