@@ -11,11 +11,14 @@ tags:
   - super
 lifecycle: permanent
 createdAt: '2026-12-25T16:46:50.608Z'
-updatedAt: '2026-12-25T16:46:50.608Z'
+updatedAt: '2026-12-25T16:46:55.510Z'
 role: decision
 alwaysLoad: false
 project: github-com-carlsian-wq-freqtrade
 projectName: freqtrade
+relatedTo:
+  - id: trade-review-2026-12-25-08-10-pst-super-short-33-closed-32s--2338fb96
+    type: related-to
 memoryVersion: 1
 ---
 # Faded trades skip desk_signal_flip; exchange max leverage cap
