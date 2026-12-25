@@ -10,11 +10,14 @@ tags:
   - signal-flip
 lifecycle: permanent
 createdAt: '2026-12-25T16:19:49.305Z'
-updatedAt: '2026-12-25T16:19:49.305Z'
+updatedAt: '2026-12-25T16:19:49.897Z'
 role: review
 alwaysLoad: false
 project: github-com-carlsian-wq-freqtrade
 projectName: freqtrade
+relatedTo:
+  - id: desk-stale-never-ran-because-use-exit-signal-was-false-c8e68603
+    type: related-to
 memoryVersion: 1
 ---
 Single-trade review. Dry run, rules v2, fd=1. Trade 33 was the only trade opened after the 07:04 PST (15:04 UTC) bot restart and the first live use of custom_exit (use_exit_signal now True).
