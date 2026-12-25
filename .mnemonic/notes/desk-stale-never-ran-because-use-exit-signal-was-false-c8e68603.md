@@ -7,7 +7,7 @@ tags:
   - stale
 lifecycle: permanent
 createdAt: '2026-12-25T14:42:51.649Z'
-updatedAt: '2026-12-25T16:19:49.897Z'
+updatedAt: '2026-12-25T16:46:56.061Z'
 role: decision
 alwaysLoad: false
 project: github-com-carlsian-wq-freqtrade
@@ -16,6 +16,8 @@ relatedTo:
   - id: trade-review-2026-12-25-06-35-pst-overnight-five-shorts-net--eaa1838c
     type: related-to
   - id: trade-review-2026-12-25-08-10-pst-super-short-33-closed-32s--2338fb96
+    type: related-to
+  - id: desk-signal-flip-skips-faded-trades-and-waits-for-a-post-ent-d155fd99
     type: related-to
 memoryVersion: 1
 ---
