@@ -7,7 +7,7 @@ import os
 import subprocess
 import sys
 import time
-from dataclasses import asdict
+from dataclasses import asdict, replace
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
 
@@ -15,6 +15,7 @@ from .agent_health import AGENTS_DIR, load_preferences, read_model
 from .agent_runner import AgentError, AgentRunner
 from .backtest import apply_variant
 from .config import DeskConfig
+from .exchange_limits import exchange_max_leverage
 from .ft_api import FreqtradeAPI
 from .journal import DecisionJournal, new_cycle_id
 from .market import has_archive, snapshot, snapshot_line, snapshot_text
@@ -27,7 +28,10 @@ from .trigger import drain_hotlist, load_hotlist
 ROOT = Path(__file__).resolve().parents[1]
 # Only analysis stages retry on another model. Never the executor: a timeout
 # after a real submission must not place a second order.
-RETRYABLE_STAGES = {"scout", "technician", "backtest", "sentiment", "committee"}
+# "scan" is the journal stage for desk-scout. The agent name "scout" is kept
+# so an older caller still gets the model chain. Without this, scan ran with
+# no -m and OpenCode used the global default model instead of the agent file.
+RETRYABLE_STAGES = {"scan", "scout", "technician", "backtest", "sentiment", "committee"}
 MIN_RETRY_SECONDS = 45
 # A stop closer than this many 1h ATRs is inside normal noise, so the
 # "invalidation" would be hit by candle wiggle, not by the setup being wrong.
@@ -201,6 +205,26 @@ class Orchestrator:
         except Exception:
             return []
 
+    def _held_trade(self, pair: str) -> dict | None:
+        """The open trade for this pair, if any.
+
+        Freqtrade merges a second forceenter into the existing trade, which
+        rewrites the average and can loosen a stop that was already tighter.
+        """
+        for trade in self.account_trades():
+            if str(trade.get("pair") or "") != pair:
+                continue
+            if trade.get("is_open") is False:
+                continue
+            return trade
+        return None
+
+    @staticmethod
+    def _already_open_reason(pair: str, trade: dict) -> str:
+        side = "short" if trade.get("is_short") else "long"
+        trade_id = trade.get("trade_id") or trade.get("id") or "?"
+        return f"already open: {pair} {side} trade {trade_id}"
+
     @staticmethod
     def side_counts(trades: list[dict]) -> tuple[int, int]:
         """Open positions as (long, short); correlated stacking is capped per side."""
@@ -209,7 +233,7 @@ class Orchestrator:
 
     def envelope_text(self) -> str:
         return (
-            f"max {self.config.max_leverage:g}x leverage, "
+            f"max {self.config.max_leverage:g}x leverage (capped at each pair's exchange max), "
             f"max {self.config.max_equity_fraction:.0%} of equity as total margin, "
             f"max {self.config.max_positions} open positions, "
             f"max {self.config.max_risk_per_trade:.1%} equity risk per trade"
@@ -299,6 +323,18 @@ class Orchestrator:
         trigger suggestion already carries its side and must not be mirrored.
         """
         cycle_id = cycle_id or new_cycle_id()
+        held = self._held_trade(pair)
+        if held is not None:
+            reason = self._already_open_reason(pair, held)
+            self.journal.append(
+                cycle_id=cycle_id, stage="skipped", status="already_open",
+                pair=pair, side=side,
+                payload={"reason": reason, "trade_id": held.get("trade_id") or held.get("id")},
+            )
+            return {
+                "cycle_id": cycle_id, "decision": "veto", "stage": "pre_entry",
+                "drop_reason": reason,
+            }
         market = snapshot_text(pair)
 
         tech_prompt = (
@@ -541,8 +577,17 @@ class Orchestrator:
 
         equity, open_positions, open_margin = self.account_state()
         open_long, open_short = self.side_counts(self.account_trades())
+        pair_max_leverage = exchange_max_leverage(pair)
+        exchange_note = (
+            f"Exchange maximum leverage for {pair}: {pair_max_leverage:g}x "
+            "(hard cap on the proposed leverage).\n"
+            if pair_max_leverage is not None
+            else f"Exchange maximum leverage for {pair}: unavailable "
+            "(risk guard will reject the plan).\n"
+        )
         committee_prompt = (
             f"Risk envelope: {self.envelope_text()}.\n"
+            f"{exchange_note}"
             f"Account: equity={equity:.2f} USDC, open_positions={open_positions} "
             f"(long={open_long}, short={open_short}), open_margin={open_margin:.2f} USDC.\n"
             f"Technician setup: {json.dumps(tech)}\n"
@@ -640,13 +685,20 @@ class Orchestrator:
         state.roll_day(equity)
         locked = state.update_daily_lock(equity, self.config.max_daily_loss)
         state.save()
+        requested_leverage = float(leverage)
+        exchange_max = exchange_max_leverage(pair)
+        plan_leverage = (
+            min(requested_leverage, exchange_max)
+            if exchange_max is not None
+            else requested_leverage
+        )
         plan = OrderPlan(
             pair=pair,
             side=side,
             equity=equity,
             open_positions=open_positions,
             open_margin=open_margin,
-            leverage=leverage,
+            leverage=plan_leverage,
             stop_distance=stop_distance,
             requested_margin=requested_margin,
             open_long=open_long,
@@ -656,11 +708,24 @@ class Orchestrator:
             daily_locked=locked,
         )
         decision = evaluate(plan, self.config.envelope())
+        if exchange_max is None:
+            # Unknown exchange cap must never fall back to the desk's 5x.
+            decision = replace(
+                decision,
+                approved=False,
+                violations=decision.violations
+                + (f"exchange max leverage unavailable for {pair}",),
+            )
         self.journal.append(
             cycle_id=cycle_id, stage="risk",
             status="approved" if decision.approved else "rejected",
             pair=pair, side=side,
-            payload={"plan": asdict(plan), "decision": decision.as_dict()},
+            payload={
+                "plan": asdict(plan),
+                "requested_leverage": requested_leverage,
+                "exchange_max_leverage": exchange_max,
+                "decision": decision.as_dict(),
+            },
         )
 
         if not decision.approved:
@@ -674,6 +739,17 @@ class Orchestrator:
             return {
                 "cycle_id": cycle_id, "submitted": False,
                 "reason": blocked, "decision": decision.as_dict(),
+            }
+        held = self._held_trade(pair)
+        if held is not None:
+            reason = self._already_open_reason(pair, held)
+            self.journal.append(
+                cycle_id=cycle_id, stage="risk", status="blocked",
+                pair=pair, side=side, payload={"reason": reason},
+            )
+            return {
+                "cycle_id": cycle_id, "submitted": False,
+                "reason": reason, "decision": decision.as_dict(),
             }
         if not self.config.submit_orders:
             return {
@@ -745,7 +821,7 @@ class Orchestrator:
         rows = payload.get("trades", []) if isinstance(payload, dict) else []
         known = {
             int((e.get("payload") or {}).get("trade_id") or 0)
-            for e in self.journal.read()
+            for e in self.journal.read(include_archive=True)
             if e.get("stage") == "close"
         }
         synced = 0
@@ -783,13 +859,15 @@ class Orchestrator:
     ) -> None:
         """One compact snapshot per opened trade: decision inputs joined to the trade."""
         backtest = review.get("backtest") or {}
+        decision = action.get("decision") or {}
+        actual_leverage = decision.get("leverage", leverage)
         self.journal.append(
             cycle_id=cycle_id, stage="trade_context", status="submitted",
             pair=pair, side=side,
             payload={
                 "trade_id": (action.get("result") or {}).get("trade_id"),
                 "stop": stop,
-                "leverage": leverage,
+                "leverage": actual_leverage,
                 "technician": {
                     key: (review.get("technician") or {}).get(key)
                     for key in (
@@ -841,7 +919,7 @@ class Orchestrator:
             )
             return {"skipped": reason, "results": []}
         try:
-            return self._cycle(
+            summary = self._cycle(
                 pairs, submit=submit, refresh=refresh, max_candidates=max_candidates
             )
         finally:
@@ -849,6 +927,26 @@ class Orchestrator:
                 lock.unlink()
             except OSError:
                 pass
+        # Automatic rotation runs after the cycle lock is released; a rotation
+        # warning must never turn a completed cycle into a failure.
+        try:
+            rotation = self.journal.rotate(reason="threshold")
+            if rotation.get("rotated"):
+                summary["journal_rotation"] = {
+                    "status": rotation.get("status"),
+                    "archives": [
+                        {
+                            "name": item["name"],
+                            "lines": item["lines"],
+                            "version": item["version"],
+                        }
+                        for item in rotation.get("archives", [])
+                    ],
+                    "active_lines": (rotation.get("active") or {}).get("lines"),
+                }
+        except Exception as exc:
+            summary["rotation_warning"] = str(exc)[:300]
+        return summary
 
     def _cycle_lock(self) -> Path | None:
         """Take the exclusive cycle lock, or None when another cycle holds it.
@@ -992,16 +1090,24 @@ class Orchestrator:
                     elif not submit:
                         action = {"submitted": False, "reason": "submit disabled"}
                     else:
+                        traded = str(technician.get("side") or side)
                         action = self.execute(
                             pair,
-                            str(technician.get("side") or side),
+                            traded,
                             stop,
                             leverage,
+                            cycle_id=review.get("cycle_id"),
                             faded=bool(technician.get("faded")),
                         )
                     if (action or {}).get("submitted"):
                         self.journal_trade_context(
-                            cycle_id, pair, side, review, action, stop, leverage
+                            cycle_id,
+                            pair,
+                            str(technician.get("side") or side),
+                            review,
+                            action,
+                            stop,
+                            leverage,
                         )
             except Exception as exc:
                 # One bad candidate must never stop the rest of the cycle.

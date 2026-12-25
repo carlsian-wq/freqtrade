@@ -1,8 +1,9 @@
 """Pure risk-envelope math for the desk. No I/O.
 
-Envelope (2026-12-12): max 5x leverage per position, max 10% of equity as
-total margin, max 4 open positions, max 2.5% of equity risk per trade.
-Margin is split evenly across the position slots, then shrunk by the
+Envelope (2026-12-12): max 5x leverage per position (further capped at the
+pair's exchange maximum by the orchestrator before evaluation), max 10% of
+equity as total margin, max 4 open positions, max 2.5% of equity risk per
+trade. Margin is split evenly across the position slots, then shrunk by the
 per-trade risk budget and any requested size.
 """
 

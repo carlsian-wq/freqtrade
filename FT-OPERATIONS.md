@@ -79,16 +79,26 @@ Files: log `user_data\logs\desk-bot.log`, dry-run DB
 # Balance and open trades from the running bot
 .\venv\Scripts\python.exe -m desk status
 
-# Recent desk decisions
+# Recent desk decisions (last N already spans archives when the active file is short)
 .\venv\Scripts\python.exe -m desk journal --limit 20
+.\venv\Scripts\python.exe -m desk journal --include-archive --limit 0
+
+# Journal archives, integrity and rotation
+.\venv\Scripts\python.exe -m desk journal archives
+.\venv\Scripts\python.exe -m desk journal check --include-archive
+.\venv\Scripts\python.exe -m desk journal rotate --dry-run
+.\venv\Scripts\python.exe -m desk journal rotate --reason rules --dry-run
 
 # Plain-English brief
 .\venv\Scripts\python.exe -m desk report
+.\venv\Scripts\python.exe -m desk report --include-archive
 .\venv\Scripts\python.exe -m desk report --file user_data\desk\last_review.json
 .\venv\Scripts\python.exe -m desk report --pair BTC/USDC:USDC --side long
 ```
 
-`report` with no arguments summarizes the latest cycle in the journal.
+`report` with no arguments summarizes the latest cycle in the recent journal
+(the last 200 rows, which already fall back into archives). `--include-archive`
+searches the full archived history for that latest cycle.
 With `--pair/--side` it runs the review first and saves the result to
 `user_data\desk\last_review.json`.
 
@@ -141,7 +151,9 @@ $env:DESK_TRIGGER_ENABLED = "1"
 .\venv\Scripts\python.exe -m desk backtest --setup user_data\desk\setup.json --basket 6
 
 # Full review: technician -> book pre-check -> backtester -> sentiment -> committee
-# (drops right after the technician when that side's position slots are full,
+# (drops before the technician when that pair is already open, so a second
+# order cannot be merged into the live trade; drops right after the technician
+# when that side's position slots are full,
 #  the stop is under 0.25 of the 1h ATR, or the first target pays under 1R in
 #  the traded direction (a target on the wrong side of the entry counts too), and
 #  right after the backtest when it has fewer than 30 trades)
@@ -157,7 +169,29 @@ $env:DESK_TRIGGER_ENABLED = "1"
 ```
 
 `submit` flags: `--pair`, `--side long|short`, `--stop` (fraction of price),
-`--leverage` (default 5), `--margin`, `--dry-run`.
+`--leverage` (default 5), `--margin`, `--dry-run`. Before sizing, the risk
+guard caps the plan leverage at the pair's Hyperliquid exchange maximum
+(`meta` `maxLeverage`; e.g. SUPER is 3x while BTC is 40x), so margin and
+risk use the capped leverage and the journal risk row records
+`requested_leverage` and `exchange_max_leverage`. If that maximum cannot be
+resolved (API down, no cached cap), the plan is rejected instead of falling
+back to 5x.
+
+The decision journal stays at `user_data\desk\journal.jsonl`. When it passes
+2,500 lines, the next completed cycle archives every finished prior Pacific
+day into `user_data\desk\archive\` as
+`journal_NNNN_vX_YYYYMMDD-YYYYMMDD.jsonl` (one rules version per file,
+monotonic sequence). The current Pacific day stays active. A rules-version
+change (`--reason rules`) also archives older-version rows, including rows
+from today. Rotation refuses a live `cycle.lock`, never splits a JSONL line
+or a cycle, verifies line counts and SHA-256, and keeps a one-time
+`journal.pre-rotation.bak` in the archive directory. New rows record
+`rules_version` (current generation is v3, the 2026-12-25 fade skip +
+full-candle signal flip delay and per-pair exchange maximum leverage cap; v2
+started at the 2026-12-23 18:58:57 PST BE-lock restart); a row with no version
+counts as v1. `journal rotate --dry-run`
+prints the plan without writing. `journal check --include-archive` validates
+the active file plus archive sequence and date continuity.
 
 `cycle` flags: `--pairs`, `--watchlist`, `--watchlist-file`, `--refresh`
 (pull fresh candles first), `--submit` (send agreed setups through the risk
@@ -174,7 +208,11 @@ entry names the run that held it. Each `cycle/start` also records the matched
 `window` label, so runs are attributable. When `user_data\desk\hotlist.json`
 has entries, `scan` puts those pairs first and the cycle journals a
 `hotlist/consumed` entry; their reviews run with the fade off (the trigger
-already picked the side) and the entry tag records `fd=0`.
+already picked the side) and the entry tag records `fd=0`. Faded entries carry
+`fd=1` in the tag. `desk_signal_flip` is skipped for `fd=1` trades, and for
+any trade it fires only after a completed 5m candle that opened at or after
+entry (so the pre-entry candle cannot close a fresh trade). The strategy only
+reloads when the freqtrade bot restarts; each cycle is a new process.
 
 `schedule` flags: `--list` (upcoming windows in Pacific), `--check` (exit 0
 inside a window), `--run` (run a cycle inside a window - waits out a cycle
@@ -268,16 +306,16 @@ shows progress and its sessions stay visible in the OpenCode sidebar unless
 
 ### Desk agent roster (model assignments)
 
-Last verified 2026-12-19.
+Last verified 2026-12-24.
 
 | Agent | Job | Model | Defined in |
 |---|---|---|---|
 | `desk-scout` | thesis + invalidation for each screened candidate | `nvidia/poolside/laguna-xs-2.1` | `.opencode/agents/desk-scout.md` |
 | `desk-technician` | entry zone, stop, targets | `google/gemma-4-26b-a4b-it` | `.opencode/agents/desk-technician.md` |
-| `desk-backtester` | runs `desk backtest`, reports metrics | `nvidia/thinkingmachines/inkling-2-mini` | `.opencode/agents/desk-backtester.md` |
+| `desk-backtester` | runs `desk backtest`, reports metrics | `nvidia/nvidia/nemotron-3.5-lightning-30b-a3b` | `.opencode/agents/desk-backtester.md` |
 | `desk-sentiment` | news + social score (the desk pre-fetches RSS headlines; browser tools only as fallback) | `google/gemini-3.5-flash-lite#high` | `.opencode/agents/desk-sentiment.md` |
 | `desk-committee` | agree or veto the setup | `google/gemma-4-26b-a4b-it` | `.opencode/agents/desk-committee.md` |
-| `desk-executor` | submits the approved plan once through the risk guard | `google/gemini-3.5-flash-lite#high` | `.opencode/agents/desk-executor.md` |
+| `desk-executor` | submits the approved plan once through the risk guard | `nvidia/nvidia/nemotron-3-nano-omni-30b-a3b-reasoning` | `.opencode/agents/desk-executor.md` |
 
 `desk/agent_models.json` holds the ordered model preferences. qwen4-35b-a3b
 was removed on 2026-12-19 (about 180s per turn and one masked failure on
@@ -286,8 +324,8 @@ NIM). SubQ Savant 1.4 Free was retired on 2026-12-23; DeepSeek V4.1 Flash
 backtester/committee slots and every roster fallback. `--nvidia` and
 `--subscribed` never used SubQ; `--mixmodel` restores each roster's first
 preference, none of which was SubQ. Free-first lineup: scout on laguna,
-backtester on inkling, technician and committee on Gemini 3 Flash, sentiment
-and executor on Flash-Lite
+backtester on nemotron-3.5-lightning, technician and committee on Gemini 3 Flash, sentiment
+on Flash-Lite and executor on nemotron-3-nano-omni
 (Google free tier - Flash is ~5 RPM and 20-500 RPD shared per project, RPD
 resets at midnight Pacific, and free-tier prompts are used for training);
 Gemma 4 26B is a scout backup (14,400 RPD tier). Catalog-listed but unusable
@@ -467,7 +505,12 @@ brk-out-bot dashboard).
 - API health: `http://127.0.0.1:8080/api/v1/ping`
 
 Open `http://localhost:8510`. Tabs: Open trades, Closed trades, Desk journal, Agents.
-It reads the bot REST API plus `user_data\desk\journal.jsonl`, auto-refreshes
+It reads the bot REST API plus the last 500 rows of
+`user_data\desk\journal.jsonl` (falling back into
+`user_data\desk\archive\` when the active file is shorter). A faded setup's
+card shows the side the desk trades, not the technician's original side, and
+a submit or cooldown block from the execution step stays on that same card.
+It auto-refreshes
 every 30 seconds and shows times in Pacific. The Open trades `Trail armed`
 column lights only from a stored `trail` event in `user_data\desk\stop_events.jsonl`
 (`fee_be_lock` lights from `be_lock` or `trail`). Closed trades label a

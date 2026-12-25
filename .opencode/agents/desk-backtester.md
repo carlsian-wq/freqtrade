@@ -1,7 +1,7 @@
 ---
 description: Runs the deterministic backtest for a setup and reports the normalized metrics
 mode: all
-model: nvidia/thinkingmachines/inkling-2-mini
+model: nvidia/nvidia/nemotron-3.5-lightning-30b-a3b
 permissions:
   - action: edit
     resource: "*"

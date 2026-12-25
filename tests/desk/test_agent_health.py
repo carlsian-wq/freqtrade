@@ -261,3 +261,9 @@ def test_apply_profile_nvidia_uses_nvidia_models_only(tmp_path):
 
     assert read_model(agents / "desk-scout.md").startswith("nvidia/")
     assert read_model(agents / "desk-technician.md").startswith("nvidia/")
+    assert PROFILES["nvidia"]["desk-backtester"] == (
+        "nvidia/nvidia/nemotron-3.5-lightning-30b-a3b"
+    )
+    assert PROFILES["nvidia"]["desk-executor"] == (
+        "nvidia/nvidia/nemotron-3-nano-omni-30b-a3b-reasoning"
+    )

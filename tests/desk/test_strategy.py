@@ -2,6 +2,7 @@
 
 import importlib.util
 import json
+from datetime import datetime, timezone
 from pathlib import Path
 from types import SimpleNamespace
 
@@ -25,8 +26,20 @@ def strategy(strategy_cls):
     return object.__new__(strategy_cls)
 
 
-def _trade(open_rate=100.0, is_short=False, stop="0.02", leverage=5.0, max_rate=None, min_rate=None):
-    tag = f"desk:abc:sl={stop}" if stop else "desk:abc"
+def _trade(
+    open_rate=100.0,
+    is_short=False,
+    stop="0.02",
+    leverage=5.0,
+    max_rate=None,
+    min_rate=None,
+    open_date_utc=None,
+    fade=False,
+):
+    if stop:
+        tag = f"desk:abc:sl={stop}" + (":fd=1" if fade else "")
+    else:
+        tag = "desk:abc" + (":fd=1" if fade else "")
     # Freqtrade's Trade object exposes the tag as enter_tag, not entry_tag.
     return SimpleNamespace(
         open_rate=open_rate,
@@ -35,6 +48,7 @@ def _trade(open_rate=100.0, is_short=False, stop="0.02", leverage=5.0, max_rate=
         leverage=leverage,
         max_rate=max_rate,
         min_rate=min_rate,
+        open_date_utc=open_date_utc,
     )
 
 
@@ -44,6 +58,13 @@ def test_stop_from_tag(strategy_cls):
     assert strategy_cls.stop_from_tag(None) is None
     assert strategy_cls.stop_from_tag("desk:abc:sl=nope") is None
     assert strategy_cls.stop_from_tag("desk:abc:sl=0.9") is None
+
+
+def test_fade_from_tag(strategy_cls):
+    assert strategy_cls.fade_from_tag("desk:abc:sl=0.02:fd=1") is True
+    assert strategy_cls.fade_from_tag("desk:abc:sl=0.02:fd=0") is False
+    assert strategy_cls.fade_from_tag("desk:abc:sl=0.02") is False
+    assert strategy_cls.fade_from_tag(None) is False
 
 
 def test_custom_stoploss_long(strategy):
@@ -206,6 +227,118 @@ def _held_trade(held_minutes, peak_r, is_short=False):
 def test_stale_exit_for_unworked_trade(strategy):
     trade, now = _held_trade(held_minutes=100, peak_r=0.1)
     assert strategy.custom_exit("BTC/USDC:USDC", trade, now, 100.05, 0.0) == "desk_stale"
+
+
+def test_stale_exit_for_unworked_short(strategy):
+    # XRP short 27: peak stayed 0.13R for hours, so stale was due and the
+    # original stop was not.
+    trade, now = _held_trade(held_minutes=564, peak_r=0.13, is_short=True)
+    assert strategy.custom_exit("XRP/USDC:USDC", trade, now, 100.4, -0.02) == "desk_stale"
+
+
+def test_use_exit_signal_is_required_for_custom_exit(strategy_cls):
+    # Freqtrade skips custom_exit entirely when this flag is false.
+    assert strategy_cls.use_exit_signal is True
+    assert strategy_cls.exit_profit_only is False
+    assert strategy_cls.stale_minutes == 90
+    assert strategy_cls.stale_min_peak_r == 0.25
+
+
+# 40 5m closes: flat, pullback, then a sharp rally (bullish flip) or its mirror.
+_UP_CLOSES = (
+    [100.0] * 28
+    + [99.6, 99.2, 98.8, 98.4, 98.0, 97.6]
+    + [98.2, 99.5, 101.5, 104.0, 107.0, 110.0]
+)
+_DOWN_CLOSES = [200.0 - value for value in _UP_CLOSES]
+
+
+def _set_candles(strategy, closes, last_open):
+    import pandas as pd
+
+    dates = pd.date_range(end=last_open, periods=len(closes), freq="5min", tz="UTC")
+    frame = pd.DataFrame({"date": dates, "close": closes})
+    strategy.dp = SimpleNamespace(
+        get_pair_dataframe=lambda pair, timeframe: frame
+    )
+    return frame
+
+
+def test_signal_flip_skips_a_faded_trade(strategy):
+    entry = datetime(2026, 12, 25, 16, 9, 41, tzinfo=timezone.utc)
+    now = datetime(2026, 12, 25, 16, 15, 1, tzinfo=timezone.utc)
+    _set_candles(strategy, _UP_CLOSES, datetime(2026, 12, 25, 16, 10, tzinfo=timezone.utc))
+    faded = _trade(is_short=True, open_date_utc=entry, fade=True)
+    plain = _trade(is_short=True, open_date_utc=entry)
+
+    assert strategy.custom_exit("SUPER/USDC:USDC", faded, now, 100.1, 0.0) is None
+    assert (
+        strategy.custom_exit("SUPER/USDC:USDC", plain, now, 100.1, 0.0)
+        == "desk_signal_flip"
+    )
+
+
+def test_signal_flip_waits_for_a_completed_post_entry_candle(strategy):
+    entry = datetime(2026, 12, 25, 16, 9, 41, tzinfo=timezone.utc)
+    trade = _trade(is_short=True, open_date_utc=entry)
+
+    # 16:05 candle opened before entry and closed at 16:10; not usable.
+    _set_candles(strategy, _UP_CLOSES, datetime(2026, 12, 25, 16, 5, tzinfo=timezone.utc))
+    assert (
+        strategy.custom_exit(
+            "SUPER/USDC:USDC", trade,
+            datetime(2026, 12, 25, 16, 10, 13, tzinfo=timezone.utc), 100.1, 0.0,
+        )
+        is None
+    )
+
+    # 16:10 candle opened after entry but is still forming at 16:12.
+    _set_candles(strategy, _UP_CLOSES, datetime(2026, 12, 25, 16, 10, tzinfo=timezone.utc))
+    assert (
+        strategy.custom_exit(
+            "SUPER/USDC:USDC", trade,
+            datetime(2026, 12, 25, 16, 12, tzinfo=timezone.utc), 100.1, 0.0,
+        )
+        is None
+    )
+
+    # That candle is complete at 16:15:00, so 16:15:01 may flip.
+    assert (
+        strategy.custom_exit(
+            "SUPER/USDC:USDC", trade,
+            datetime(2026, 12, 25, 16, 15, 1, tzinfo=timezone.utc), 100.1, 0.0,
+        )
+        == "desk_signal_flip"
+    )
+
+
+def test_signal_flip_mirrors_for_a_long(strategy):
+    entry = datetime(2026, 12, 25, 16, 9, 41, tzinfo=timezone.utc)
+    now = datetime(2026, 12, 25, 16, 15, 1, tzinfo=timezone.utc)
+    _set_candles(strategy, _DOWN_CLOSES, datetime(2026, 12, 25, 16, 10, tzinfo=timezone.utc))
+    trade = _trade(is_short=False, open_date_utc=entry)
+    faded = _trade(is_short=False, open_date_utc=entry, fade=True)
+
+    assert strategy.custom_exit("BTC/USDC:USDC", trade, now, 99.9, 0.0) == "desk_signal_flip"
+    assert strategy.custom_exit("BTC/USDC:USDC", faded, now, 99.9, 0.0) is None
+
+
+def test_signal_flip_fails_closed_without_timestamps(strategy):
+    import pandas as pd
+
+    entry = datetime(2026, 12, 25, 16, 9, 41, tzinfo=timezone.utc)
+    now = datetime(2026, 12, 25, 16, 15, 1, tzinfo=timezone.utc)
+    _set_candles(strategy, _UP_CLOSES, datetime(2026, 12, 25, 16, 10, tzinfo=timezone.utc))
+
+    no_entry_time = _trade(is_short=True)
+    assert strategy.custom_exit("SUPER/USDC:USDC", no_entry_time, now, 100.1, 0.0) is None
+
+    timed = _trade(is_short=True, open_date_utc=entry)
+    assert strategy.custom_exit("SUPER/USDC:USDC", timed, None, 100.1, 0.0) is None
+
+    no_dates = pd.DataFrame({"close": _UP_CLOSES})
+    strategy.dp = SimpleNamespace(get_pair_dataframe=lambda pair, timeframe: no_dates)
+    assert strategy.custom_exit("SUPER/USDC:USDC", timed, now, 100.1, 0.0) is None
 
 
 def test_max_hold_only_when_unworked(strategy):

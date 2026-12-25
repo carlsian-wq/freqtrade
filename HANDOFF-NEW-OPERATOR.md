@@ -48,12 +48,14 @@ under 0.25 ATR, first target under 1R, mark already through the stop) ->
 (news/social score over headlines the desk pre-fetches) -> **committee**
 (agree or veto) -> risk guard -> **execute** (submits through the Freqtrade
 REST API; deterministic and never retried). The technician's setup is faded
-(side mirrored) when `DESK_FADE_SETUPS` is on, which is the default.
+(side mirrored) when `DESK_FADE_SETUPS` is on, which is the default. The risk
+guard caps plan leverage at the pair's Hyperliquid exchange maximum before
+sizing (and rejects the plan if that cap cannot be resolved).
 
-Risk envelope (defaults in `desk/risk.py`): max 5x leverage, max 10% of
-equity as total margin, max 4 open positions (max 2 per side), max 2.5%
-risk per trade, max 8R open and 4R per side as residual portfolio risk, plus
-a 3% daily-loss lock.
+Risk envelope (defaults in `desk/risk.py`): max 5x leverage (each plan is also
+capped at the pair's exchange maximum), max 10% of equity as total margin, max
+4 open positions (max 2 per side), max 2.5% risk per trade, max 8R open and 4R
+per side as residual portfolio risk, plus a 3% daily-loss lock.
 
 ---
 
@@ -102,8 +104,8 @@ exist:
 
 | Path | What it is |
 |------|------------|
-| `desk/` | The brain package (config, risk, journal, ft_api, market, news, screen, agent_runner, orchestrator, backtest, report, schedule, watchlist, state, agent_health) |
-| `user_data/strategies/DeskStrategy.py` | Inert signal layer: no entries/exits of its own, 5x cap, -10% guard stop, R-based management (time stops, ATR trail, 1R scale-out), per-trade stop from the entry tag |
+| `desk/` | The brain package (config, risk, exchange_limits, journal, ft_api, market, news, screen, agent_runner, orchestrator, backtest, report, schedule, watchlist, state, agent_health) |
+| `user_data/strategies/DeskStrategy.py` | Inert signal layer: no entries/exits of its own, 5x cap (and pair exchange max), -10% guard stop, R-based management (time stops, ATR trail, 1R scale-out), per-trade stop from the entry tag; `desk_signal_flip` skipped for faded `fd=1` trades and needs a completed post-entry 5m candle |
 | `.opencode/agents/desk-scout.md` | Agent definitions (6 files) |
 | `.opencode/agents/desk-technician.md` | |
 | `.opencode/agents/desk-backtester.md` | |
@@ -349,7 +351,14 @@ Run these in order, from the repo root, with the bot running:
 Expect: `scan` returns candidates with a thesis and invalidation; `review`
 ends with a committee verdict (veto is a normal outcome - the committee vetoes
 when the backtest sample is thin or expectancy is negative); `cycle` writes a
-journal entry per stage.
+journal entry per stage. The journal rotates completed Pacific days into
+`user_data/desk/archive/` once the active file passes 2,500 lines, and a
+rules-version change can archive older rows immediately
+(`python -m desk journal rotate --dry-run`). Recent `journal` and `report`
+reads already span those archives; add `--include-archive` for the full
+history. A row with no `rules_version` is v1; v2 rows are the 2026-12-23
+18:58:57 PST BE-lock restart through 2026-12-25, and new rows are v3 (fade
+skip, full-candle signal flip delay, exchange leverage cap).
 
 ---
 
@@ -360,7 +369,9 @@ journal entry per stage.
 ```
 
 Open `http://localhost:8510`. Tabs: Open trades, Closed trades, Desk journal,
-Agents. It reads the bot REST API plus `user_data/desk/journal.jsonl` and
+Agents. It reads the bot REST API plus the recent tail of
+`user_data/desk/journal.jsonl` (and `user_data/desk/archive/` when that tail
+is shorter than 500 rows) and
 refreshes every 30 seconds. Fonts and colors come from `.streamlit/config.toml`
 (20px base font, dark theme pinned).
 

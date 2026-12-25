@@ -16,7 +16,7 @@ from .agent_runner import AgentRunner
 from .backtest import BacktestError, apply_variant, run_backtest
 from .config import DeskConfig
 from .ft_api import FreqtradeAPI
-from .journal import DecisionJournal, new_cycle_id
+from .journal import DecisionJournal, JournalError, new_cycle_id
 from .orchestrator import CYCLE_LOCK_STALE_SEC, Orchestrator
 from .report import format_brief, latest_cycle
 from .schedule import match_scan, upcoming_events
@@ -147,13 +147,54 @@ def build_parser() -> argparse.ArgumentParser:
     submit.add_argument("--margin", type=float, default=None)
     submit.add_argument("--dry-run", action="store_true", help="size and journal, but do not submit")
 
-    journal = sub.add_parser("journal", help="print recent journal entries")
-    journal.add_argument("--limit", type=int, default=20)
+    journal = sub.add_parser(
+        "journal",
+        help="print recent journal entries, list archives, check or rotate",
+    )
+    journal.add_argument("--limit", type=int, default=20, help="entries to print (0 = all)")
+    journal.add_argument(
+        "--include-archive",
+        action="store_true",
+        help="include archived rows in the chronological history",
+    )
+    journal_sub = journal.add_subparsers(dest="journal_command")
+    j_archives = journal_sub.add_parser("archives", help="list archived journal files")
+    j_archives.add_argument("--json", action="store_true")
+    j_check = journal_sub.add_parser("check", help="validate the active journal and archives")
+    j_check.add_argument(
+        "--include-archive",
+        action="store_true",
+        default=argparse.SUPPRESS,
+        help="also validate archived files, sequence and date continuity",
+    )
+    j_check.add_argument("--json", action="store_true")
+    j_rotate = journal_sub.add_parser(
+        "rotate",
+        help="archive completed Pacific days or rows from older rules versions",
+    )
+    j_rotate.add_argument("--dry-run", action="store_true", help="show the plan without writing")
+    j_rotate.add_argument(
+        "--reason",
+        choices=["threshold", "rules"],
+        default="threshold",
+        help="threshold (2,500-line day rotation) or rules (older rules versions)",
+    )
+    j_rotate.add_argument(
+        "--force",
+        action="store_true",
+        help="rotate even when the normal threshold/rules trigger is not met",
+    )
+    j_rotate.add_argument("--json", action="store_true")
 
     report = sub.add_parser("report", help="plain-English brief for a review")
     report.add_argument("--file", default=None, help="saved review JSON")
     report.add_argument("--pair", default=None)
     report.add_argument("--side", choices=["long", "short"], default=None)
+    report.add_argument(
+        "--include-archive",
+        action="store_true",
+        help="search archived journal rows for the latest cycle too",
+    )
 
     schedule = sub.add_parser("schedule", help="market-anchored scan schedule")
     schedule.add_argument("--check", action="store_true", help="exit 0 when now is a scan window")
@@ -223,7 +264,85 @@ def main(argv: list[str] | None = None) -> int:
         print(json.dumps(_api(config).ping(), indent=2))
         return 0
     if args.command == "journal":
-        for entry in DecisionJournal(config.journal_path).read(limit=args.limit):
+        journal = DecisionJournal(config.journal_path)
+        subcommand = getattr(args, "journal_command", None)
+        if subcommand == "archives":
+            metas = journal.archives()
+            if args.json:
+                print(json.dumps(metas, indent=2))
+            elif not metas:
+                print("No journal archives yet.")
+            else:
+                for item in metas:
+                    print(
+                        f"{item['name']}  v{item['version']}  "
+                        f"{item['start_date']}..{item['end_date']}  "
+                        f"{item['lines']} lines  {item['bytes']} bytes"
+                    )
+            return 0
+        if subcommand == "check":
+            result = journal.check(include_archive=bool(args.include_archive))
+            if args.json:
+                print(json.dumps(result, indent=2))
+            else:
+                print("Journal check: OK" if result["ok"] else "Journal check: FAILED")
+                active_info = result.get("active") or {}
+                print(
+                    f"Active: {active_info.get('lines', 0)} lines, "
+                    f"{active_info.get('bytes', 0)} bytes, "
+                    f"versions {active_info.get('versions') or {}} "
+                    f"({active_info.get('path')})"
+                )
+                if args.include_archive:
+                    for item in result.get("archives") or []:
+                        print(
+                            f"Archive {item['name']}: {item['lines']} lines, "
+                            f"{item['bytes']} bytes, versions {item.get('versions') or {}}"
+                        )
+                    if not result.get("archives"):
+                        print("Archives: none")
+                    totals = result.get("totals") or {}
+                    print(
+                        f"Total: {totals.get('lines', 0)} lines, "
+                        f"versions {totals.get('versions') or {}}"
+                    )
+                for warning in result.get("warnings") or []:
+                    print(f"WARNING: {warning}")
+                for error in result.get("errors") or []:
+                    print(f"ERROR: {error}", file=sys.stderr)
+            return 0 if result["ok"] else 1
+        if subcommand == "rotate":
+            try:
+                result = journal.rotate(
+                    dry_run=bool(args.dry_run),
+                    reason=args.reason,
+                    force=bool(args.force),
+                )
+            except JournalError as exc:
+                print(f"Journal rotation refused: {exc}", file=sys.stderr)
+                return 1
+            if args.json:
+                print(json.dumps(result, indent=2))
+            elif result["status"] == "noop":
+                print(f"No rotation: {result['message']}")
+            else:
+                verb = "Would archive" if result["dry_run"] else "Archived"
+                for item in result["archives"]:
+                    print(
+                        f"{verb} {item['name']}: {item['lines']} lines, "
+                        f"v{item['version']}, {item['start_date']}..{item['end_date']}"
+                    )
+                active_info = result["active"]
+                print(
+                    f"Active journal: {active_info['lines']} lines, "
+                    f"{active_info['bytes']} bytes"
+                )
+                if result.get("rotated"):
+                    print(f"Pre-rotation backup: {result['backup']}")
+            return 0
+        for entry in journal.read(
+            limit=args.limit, include_archive=bool(args.include_archive)
+        ):
             print(json.dumps(entry, ensure_ascii=True))
         return 0
     if args.command == "status":
@@ -242,7 +361,14 @@ def main(argv: list[str] | None = None) -> int:
             print("report needs both --pair and --side, or --file", file=sys.stderr)
             return 2
         else:
-            review = latest_cycle(DecisionJournal(config.journal_path).read(limit=200))
+            # Default recent reads already span archives. --include-archive
+            # searches the full history when the latest review is older.
+            review = latest_cycle(
+                DecisionJournal(config.journal_path).read(
+                    limit=None if args.include_archive else 200,
+                    include_archive=bool(args.include_archive),
+                )
+            )
         if not review:
             print("no review found", file=sys.stderr)
             return 1

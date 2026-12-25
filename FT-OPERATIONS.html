@@ -895,18 +895,28 @@ process listening on the REST port (this kills whatever owns port 8080):</p>
 # Balance and open trades from the running bot
 .\venv\Scripts\python.exe -m desk status
 
-# Recent desk decisions
+# Recent desk decisions (last N already spans archives when the active file is short)
 .\venv\Scripts\python.exe -m desk journal --limit 20
+.\venv\Scripts\python.exe -m desk journal --include-archive --limit 0
+
+# Journal archives, integrity and rotation
+.\venv\Scripts\python.exe -m desk journal archives
+.\venv\Scripts\python.exe -m desk journal check --include-archive
+.\venv\Scripts\python.exe -m desk journal rotate --dry-run
+.\venv\Scripts\python.exe -m desk journal rotate --reason rules --dry-run
 
 # Plain-English brief
 .\venv\Scripts\python.exe -m desk report
+.\venv\Scripts\python.exe -m desk report --include-archive
 .\venv\Scripts\python.exe -m desk report --file user_data\desk\last_review.json
 .\venv\Scripts\python.exe -m desk report --pair BTC/USDC:USDC --side long
 </code></pre>
-<p><code>report</code> with no arguments summarizes the latest cycle in the journal.
+<p><code>report</code> with no arguments summarizes the latest cycle in the recent journal
+(the last 200 rows, which already fall back into archives). <code>--include-archive</code>
+searches the full archived history for that latest cycle.
 With <code>--pair/--side</code> it runs the review first and saves the result to
 <code>user_data\desk\last_review.json</code>.</p>
-<p>Raw endpoint: <code>http://127.0.0.1:8080/api/v1/ping</code> returns <code>{&quot;status&quot;:&quot;pong&quot;}</code>.
+<p>Raw endpoint: <code>http://127.0.0.1:8080/api/v1/ping</code> returns <code>{"status":"pong"}</code>.
 Credentials are in <code>user_data\config.json</code> (<code>api_server.username</code> / <code>password</code>).</p>
 <h2>4. Desk brain commands</h2>
 <pre><code class="language-powershell"># Scan the whitelist with the scout agent
@@ -923,6 +933,12 @@ Credentials are in <code>user_data\config.json</code> (<code>api_server.username
 .\venv\Scripts\python.exe -m desk cycle --watchlist --refresh
 .\venv\Scripts\python.exe -m desk cycle --watchlist --refresh --submit
 .\venv\Scripts\python.exe -m desk cycle --pairs BTC/USDC:USDC ETH/USDC:USDC --json
+
+# Deterministic 60s trigger loop -&gt; user_data\desk\hotlist.json
+# (DISABLED by default; the next cycle reviews hotlist pairs first, fade off)
+$env:DESK_TRIGGER_ENABLED = &quot;1&quot;
+.\venv\Scripts\python.exe -m desk trigger --watchlist --once
+.\venv\Scripts\python.exe -m desk trigger --watchlist
 
 # Market-anchored schedule (Pacific time, DST handled)
 .\venv\Scripts\python.exe -m desk schedule --list
@@ -946,7 +962,9 @@ Credentials are in <code>user_data\config.json</code> (<code>api_server.username
 .\venv\Scripts\python.exe -m desk backtest --setup user_data\desk\setup.json --basket 6
 
 # Full review: technician -&gt; book pre-check -&gt; backtester -&gt; sentiment -&gt; committee
-# (drops right after the technician when that side's position slots are full,
+# (drops before the technician when that pair is already open, so a second
+# order cannot be merged into the live trade; drops right after the technician
+# when that side's position slots are full,
 #  the stop is under 0.25 of the 1h ATR, or the first target pays under 1R in
 #  the traded direction (a target on the wrong side of the entry counts too), and
 #  right after the backtest when it has fewer than 30 trades)
@@ -961,7 +979,28 @@ Credentials are in <code>user_data\config.json</code> (<code>api_server.username
 .\venv\Scripts\python.exe -m desk submit --pair BTC/USDC:USDC --side long --stop 0.02 --leverage 5 --margin 100
 </code></pre>
 <p><code>submit</code> flags: <code>--pair</code>, <code>--side long|short</code>, <code>--stop</code> (fraction of price),
-<code>--leverage</code> (default 5), <code>--margin</code>, <code>--dry-run</code>.</p>
+<code>--leverage</code> (default 5), <code>--margin</code>, <code>--dry-run</code>. Before sizing, the risk
+guard caps the plan leverage at the pair's Hyperliquid exchange maximum
+(<code>meta</code> <code>maxLeverage</code>; e.g. SUPER is 3x while BTC is 40x), so margin and
+risk use the capped leverage and the journal risk row records
+<code>requested_leverage</code> and <code>exchange_max_leverage</code>. If that maximum cannot be
+resolved (API down, no cached cap), the plan is rejected instead of falling
+back to 5x.</p>
+<p>The decision journal stays at <code>user_data\desk\journal.jsonl</code>. When it passes
+2,500 lines, the next completed cycle archives every finished prior Pacific
+day into <code>user_data\desk\archive\</code> as
+<code>journal_NNNN_vX_YYYYMMDD-YYYYMMDD.jsonl</code> (one rules version per file,
+monotonic sequence). The current Pacific day stays active. A rules-version
+change (<code>--reason rules</code>) also archives older-version rows, including rows
+from today. Rotation refuses a live <code>cycle.lock</code>, never splits a JSONL line
+or a cycle, verifies line counts and SHA-256, and keeps a one-time
+<code>journal.pre-rotation.bak</code> in the archive directory. New rows record
+<code>rules_version</code> (current generation is v3, the 2026-12-25 fade skip +
+full-candle signal flip delay and per-pair exchange maximum leverage cap; v2
+started at the 2026-12-23 18:58:57 PST BE-lock restart); a row with no version
+counts as v1. <code>journal rotate --dry-run</code>
+prints the plan without writing. <code>journal check --include-archive</code> validates
+the active file plus archive sequence and date continuity.</p>
 <p><code>cycle</code> flags: <code>--pairs</code>, <code>--watchlist</code>, <code>--watchlist-file</code>, <code>--refresh</code>
 (pull fresh candles first), <code>--submit</code> (send agreed setups through the risk
 guard), <code>--max-candidates</code> (default 6), <code>--json</code>. Without <code>--submit</code> it only
@@ -969,9 +1008,27 @@ proposes. <code>--submit</code> needs <code>force_entry_enable: true</code> in t
 set now; restart the bot after changing it). A cycle holds
 <code>user_data\desk\cycle.lock</code> for its whole run: a second <code>desk cycle</code> started
 meanwhile exits at once with a <code>skipped</code> journal entry (a lock older than 90
-minutes counts as a crashed run and is replaced).</p>
+minutes counts as a crashed run and is replaced). The lock records the
+holder's pid, start time and source, and <code>cycle/start</code> records the same
+<code>source</code> - <code>scheduled</code> when started by <code>run_desk_schedule.ps1</code> or
+<code>run_desk_cycle.ps1</code>, <code>manual</code> for a hand-run <code>desk cycle</code> - so a skipped
+entry names the run that held it. Each <code>cycle/start</code> also records the matched
+<code>window</code> label, so runs are attributable. When <code>user_data\desk\hotlist.json</code>
+has entries, <code>scan</code> puts those pairs first and the cycle journals a
+<code>hotlist/consumed</code> entry; their reviews run with the fade off (the trigger
+already picked the side) and the entry tag records <code>fd=0</code>. Faded entries carry
+<code>fd=1</code> in the tag. <code>desk_signal_flip</code> is skipped for <code>fd=1</code> trades, and for
+any trade it fires only after a completed 5m candle that opened at or after
+entry (so the pre-entry candle cannot close a fresh trade). The strategy only
+reloads when the freqtrade bot restarts; each cycle is a new process.</p>
 <p><code>schedule</code> flags: <code>--list</code> (upcoming windows in Pacific), <code>--check</code> (exit 0
-inside a window), <code>--run</code> (run a cycle inside a window), <code>--days</code>, <code>--submit</code>,
+inside a window), <code>--run</code> (run a cycle inside a window - waits out a cycle
+that still holds the lock and retries while the window stays open),
+<code>--hourly</code> (also treat the hourly candle close at :01 as a window - the
+"more runs per day" experiment; it matches only AFTER the close and a tick
+that lands a few minutes early waits for it; <code>run_desk_schedule.ps1</code> passes
+it),
+<code>--days</code>, <code>--submit</code>,
 <code>--refresh</code>, <code>--ensure-agents</code> (probe agent models and swap offline ones
 before the cycle; <code>scripts\run_desk_schedule.ps1</code> already passes it, so every
 scheduled window self-heals first).</p>
@@ -983,48 +1040,44 @@ each re-anchored to the setup's zone/target geometry; 1 = setup pair only),
 <code>--target-r N</code> (experimental: exit at N x the stop distance from the zone
 mid), <code>--fade</code> (experimental: invert the side and mirror the target),
 <code>--fee</code> (default 0.00045), <code>--wallet</code> (default 10000), <code>--timerange</code>,
-<code>--funding-rate</code> (constant hourly override).</p>
-<ul>
-<li>The basket runs every pair in ONE freqtrade invocation, so trades,
-walk-forward and Monte Carlo use the pooled sample (a 6-pair COMP setup gave
-122 trades instead of 1). <code>trades_per_pair</code> in the result shows where they
-came from; the setup pair keeps its exact levels and the siblings only
-borrow the relative geometry.</li>
-<li>Reads the 1m archive, writes Freqtrade data under
-<code>user_data\data\hyperliquid\futures\</code>, generates a strategy under
-<code>user_data\strategies\desk\</code>, and stores results under
-<code>user_data\backtest_results\desk\</code>.</li>
-<li>When the 1m archive is short, it also fetches the latest 5000 candles of the
-requested timeframe directly from Hyperliquid (1h is about 208 days), so a
-recently listed coin still gets a meaningful sample. Archive candles win on
-overlap; if the API fails it falls back to the archive only.</li>
-<li>Funding comes from Hyperliquid hourly funding history, with a constant
-fallback (0.0000125/hour) when the API is unavailable.</li>
-<li>A Hyperliquid 429 during the freqtrade run is retried twice with 30s/90s
-backoff (<code>desk/backtest.py</code>); any other failure raises immediately and
-<code>desk backtest</code> prints a JSON error object instead of a traceback.</li>
-<li>Each result also carries <code>walk_forward</code> (trades split into 4 chronological
-windows: consistency, average expectancy, verdict stable/mixed/fragile) and
-<code>monte_carlo</code> (2000 seeded bootstrap resamples: P(profit), P(ruin), return
-and drawdown percentiles). The committee vetoes when P(profit) is below 60%
-or the walk-forward verdict is fragile.</li>
-</ul>
-<p>Watchlist (<code>watchlist.json</code> in the repo root):</p>
-<ul>
-<li>JSON list, or an object with <code>coins</code>, <code>pairs</code> or <code>watchlist</code>.</li>
-<li>Entries are tickers (<code>ETH</code>) or full pairs (<code>ETH/USDC:USDC</code>); tickers expand
-to <code>&lt;COIN&gt;/USDC:USDC</code>.</li>
-<li><code>--watchlist-file</code> also accepts a TXT file, one entry per line, <code>#</code> comments.</li>
-<li>Pairs with no archived candles appear under <code>skipped</code>; seed them with
-<code>scripts\hl_1m_archive.py</code>.</li>
-<li>Candidates are pre-screened deterministically (archive age &lt;= 25h,
-|24h change| &gt;= 1%, 24h range &gt;= 1.5x ATR, volume &gt; 0). The scout only writes
-thesis and invalidation for that fixed shortlist, so the set is stable across
-runs; <code>passed</code> lists rejected pairs with reasons.</li>
-<li>Each snapshot also carries a 1h regime label (trend_up / trend_down / range)
-computed from the full archive (EMA20 slope, price vs EMA50, ATR%). It is
-context for the scout and technician and does not change the chosen side.</li>
-</ul>
+<code>--funding-rate</code> (constant hourly override).
+- The basket runs every pair in ONE freqtrade invocation, so trades,
+  walk-forward and Monte Carlo use the pooled sample (a 6-pair COMP setup gave
+  122 trades instead of 1). <code>trades_per_pair</code> in the result shows where they
+  came from; the setup pair keeps its exact levels and the siblings only
+  borrow the relative geometry.
+- Reads the 1m archive, writes Freqtrade data under
+  <code>user_data\data\hyperliquid\futures\</code>, generates a strategy under
+  <code>user_data\strategies\desk\</code>, and stores results under
+  <code>user_data\backtest_results\desk\</code>.
+- When the 1m archive is short, it also fetches the latest 5000 candles of the
+  requested timeframe directly from Hyperliquid (1h is about 208 days), so a
+  recently listed coin still gets a meaningful sample. Archive candles win on
+  overlap; if the API fails it falls back to the archive only.
+- Funding comes from Hyperliquid hourly funding history, with a constant
+  fallback (0.0000125/hour) when the API is unavailable.
+- A Hyperliquid 429 during the freqtrade run is retried twice with 30s/90s
+  backoff (<code>desk/backtest.py</code>); any other failure raises immediately and
+  <code>desk backtest</code> prints a JSON error object instead of a traceback.
+- Each result also carries <code>walk_forward</code> (trades split into 4 chronological
+  windows: consistency, average expectancy, verdict stable/mixed/fragile) and
+  <code>monte_carlo</code> (2000 seeded bootstrap resamples: P(profit), P(ruin), return
+  and drawdown percentiles). The committee vetoes when P(profit) is below 60%
+  or the walk-forward verdict is fragile.</p>
+<p>Watchlist (<code>watchlist.json</code> in the repo root):
+- JSON list, or an object with <code>coins</code>, <code>pairs</code> or <code>watchlist</code>.
+- Entries are tickers (<code>ETH</code>) or full pairs (<code>ETH/USDC:USDC</code>); tickers expand
+  to <code>&lt;COIN&gt;/USDC:USDC</code>.
+- <code>--watchlist-file</code> also accepts a TXT file, one entry per line, <code>#</code> comments.
+- Pairs with no archived candles appear under <code>skipped</code>; seed them with
+  <code>scripts\hl_1m_archive.py</code>.
+- Candidates are pre-screened deterministically (archive age &lt;= 25h,
+  |24h change| &gt;= 1%, 24h range &gt;= 1.5x ATR, volume &gt; 0). The scout only writes
+  thesis and invalidation for that fixed shortlist, so the set is stable across
+  runs; <code>passed</code> lists rejected pairs with reasons.
+- Each snapshot also carries a 1h regime label (trend_up / trend_down / range)
+  computed from the full archive (EMA20 slope, price vs EMA50, ATR%). It is
+  context for the scout and technician and does not change the chosen side.</p>
 <p>Desk environment overrides (<code>DESK_</code> variables, all optional):
 <code>DESK_FT_API_URL</code>, <code>DESK_FT_API_USER</code>, <code>DESK_FT_API_PASSWORD</code>,
 <code>DESK_JOURNAL_PATH</code>, <code>DESK_OPENCODE_BIN</code>, <code>DESK_AGENT_TIMEOUT_SEC</code> (default 600),
@@ -1053,7 +1106,7 @@ line to stderr and titles its session <code>desk &lt;stage&gt; &lt;pair&gt;</cod
 shows progress and its sessions stay visible in the OpenCode sidebar unless
 <code>DESK_ARCHIVE_SESSIONS</code> is on.</p>
 <h3>Desk agent roster (model assignments)</h3>
-<p>Last verified 2026-12-19.</p>
+<p>Last verified 2026-12-24.</p>
 <table>
 <thead>
 <tr>
@@ -1079,7 +1132,7 @@ shows progress and its sessions stay visible in the OpenCode sidebar unless
 <tr>
 <td><code>desk-backtester</code></td>
 <td>runs <code>desk backtest</code>, reports metrics</td>
-<td><code>nvidia/thinkingmachines/inkling-2-mini</code></td>
+<td><code>nvidia/nvidia/nemotron-3.5-lightning-30b-a3b</code></td>
 <td><code>.opencode/agents/desk-backtester.md</code></td>
 </tr>
 <tr>
@@ -1097,15 +1150,20 @@ shows progress and its sessions stay visible in the OpenCode sidebar unless
 <tr>
 <td><code>desk-executor</code></td>
 <td>submits the approved plan once through the risk guard</td>
-<td><code>google/gemini-3.5-flash-lite#high</code></td>
+<td><code>nvidia/nvidia/nemotron-3-nano-omni-30b-a3b-reasoning</code></td>
 <td><code>.opencode/agents/desk-executor.md</code></td>
 </tr>
 </tbody>
 </table>
 <p><code>desk/agent_models.json</code> holds the ordered model preferences. qwen4-35b-a3b
 was removed on 2026-12-19 (about 180s per turn and one masked failure on
-NIM). Free-first lineup: scout on laguna, backtester on inkling, technician
-and committee on Gemini 3 Flash, sentiment and executor on Flash-Lite
+NIM). SubQ Savant 1.4 Free was retired on 2026-12-23; DeepSeek V4.1 Flash
+1214 Free (<code>opencode/deepseek-v4.1-flash-free#high</code>) takes its <code>--openfree</code>
+backtester/committee slots and every roster fallback. <code>--nvidia</code> and
+<code>--subscribed</code> never used SubQ; <code>--mixmodel</code> restores each roster's first
+preference, none of which was SubQ. Free-first lineup: scout on laguna,
+backtester on nemotron-3.5-lightning, technician and committee on Gemini 3 Flash, sentiment
+on Flash-Lite and executor on nemotron-3-nano-omni
 (Google free tier - Flash is ~5 RPM and 20-500 RPD shared per project, RPD
 resets at midnight Pacific, and free-tier prompts are used for training);
 Gemma 4 26B is a scout backup (14,400 RPD tier). Catalog-listed but unusable
@@ -1176,7 +1234,7 @@ schtasks /Query /TN &quot;Desk_HL_1m_Archive&quot; /V /FO LIST
 powershell -ExecutionPolicy Bypass -File scripts\install_hl_1m_archive_task.ps1
 </code></pre>
 <p>Current install: daily 04:20, status Ready, runs as SYSTEM (schtasks shows
-Logon Mode &quot;Interactive/Background&quot;), so it runs with no user logged on.</p>
+Logon Mode "Interactive/Background"), so it runs with no user logged on.</p>
 <h3>Desk cycle task (Desk_Cycle)</h3>
 <p>Runs every 15 minutes but starts a cycle only inside a scan window. Windows in
 Pacific time:</p>
@@ -1227,7 +1285,8 @@ powershell -ExecutionPolicy Bypass -File scripts\install_desk_cycle_task.ps1 -Un
 <p>The task runs <code>scripts\run_desk_schedule.ps1</code>, which starts
 <code>desk cycle --watchlist --refresh</code> only when <code>desk schedule --check</code> matches
 (handled in code, DST included). <code>MultipleInstances = IgnoreNew</code> prevents
-overlap. Task management uses the same <code>schtasks /Query|Run|End|Delete /TN &quot;Desk_Cycle&quot;</code> commands as the archive task above.</p>
+overlap. Task management uses the same <code>schtasks /Query|Run|End|Delete
+/TN "Desk_Cycle"</code> commands as the archive task above.</p>
 <h2>6. Validate and research commands</h2>
 <pre><code class="language-powershell"># Config and market checks
 .\venv\Scripts\freqtrade.exe show-config -c user_data\config.json
@@ -1252,10 +1311,10 @@ backtesting data.</p>
 <h2>7. Secrets</h2>
 <ul>
 <li>Hyperliquid keys: <code>env\.env</code> (gitignored) with <code>HYPERLIQUID_PRIVATE_KEY</code> and
-<code>HYPERLIQUID_ADDRESS</code>.</li>
+  <code>HYPERLIQUID_ADDRESS</code>.</li>
 <li>Freqtrade reads <code>FREQTRADE__EXCHANGE__PRIVATEKEY</code> and
-<code>FREQTRADE__EXCHANGE__WALLETADDRESS</code>. Map the two names above into those
-variables before a live start. Dry-run needs no exchange keys.</li>
+  <code>FREQTRADE__EXCHANGE__WALLETADDRESS</code>. Map the two names above into those
+  variables before a live start. Dry-run needs no exchange keys.</li>
 <li>Never commit keys, <code>.env</code>, or <code>config*.json</code>.</li>
 </ul>
 <h2>8. Dashboard (Streamlit)</h2>
@@ -1272,13 +1331,22 @@ brk-out-bot dashboard).</p>
 <li>Desk dashboard (local): <code>http://localhost:8510</code></li>
 <li>Desk dashboard (LAN): <code>http://10.0.0.200:8510</code></li>
 <li>Freqtrade GUI (FreqUI): <code>http://127.0.0.1:8080</code> (installed). Login form:
-Bot Name = any label you like; API URL = the bot address; Username and
-Password = the <code>api_server</code> values in <code>user_data\config.json</code>.</li>
+  Bot Name = any label you like; API URL = the bot address; Username and
+  Password = the <code>api_server</code> values in <code>user_data\config.json</code>.</li>
 <li>API health: <code>http://127.0.0.1:8080/api/v1/ping</code></li>
 </ul>
-<p>Open <code>http://localhost:8510</code>. Tabs: Open trades, Closed trades, Desk journal.
-It reads the bot REST API plus <code>user_data\desk\journal.jsonl</code>, auto-refreshes
-every 30 seconds and shows times in Pacific.</p>
+<p>Open <code>http://localhost:8510</code>. Tabs: Open trades, Closed trades, Desk journal, Agents.
+It reads the bot REST API plus the last 500 rows of
+<code>user_data\desk\journal.jsonl</code> (falling back into
+<code>user_data\desk\archive\</code> when the active file is shorter). A faded setup's
+card shows the side the desk trades, not the technician's original side, and
+a submit or cooldown block from the execution step stays on that same card.
+It auto-refreshes
+every 30 seconds and shows times in Pacific. The Open trades <code>Trail armed</code>
+column lights only from a stored <code>trail</code> event in <code>user_data\desk\stop_events.jsonl</code>
+(<code>fee_be_lock</code> lights from <code>be_lock</code> or <code>trail</code>). Closed trades label a
+<code>trailing_stop_loss</code> with only a stored <code>be_lock</code> event as
+<code>BE lock (trailing_stop_loss)</code>.</p>
 <p>Freqtrade also ships its own GUI (FreqUI). To try it:
 <code>.\venv\Scripts\freqtrade.exe install-ui</code>, then open the bot API server at
 <code>http://127.0.0.1:8080</code> while the bot is running.</p>
@@ -1286,7 +1354,7 @@ every 30 seconds and shows times in Pacific.</p>
 <ul>
 <li>Dashboard: Streamlit listens on all interfaces, so no flag is needed.</li>
 <li>API: <code>api_server.listen_ip_address</code> must be <code>0.0.0.0</code> in
-<code>user_data/config.json</code> (it is now). Restart the bot to apply it.</li>
+  <code>user_data/config.json</code> (it is now). Restart the bot to apply it.</li>
 <li>Firewall: open an elevated PowerShell once:</li>
 </ul>
 <pre><code class="language-powershell">New-NetFirewallRule -DisplayName &quot;Freqtrade API 8080 (LAN)&quot; -Direction Inbound -Protocol TCP -LocalPort 8080 -Action Allow -Profile Private -RemoteAddress LocalSubnet

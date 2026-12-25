@@ -19,7 +19,7 @@ Command reference for everything runnable: `FT-OPERATIONS.md`.
 - Venue: Hyperliquid perpetual futures. API key lives in environment variables only.
 - Agents gate every trade (agree or veto) before execution.
 - The decision brain is external and drives the bot through the Freqtrade REST API.
-- Risk envelope: max 5x leverage per position, max 10% of equity as total margin, max 4 concurrent positions, max 2.5% risk per trade.
+- Risk envelope: max 5x leverage per position (also capped at the pair's Hyperliquid exchange maximum), max 10% of equity as total margin, max 4 concurrent positions, max 2.5% risk per trade.
 - Backtests include fees and funding; Hyperliquid fees are 0.015% maker and 0.045% taker.
 - Agent roster: market scanner, setup technician, backtester, risk committee, news/social sentiment analyst, executor.
 
@@ -35,7 +35,8 @@ Command reference for everything runnable: `FT-OPERATIONS.md`.
 
 ## Strategy
 
-- `user_data/strategies/DeskStrategy.py`: inert signal layer. It produces no entries or exits; the external brain forces trades over REST. Leverage is capped at 5x and a -10% guard stoploss protects against liquidation.
+- `user_data/strategies/DeskStrategy.py`: inert signal layer. It produces no entries or exits; the external brain forces trades over REST. Leverage is capped at 5x and each pair's exchange maximum, and a -10% guard stoploss protects against liquidation.
+- `desk_signal_flip` is skipped for faded entries (`fd=1`) and needs a completed 5m candle opened at or after entry; it fails closed without usable entry/time timestamps.
 - Managed stops: at 0.5R peak the stop locks breakeven + round-trip fees (0.09%) + a 0.05% slippage cushion (capped inside the 0.5R excursion on very tight stops); at 0.7R it trails by max(0.45% of peak, 1x ATR). Stop changes append to `user_data/desk/stop_events.jsonl`.
 - List: `.\venv\Scripts\freqtrade.exe list-strategies -c user_data/config.json`
 
@@ -55,25 +56,25 @@ Command reference for everything runnable: `FT-OPERATIONS.md`.
 ## Desk brain
 
 - Package: `desk/` (CLI `python -m desk <command>`).
-- Commands: `ping`, `scan`, `cycle`, `schedule`, `backtest`, `review --pair --side`, `report`, `submit --pair --side --stop --leverage [--margin] [--dry-run]`, `journal`, `status`.
-- Journal: `user_data/desk/journal.jsonl` (gitignored).
+- Commands: `ping`, `scan`, `cycle`, `schedule`, `backtest`, `review --pair --side`, `report`, `submit --pair --side --stop --leverage [--margin] [--dry-run]`, `journal`, `journal archives`, `journal check --include-archive`, `journal rotate [--dry-run] [--reason threshold|rules] [--force]`, `status`.
+- Journal: `user_data/desk/journal.jsonl` (gitignored). Completed Pacific days past the 2,500-line threshold, and older rules versions, rotate into `user_data/desk/archive/journal_NNNN_vX_YYYYMMDD-YYYYMMDD.jsonl`. Missing `rules_version` counts as v1; new rows are v3 since the 2026-12-25 fade-skip / exchange-leverage fix (v2 was the 2026-12-23 BE-lock restart). Recent reads span archives automatically.
 - Dashboard: `dashboard.py` on port 8510 (`streamlit run dashboard.py --server.port 8510`).
 - Agent health: `python -m desk agent-check [--apply]` probes the models in `desk/agent_models.json` and swaps offline ones; scheduled cycles run it first (`--ensure-agents`).
 - Agent retries: analysis stages fall back to the next model in `desk/agent_models.json` on a timeout or error (180s per attempt, max 3); the executor never retries.
 - Agent sessions: titled `desk <stage> <pair>` and visible in the OpenCode sidebar for manual runs; the scheduled runner archives them (`DESK_ARCHIVE_SESSIONS`). Progress lines print to stderr.
 - Backtest analytics: `desk/analytics.py` adds walk-forward stability and seeded Monte Carlo to every backtest result, and a 1h regime label (trend_up / trend_down / range) to every market snapshot.
 - Backtest sample: runs pool the setup geometry across up to 6 watchlist pairs (`--basket`, default 6) in one freqtrade run, so the 30-trade committee bar is reachable; `--basket 1` disables pooling.
-- Risk guard: 5x leverage, 10% of equity as total margin (split over 4 slots), 4 positions (max 2 per side), 2.5% risk per trade.
+- Risk guard: 5x leverage (capped at each pair's exchange maximum; rejected if the cap cannot be resolved), 10% of equity as total margin (split over 4 slots), 4 positions (max 2 per side), 2.5% risk per trade.
 - Agent definitions: `.opencode/agents/desk-*.md`.
 
 | Agent | Role | Free model |
 |-------|------|------------|
 | `desk-scout` | market scan and ranking | Laguna XS 2.1 (nvidia) |
 | `desk-technician` | setup, entry, stop, targets | Gemma 4 26B A4B (google) |
-| `desk-backtester` | strategy encode and backtest | Inkling 2 Mini (nvidia) |
+| `desk-backtester` | strategy encode and backtest | Nemotron 3.5 Lightning 30B (nvidia) |
 | `desk-sentiment` | news and social score | Gemini 3.5 Flash-Lite #high |
 | `desk-committee` | agree or veto | Gemma 4 26B A4B (google) |
-| `desk-executor` | submit the approved plan | Gemini 3.5 Flash-Lite #high |
+| `desk-executor` | submit the approved plan | Nemotron 3 Nano Omni (nvidia) |
 
 ## Next steps
 

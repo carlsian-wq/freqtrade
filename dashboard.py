@@ -123,6 +123,7 @@ with tab_closed:
         st.info("No closed trades yet.")
 
 with tab_desk:
+    # Recent reads already fall back into archives when the active file is short.
     entries = DecisionJournal(CONFIG.journal_path).read(limit=500)
     reviews = cycle_reviews(entries, limit=8)
     if not reviews:
@@ -130,8 +131,14 @@ with tab_desk:
     for review in reviews:
         brief = format_brief(review)
         headline = brief.splitlines()[0] if brief else str(review.get("cycle_id", "?"))
+        risk_status = str((review.get("risk") or {}).get("status") or "")
+        execute_status = str((review.get("execute") or {}).get("status") or "")
         decision = str((review.get("committee") or {}).get("decision") or "")
-        if not decision:
+        if risk_status in ("blocked", "rejected"):
+            decision = risk_status
+        elif execute_status == "submitted":
+            decision = "submitted"
+        elif not decision:
             technician = review.get("technician") or {}
             if review.get("decision") == "dropped" or technician.get("valid") is False:
                 decision = "dropped"

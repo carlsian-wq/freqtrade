@@ -301,5 +301,92 @@ def test_brief_explains_mark_through_stop_skip():
     ]
     review = latest_cycle(entries)
     assert review["skip_reason"].startswith("mark 10.1 already through the stop")
+    assert review["technician"]["side"] == "short"
     text = format_brief(review)
+    assert "TRUMP/USDC:USDC  SHORT" in text
     assert "SKIPPED at pre-entry" in text
+
+
+def test_already_open_skip_is_a_dashboard_card():
+    entries = [
+        {
+            "ts": "2026-12-24T21:05:11+00:00",
+            "cycle_id": "guard",
+            "stage": "skipped",
+            "status": "already_open",
+            "pair": "PUMP/USDC:USDC",
+            "side": "long",
+            "payload": {"reason": "already open: PUMP/USDC:USDC short trade 23", "trade_id": 23},
+        }
+    ]
+    reviews = cycle_reviews(entries)
+    assert len(reviews) == 1
+    text = format_brief(reviews[0])
+    assert text.startswith("PUMP/USDC:USDC  LONG")
+    assert "Decision: SKIPPED at pre-fade - already open: PUMP/USDC:USDC short trade 23" in text
+    assert "Backtest:" not in text
+
+
+def test_faded_agreement_shows_traded_side_and_orphan_submit():
+    entries = [
+        {
+            "ts": "2026-12-24T15:22:57+00:00",
+            "cycle_id": "review",
+            "stage": "technician",
+            "status": "ok",
+            "pair": "JUP/USDC:USDC",
+            "side": "long",
+            "payload": {
+                "output": '{"pair": "JUP/USDC:USDC", "side": "long", "valid": true}'
+            },
+        },
+        {
+            "ts": "2026-12-24T15:22:57+00:00",
+            "cycle_id": "review",
+            "stage": "fade",
+            "status": "applied",
+            "pair": "JUP/USDC:USDC",
+            "side": "short",
+            "payload": {
+                "original_side": "long",
+                "faded_setup": {
+                    "pair": "JUP/USDC:USDC",
+                    "side": "short",
+                    "valid": True,
+                    "faded": True,
+                },
+            },
+        },
+        {
+            "ts": "2026-12-24T15:26:30+00:00",
+            "cycle_id": "review",
+            "stage": "committee",
+            "status": "agree",
+            "pair": "JUP/USDC:USDC",
+            "side": "short",
+            "payload": {"decision": "agree", "confidence": 0.72, "reasons": ["faded short"]},
+        },
+        {
+            "ts": "2026-12-24T15:26:30+00:00",
+            "cycle_id": "execute-id",
+            "stage": "risk",
+            "status": "approved",
+            "pair": "JUP/USDC:USDC",
+            "side": "short",
+            "payload": {"decision": {"approved": True, "margin": 248.0, "leverage": 3}},
+        },
+        {
+            "ts": "2026-12-24T15:26:32+00:00",
+            "cycle_id": "execute-id",
+            "stage": "execute",
+            "status": "submitted",
+            "pair": "JUP/USDC:USDC",
+            "side": "short",
+            "payload": {"result": {"trade_id": 21}},
+        },
+    ]
+    review = cycle_reviews(entries)[0]
+    text = format_brief(review)
+    assert text.startswith("JUP/USDC:USDC  SHORT")
+    assert "Faded: technician said LONG, desk trades SHORT" in text
+    assert "Execution: SUBMITTED trade 21" in text

@@ -60,6 +60,12 @@ def format_brief(review: dict) -> str:
     decision = str(committee.get("decision") or review.get("decision") or "?").upper()
 
     lines = [f"{pair}  {side}"]
+    if tech.get("faded"):
+        original = str(review.get("faded_from") or "").upper()
+        if original and original != side:
+            lines.append(f"Faded: technician said {original}, desk trades {side}")
+        else:
+            lines.append(f"Faded: desk trades {side}")
 
     confidence = committee.get("confidence")
     if committee:
@@ -76,7 +82,10 @@ def format_brief(review: dict) -> str:
         elif decision == "?" and tech.get("valid") is False:
             lines.append("Decision: DROPPED by technician")
         elif review.get("skip_reason"):
-            lines.append(f"Decision: SKIPPED at pre-entry - {review['skip_reason']}")
+            # No technician yet means the fade has not run, so the headline
+            # side is still the scout's candidate.
+            where = "pre-fade" if not tech else "pre-entry"
+            lines.append(f"Decision: SKIPPED at {where} - {review['skip_reason']}")
         elif decision == "?":
             stage_label = stage or review.get("last_stage") or "?"
             lines.append(f"Decision: PENDING at the {stage_label} stage")
@@ -86,6 +95,8 @@ def format_brief(review: dict) -> str:
             lines.append(f"Error: {review['error']}")
 
     backtest = review.get("backtest") or {}
+    if review.get("decision") == "skipped" and review.get("stage") == "pre_entry" and not backtest:
+        return "\n".join(lines)
     lines.append("")
     if backtest:
         lines.append(
@@ -192,6 +203,7 @@ def latest_cycle(entries: list[dict]) -> dict:
             tech = _parsed(payload)
             if "valid" in tech:
                 review["technician"] = tech
+                review["pair"] = tech.get("pair") or entry.get("pair")
             if entry.get("status") == "dropped":
                 review["decision"] = "dropped"
                 review["stage"] = "technician"
@@ -199,6 +211,23 @@ def latest_cycle(entries: list[dict]) -> dict:
                 review["decision"] = "error"
                 review["stage"] = "technician"
                 review["error"] = str(payload.get("error") or "")[:300]
+        elif stage == "fade" and entry.get("status") == "applied":
+            # The headline must be the side the desk trades, not the technician's.
+            faded = payload.get("faded_setup")
+            original = payload.get("original_side")
+            if original:
+                review["faded_from"] = original
+            if isinstance(faded, dict) and faded.get("side"):
+                review["technician"] = faded
+                review["pair"] = faded.get("pair") or entry.get("pair")
+            elif entry.get("side"):
+                tech = dict(review.get("technician") or {})
+                tech["side"] = entry.get("side")
+                tech["faded"] = True
+                if entry.get("pair"):
+                    tech.setdefault("pair", entry.get("pair"))
+                review["technician"] = tech
+                review["pair"] = entry.get("pair") or review.get("pair")
         elif stage == "backtest" and entry.get("status") == "ok":
             review["backtest"] = _parsed(payload)
         elif stage == "backtest" and entry.get("status") == "dropped":
@@ -235,6 +264,10 @@ def latest_cycle(entries: list[dict]) -> dict:
         elif stage == "skipped":
             review["decision"] = "skipped"
             review["stage"] = "pre_entry"
+            if entry.get("pair"):
+                review["pair"] = entry.get("pair")
+            if entry.get("side"):
+                review["side"] = entry.get("side")
             mark = payload.get("mark")
             zone_mid = payload.get("zone_mid")
             stop = payload.get("stop")
@@ -272,12 +305,62 @@ def cycle_reviews(entries: list[dict], limit: int = 10) -> list[dict]:
         review = latest_cycle(by_cycle[cycle_id])
         if any(
             key in review
-            for key in ("technician", "backtest", "sentiment", "committee", "closed")
+            for key in ("technician", "backtest", "sentiment", "committee", "closed", "skip_reason")
         ):
             reviews.append(review)
         if len(reviews) >= limit:
             break
+    _attach_orphan_execution(entries, reviews)
     return reviews
+
+
+def _attach_orphan_execution(entries: list[dict], reviews: list[dict]) -> None:
+    """Fold risk and execute rows into the review they belong to.
+
+    ``execute()`` used to mint its own cycle id, so a cooldown block never
+    appeared on the agreement card. Rows already on the review's cycle are
+    left to ``latest_cycle``.
+    """
+    owned = {
+        str(review.get("cycle_id") or "")
+        for review in reviews
+        if review.get("risk") or review.get("execute")
+    }
+
+    def pair_of(review: dict) -> str:
+        tech = review.get("technician") or {}
+        return str(tech.get("pair") or review.get("pair") or "")
+
+    for entry in entries:
+        if entry.get("stage") not in ("risk", "execute"):
+            continue
+        if str(entry.get("cycle_id") or "") in owned:
+            continue
+        pair = str(entry.get("pair") or "")
+        stamp = str(entry.get("ts") or "")
+        match: dict | None = None
+        for review in reviews:
+            if pair_of(review) != pair:
+                continue
+            if stamp and str(review.get("ts") or "") > stamp:
+                continue
+            match = review
+            break
+        if match is None:
+            continue
+        payload = entry.get("payload") or {}
+        if entry.get("stage") == "risk":
+            match["risk"] = {
+                "status": entry.get("status"),
+                "decision": payload.get("decision") or {},
+                "reason": payload.get("reason"),
+            }
+        else:
+            result = payload.get("result") if isinstance(payload.get("result"), dict) else {}
+            match["execute"] = {
+                "status": entry.get("status"),
+                "trade_id": result.get("trade_id"),
+            }
 
 
 def _parsed(payload: dict) -> dict:

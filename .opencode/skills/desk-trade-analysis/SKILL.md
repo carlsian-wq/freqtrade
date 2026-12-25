@@ -13,11 +13,20 @@ operator request authorizes a change.
 
 1. `tradesv3.dryrun.sqlite` (repo root): `trades` (one row per round trip) and
    `orders` (one row per fill).
-2. `user_data/desk/journal.jsonl`: `cycle/start` (knobs in force),
-   `scan`, `technician`, `fade/applied`, `backtest`, `sentiment`,
+2. `user_data/desk/journal.jsonl` plus `user_data/desk/archive/journal_*.jsonl`.
+   The active file is the recent tail; older complete Pacific days and older
+   rules versions live in the sibling `archive/` directory
+   (`journal_NNNN_vX_YYYYMMDD-YYYYMMDD.jsonl`). Read both for any trade whose
+   cycle may have rotated. `python -m desk journal --include-archive` prints
+   the combined history; `journal check --include-archive` validates it.
+   A row with no `rules_version` is rules v1. v2 is the 2026-12-23 18:58:57
+   PST BE-lock restart; v3 is the 2026-12-25 fade skip + full-candle signal
+   flip delay + exchange leverage cap. Fields: `cycle/start` (knobs in
+   force), `scan`, `technician`, `fade/applied`, `backtest`, `sentiment`,
    `committee` (decision + account snapshot), `risk`, `execute`,
    `trade_context` (per-trade decision snapshot), `close` (exit reason,
-   profit, funding), `agent_health`.
+   profit, funding), `agent_health`. Split the scorecard at a rules-version
+   change the same way you split an epoch.
 3. `user_data/desk/stop_events.jsonl`: the stop-management path per trade
    (event type, peak/MAE in R, ATR, previous vs new stop).
 4. `user_data/desk/desk_state.json`: daily loss lock and day baseline.
@@ -65,7 +74,9 @@ do not mix eras.
 - Which exit fired, and were its preconditions met? BE lock only after peak
   >= 0.5R; trail only after peak >= 0.7R and never looser than the prior
   stop; TP only at R >= 7.0; stale only >= 90 min with peak < 0.25R;
-  max-hold only >= 48h with peak < 0.5R; scale-out only at R >= 1.0, once.
+  max-hold only >= 48h with peak < 0.5R; scale-out only at R >= 1.0, once;
+  signal flip only on a completed post-entry 5m candle and never for a faded
+  `fd=1` trade.
 - Does `stop_events.jsonl` agree with the exit reason and price?
 - Counterfactual: reprice the stored peak R at other trail/lock settings;
   from a stale/flip exit, check the 1m archive for what price did next inside
@@ -79,7 +90,8 @@ do not mix eras.
   ratcheted.
 - Stale under 90 min or with peak >= 0.25; max-hold under 48h or peak >= 0.5.
 - Committee agreed outside the envelope (leverage > 5, margin > 10% equity,
-  > 4 positions, > 2 per side), or executed side != faded side.
+  > 4 positions, > 2 per side), plan leverage above the pair's exchange
+  maximum (e.g. SUPER 3x), or executed side != faded side.
 - Funding or fees missing from the trade row; execute rows without a matching
   DB trade (join by tag, not the payload trade_id).
 - Do NOT flag: a loss that followed the knobs; a stop hit that the mark

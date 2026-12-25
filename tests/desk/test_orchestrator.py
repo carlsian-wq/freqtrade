@@ -1,8 +1,9 @@
 """Orchestrator fail-closed tests."""
 
+import json
 import os
 import time
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 
 import pytest
 
@@ -16,6 +17,12 @@ from desk.orchestrator import Orchestrator
 def _no_news(monkeypatch):
     # Keep the sentiment stage offline and deterministic in these tests.
     monkeypatch.setattr("desk.orchestrator.fetch_headlines", lambda pair: [])
+
+
+@pytest.fixture(autouse=True)
+def _exchange_caps(monkeypatch):
+    # Keep exchange metadata deterministic; tests override this per pair.
+    monkeypatch.setattr("desk.orchestrator.exchange_max_leverage", lambda pair: 5.0)
 
 
 class StubRunner:
@@ -208,6 +215,21 @@ def test_analysis_stage_retries_next_model(tmp_path, monkeypatch):
     assert entry["payload"]["model"] == "model/b"
 
 
+def test_scan_stage_passes_the_assigned_model(tmp_path, monkeypatch):
+    journal = DecisionJournal(tmp_path / "journal.jsonl")
+    runner = StubRunner({"desk-scout": "ok"})
+    desk = Orchestrator(config=DeskConfig(), journal=journal, runner=runner)
+    monkeypatch.setattr(
+        Orchestrator, "_model_chain", lambda self, agent: ["nvidia/poolside/laguna-xs-2.1"]
+    )
+
+    text = desk._agent("desk-scout", "prompt", cycle_id="c", stage="scan")
+
+    assert text == "ok"
+    assert runner.models == ["nvidia/poolside/laguna-xs-2.1"]
+    assert journal.read()[-1]["payload"]["model"] == "nvidia/poolside/laguna-xs-2.1"
+
+
 def test_executor_is_never_retried(tmp_path, monkeypatch):
     import pytest
 
@@ -286,6 +308,44 @@ class FakeState:
         pass
 
 
+def test_review_skips_a_pair_that_is_already_open(tmp_path, monkeypatch):
+    monkeypatch.setattr(Orchestrator, "_model_chain", lambda self, agent: ["model/only"])
+    journal = DecisionJournal(tmp_path / "journal.jsonl")
+    runner = StubRunner({})
+    api = FakeAPI(
+        trades=[{"pair": "PUMP/USDC:USDC", "is_short": True, "trade_id": 23, "is_open": True}]
+    )
+    desk = Orchestrator(config=DeskConfig(), journal=journal, runner=runner, api=api)
+
+    result = desk.review("PUMP/USDC:USDC", "long")
+
+    assert result["decision"] == "veto"
+    assert result["stage"] == "pre_entry"
+    assert runner.calls == []
+    skipped = [e for e in journal.read() if e["stage"] == "skipped"]
+    assert skipped and skipped[0]["status"] == "already_open"
+    assert "trade 23" in skipped[0]["payload"]["reason"]
+
+
+def test_execute_refuses_to_add_to_an_open_pair(tmp_path, monkeypatch):
+    monkeypatch.setattr("desk.orchestrator.DeskState.load", lambda: FakeState())
+    journal = DecisionJournal(tmp_path / "journal.jsonl")
+    api = FakeAPI(
+        trades=[{"pair": "PUMP/USDC:USDC", "is_short": True, "trade_id": 23, "is_open": True}]
+    )
+    desk = Orchestrator(
+        config=DeskConfig(), journal=journal, runner=StubRunner({}), api=api
+    )
+
+    result = desk.execute("PUMP/USDC:USDC", "short", 0.017, 3.0)
+
+    assert result["submitted"] is False
+    assert "already open" in result["reason"]
+    assert api.entered == []
+    blocked = [e for e in journal.read() if e["status"] == "blocked"]
+    assert blocked and "trade 23" in blocked[0]["payload"]["reason"]
+
+
 def test_execute_stores_fade_state_in_the_entry_tag(tmp_path, monkeypatch):
     monkeypatch.setattr("desk.orchestrator.DeskState.load", lambda: FakeState())
     journal = DecisionJournal(tmp_path / "journal.jsonl")
@@ -301,6 +361,100 @@ def test_execute_stores_fade_state_in_the_entry_tag(tmp_path, monkeypatch):
         "desk:cid1:sl=0.0200:fd=1",
         "desk:cid2:sl=0.0100:fd=0",
     ]
+
+
+def test_execute_caps_plan_leverage_at_exchange_max(tmp_path, monkeypatch):
+    monkeypatch.setattr("desk.orchestrator.DeskState.load", lambda: FakeState())
+    monkeypatch.setattr(
+        "desk.orchestrator.exchange_max_leverage",
+        lambda pair: 3.0 if pair.startswith("SUPER/") else 40.0,
+    )
+    journal = DecisionJournal(tmp_path / "journal.jsonl")
+    api = FakeAPI()
+    desk = Orchestrator(config=DeskConfig(), journal=journal, runner=StubRunner({}), api=api)
+
+    result = desk.execute("SUPER/USDC:USDC", "short", 0.015, 5.0, cycle_id="cid-super")
+
+    assert result["submitted"] is True
+    assert len(api.entered) == 1
+    entered = api.entered[0]
+    assert entered["leverage"] == 3.0
+    assert entered["stake"] == 250.0
+    assert result["decision"]["leverage"] == 3.0
+    assert result["decision"]["risk_amount"] == pytest.approx(
+        result["decision"]["margin"] * 3.0 * 0.015
+    )
+    risk_row = next(e for e in journal.read() if e["stage"] == "risk")
+    assert risk_row["payload"]["plan"]["leverage"] == 3.0
+    assert risk_row["payload"]["requested_leverage"] == 5.0
+    assert risk_row["payload"]["exchange_max_leverage"] == 3.0
+    assert risk_row["payload"]["decision"]["leverage"] == 3.0
+
+
+def test_execute_keeps_a_lower_requested_leverage(tmp_path, monkeypatch):
+    monkeypatch.setattr("desk.orchestrator.DeskState.load", lambda: FakeState())
+    monkeypatch.setattr("desk.orchestrator.exchange_max_leverage", lambda pair: 3.0)
+    journal = DecisionJournal(tmp_path / "journal.jsonl")
+    api = FakeAPI()
+    desk = Orchestrator(config=DeskConfig(), journal=journal, runner=StubRunner({}), api=api)
+
+    result = desk.execute("SUPER/USDC:USDC", "short", 0.015, 2.0, cycle_id="cid-low")
+
+    assert result["submitted"] is True
+    assert api.entered[0]["leverage"] == 2.0
+    assert result["decision"]["leverage"] == 2.0
+
+
+def test_execute_fails_closed_without_exchange_max(tmp_path, monkeypatch):
+    monkeypatch.setattr("desk.orchestrator.DeskState.load", lambda: FakeState())
+    monkeypatch.setattr("desk.orchestrator.exchange_max_leverage", lambda pair: None)
+    journal = DecisionJournal(tmp_path / "journal.jsonl")
+    api = FakeAPI()
+    desk = Orchestrator(config=DeskConfig(), journal=journal, runner=StubRunner({}), api=api)
+
+    result = desk.execute("SUPER/USDC:USDC", "short", 0.015, 5.0, cycle_id="cid-nocap")
+
+    assert result["submitted"] is False
+    assert result["decision"]["approved"] is False
+    assert any(
+        "exchange max leverage unavailable" in item
+        for item in result["decision"]["violations"]
+    )
+    assert api.entered == []
+    risk_row = next(e for e in journal.read() if e["stage"] == "risk")
+    assert risk_row["status"] == "rejected"
+    assert risk_row["payload"]["exchange_max_leverage"] is None
+
+
+def test_trade_context_records_decision_leverage(tmp_path):
+    journal = DecisionJournal(tmp_path / "journal.jsonl")
+    desk = Orchestrator(config=DeskConfig(), journal=journal, runner=StubRunner({}))
+
+    desk.journal_trade_context(
+        "cid",
+        "SUPER/USDC:USDC",
+        "short",
+        {"technician": {"side": "short", "faded": True}, "committee": {"leverage": 5.0}},
+        {"decision": {"approved": True, "leverage": 3.0}, "result": {"trade_id": 33}},
+        0.015,
+        5.0,
+    )
+
+    row = next(e for e in journal.read() if e["stage"] == "trade_context")
+    assert row["payload"]["leverage"] == 3.0
+
+
+def test_review_committee_prompt_names_pair_exchange_max(tmp_path, monkeypatch):
+    monkeypatch.setattr(Orchestrator, "_model_chain", lambda self, agent: ["model/only"])
+    monkeypatch.setattr("desk.orchestrator.snapshot", lambda pair: {"pair": pair, "last": 105.0})
+    monkeypatch.setattr("desk.orchestrator.exchange_max_leverage", lambda pair: 3.0)
+    journal = DecisionJournal(tmp_path / "journal.jsonl")
+    runner = _fade_runner()
+    desk = Orchestrator(config=DeskConfig(), journal=journal, runner=runner)
+
+    desk.review("SUPER/USDC:USDC", "long")
+
+    assert "Exchange maximum leverage for SUPER/USDC:USDC: 3x" in runner.prompts[3]
 
 
 def test_parse_json_required_key_skips_fragment():
@@ -785,3 +939,98 @@ def test_review_fade_override_disables_the_flip(tmp_path, monkeypatch):
     desk.review("BTC/USDC:USDC", "long", fade=False)
 
     assert not [e for e in journal.read() if e["stage"] == "fade"]
+
+def _write_old_rows(path, rows):
+    with path.open("w", encoding="utf-8") as handle:
+        for row in rows:
+            handle.write(json.dumps(row) + "\n")
+
+
+def test_cycle_auto_rotates_after_completion(tmp_path, monkeypatch):
+    monkeypatch.setattr("desk.orchestrator.has_archive", lambda pair: True)
+    monkeypatch.setattr("desk.orchestrator.screen_pairs", lambda pairs: _screen_result())
+    path = tmp_path / "journal.jsonl"
+    old_ts = (datetime.now(timezone.utc) - timedelta(days=2)).isoformat()
+    _write_old_rows(
+        path,
+        [
+            {"ts": old_ts, "cycle_id": "old-a", "stage": "scan", "status": "ok", "payload": {}},
+            {"ts": old_ts, "cycle_id": "old-b", "stage": "scan", "status": "ok", "payload": {}},
+        ],
+    )
+    journal = DecisionJournal(path, threshold=3)
+    desk = Orchestrator(
+        config=DeskConfig(),
+        journal=journal,
+        runner=StubRunner({"desk-scout": '{"candidates": []}'}),
+    )
+
+    result = desk.cycle(["BTC/USDC:USDC"])
+
+    assert "journal_rotation" in result
+    archives = sorted(journal.archive_dir.glob("journal_*.jsonl"))
+    assert len(archives) == 1
+    assert journal.check(include_archive=True)["ok"] is True
+    assert all(e["cycle_id"] != "old-a" for e in journal.read())
+
+
+def test_rotation_warning_does_not_fail_completed_cycle(tmp_path, monkeypatch):
+    monkeypatch.setattr("desk.orchestrator.has_archive", lambda pair: True)
+    monkeypatch.setattr("desk.orchestrator.screen_pairs", lambda pairs: _screen_result())
+    journal = DecisionJournal(tmp_path / "journal.jsonl")
+    desk = Orchestrator(
+        config=DeskConfig(),
+        journal=journal,
+        runner=StubRunner({"desk-scout": '{"candidates": []}'}),
+    )
+
+    def fail_rotation(**kwargs):
+        raise RuntimeError("disk full")
+
+    monkeypatch.setattr(journal, "rotate", fail_rotation)
+    result = desk.cycle(["BTC/USDC:USDC"])
+
+    assert "cycle_id" in result
+    assert "disk full" in result["rotation_warning"]
+    assert any(
+        e["stage"] == "cycle" and e["status"] == "done" for e in journal.read()
+    )
+
+
+def test_sync_closes_uses_archived_close_entries(tmp_path):
+    path = tmp_path / "journal.jsonl"
+    journal = DecisionJournal(path, rules_version=2)
+    journal.append(
+        cycle_id="c1",
+        stage="close",
+        status="stop_loss",
+        pair="BTC/USDC:USDC",
+        side="long",
+        payload={"trade_id": 7, "profit_abs": -1.0},
+    )
+    DecisionJournal(path, rules_version=3).rotate(reason="rules")
+    assert journal.read() == []
+
+    class ClosedAPI:
+        def trades(self, limit=50):
+            return {
+                "trades": [
+                    {
+                        "trade_id": 7,
+                        "is_open": False,
+                        "pair": "BTC/USDC:USDC",
+                        "is_short": False,
+                        "exit_reason": "stop_loss",
+                        "profit_abs": -1.0,
+                    }
+                ]
+            }
+
+    desk = Orchestrator(
+        config=DeskConfig(), journal=journal, runner=StubRunner({}), api=ClosedAPI()
+    )
+    assert desk.sync_closes("c2")["synced"] == 0
+    close_rows = [
+        e for e in journal.read(include_archive=True) if e.get("stage") == "close"
+    ]
+    assert len(close_rows) == 1

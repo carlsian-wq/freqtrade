@@ -1,5 +1,190 @@
 # Changelog
 
+## 2026-12-25 - Journal rules v3: v2 rows archived, active journal starts clean for v3
+
+**Project:** `freqtrade`
+**When:** 2026-12-25 08:52 PST
+**Summary:** Bumped the desk decision-journal rules generation to v3 after the fade-skip, full-candle signal-flip delay and exchange-max leverage fixes. All 1,244 active v2 rows were cleanly archived as `journal_0002_v2_20261223-20261225.jsonl`; the active journal is empty and the next rows will be stamped v3.
+
+**Details:**
+- `desk/journal.py`: `CURRENT_RULES_VERSION = 3` with a `RULES_VERSION_NOTES` entry. `journal rotate --reason rules` selects v1/v2 rows and leaves v3 rows active.
+- Fixed `DecisionJournal._inspect_file` so a zero-byte active journal reports 0 lines instead of one blank-line error. A rules rotation can now leave the active file empty and still pass `journal check --include-archive`.
+- At 08:51 PST no `cycle.lock`, `.journal.lock` or rotation marker was present. The dry-run matched the live rotation: 1,244 v2 rows archived to `user_data\desk\archive\journal_0002_v2_20261223-20261225.jsonl` (1,244 lines, 1,076,317 bytes, sha256 `5e867eae54a0f591b26cc05f8af8e6a4cde74128c93abb546ba0c43b3d129c6f`), active 0 lines / 0 bytes, verified true. Sequence 0003 is next for a future archive.
+- Updated `FT-OPERATIONS.md` (+ regenerated `FT-OPERATIONS.html`), `STARTUP.md`, `HANDOFF-NEW-OPERATOR.md`, the trade-analysis skill, `tests/desk/test_journal.py` (v3 roundtrip and v2-to-v3 rotation tests), and the handoff zip. No freqtrade bot restart was needed or performed.
+
+**Verify / operate:**
+- `.\venv\Scripts\python.exe -m desk journal check --include-archive` prints `Journal check: OK` (4,497 lines: v1 3,253, v2 1,244).
+- `.\venv\Scripts\python.exe -m desk journal archives` lists archive 0001 v1 and archive 0002 v2.
+- The next desk cycle appends `rules_version: 3` rows to `user_data\desk\journal.jsonl`.
+- `.\venv\Scripts\python.exe -m pytest tests\desk -q` -> 226 passed.
+
+**Files:** `desk/journal.py`, `tests/desk/test_journal.py`, `FT-OPERATIONS.md`, `FT-OPERATIONS.html`, `STARTUP.md`, `HANDOFF-NEW-OPERATOR.md`, `.opencode/skills/desk-trade-analysis/SKILL.md`, `CHANGELOG.md`, `user_data/desk/journal.jsonl`, `user_data/desk/archive/journal_0002_v2_20261223-20261225.jsonl` (gitignored), `C:\Users\c_sia\Documents\GitHub\desk-handoff-2026-12-13.zip`
+
+## 2026-12-25 - Faded trades skip signal flip; plans capped at pair exchange leverage
+
+**Project:** `freqtrade`
+**When:** 2026-12-25 08:38 PST
+**Summary:** `desk_signal_flip` no longer closes a faded trade, and any signal flip now needs a completed 5m candle opened at or after entry. The desk risk guard also caps plan leverage at each pair's Hyperliquid exchange maximum before sizing, so a plan cannot approve 5x on a 3x coin like SUPER. Unknown exchange caps are rejected. The live bot was not restarted.
+
+**Details:**
+- SUPER short #33 opened at 16:09:41 UTC with tag `desk:9920a1e39b84:sl=0.0150:fd=1` and closed 31.65s later at 16:10:13 UTC via `desk_signal_flip` for -0.088 USDC. The 16:05 5m candle closed at 16:10:00 with a bullish EMA9/21 cross, so the fade setup's opposing pre-entry candle triggered the exit. SUPER's Hyperliquid `maxLeverage` is 3; the committee and risk plan used 5x, the plan margin/risk were sized at 5x (248.13 margin, 18.61 risk), and the broker opened 3x while `trade_context` logged leverage 5.0.
+- `DeskStrategy.fade_from_tag` reads `fd=1` from the entry tag. `custom_exit` skips `desk_signal_flip` for faded entries. `_ema_flip(pair, trade, current_time)` now requires a usable `trade.open_date_utc`, a `date` column, last candle open `>= open_date_utc`, and last candle open + 5m `<= current_time`; missing timing fails closed. The live strategy change needs a freqtrade bot restart to reload.
+- New `desk/exchange_limits.py` fetches Hyperliquid `POST /info {"type": "meta"}`, parses `universe[].maxLeverage` per coin, and caches the map for 1 hour (stale cache kept on refresh failure). `Orchestrator.execute` caps `min(requested, exchange_max)` before `OrderPlan` and risk evaluation, records `requested_leverage` and `exchange_max_leverage` on the `risk` journal row, rejects with `exchange max leverage unavailable for <pair>` when no cap resolves, and `journal_trade_context` logs the decision leverage. The committee prompt now names the pair's exchange maximum; `desk-committee`, `desk-executor`, the trade-analysis skill, and ops/startup/handoff docs were updated. Each desk cycle is a new process, so the leverage cap needs no bot restart.
+- Rebuilt `C:\Users\c_sia\Documents\GitHub\desk-handoff-2026-12-13.zip` with both fixes, the new module and test, and the refreshed docs and `FT-OPERATIONS.html`.
+
+**Verify / operate:**
+- `.\venv\Scripts\python.exe -m pytest tests\desk\test_strategy.py tests\desk\test_exchange_limits.py tests\desk\test_orchestrator.py -q`
+- Restart the freqtrade bot when convenient so `DeskStrategy.py` reloads the fade skip and full-candle delay. Do not restart it unless the operator asks.
+- After the next SUPER plan, the journal `risk` row should show `plan.leverage <= 3.0`, `exchange_max_leverage = 3.0`, and a matching `trade_context` leverage.
+
+**Files:** `user_data/strategies/DeskStrategy.py`, `desk/exchange_limits.py`, `desk/orchestrator.py`, `desk/risk.py`, `tests/desk/test_strategy.py`, `tests/desk/test_exchange_limits.py`, `tests/desk/test_orchestrator.py`, `.opencode/agents/desk-committee.md`, `.opencode/agents/desk-executor.md`, `.opencode/skills/desk-trade-analysis/SKILL.md`, `FT-OPERATIONS.md`, `FT-OPERATIONS.html`, `STARTUP.md`, `HANDOFF-NEW-OPERATOR.md`, `C:\Users\c_sia\Documents\GitHub\desk-handoff-2026-12-13.zip`
+
+## 2026-12-25 - Stale exit can fire because custom_exit is now called
+
+**Project:** `freqtrade`
+**When:** 2026-12-25 06:41 PST
+**Summary:** `desk_stale` never ran in the dry-run bot because `use_exit_signal` was false, and Freqtrade does not call `custom_exit` in that case. The flag is now true. The 90-minute and 0.25R knobs are unchanged.
+
+**Details:**
+- XRP short #27 held from 16:20 PST on 2026-12-24 to 01:44 PST on 2026-12-25 with a peak of 0.13R, then stopped for -21.65 USDC. `desk_stale` should have exited near 17:50 PST at about -0.38R. `DeskStrategy.custom_exit` already returned `desk_stale` when called directly. The live path never called it.
+- Freqtrade's `should_exit` wraps `custom_exit` inside `if self.use_exit_signal`. The strategy set that flag false to suppress indicator exits, which also disabled the stale, max-hold, 7R, max-loss, signal-flip and BTC-reversion callbacks. `populate_exit_trend` still sets no exit column, so turning the flag on does not add indicator exits. `exit_profit_only` stays false, so a stale exit can close a trade that is still red.
+- Rebuilt `C:\Users\c_sia\Documents\GitHub\desk-handoff-2026-12-13.zip` with this stale-exit fix.
+
+**Verify / operate:**
+- Restart the freqtrade bot so the running strategy reloads. The desk cycle process does not load this file.
+- `.\venv\Scripts\python.exe -m pytest tests\desk\test_strategy.py -q -k "stale_exit or use_exit_signal"`
+
+**Files:** `user_data/strategies/DeskStrategy.py`, `tests/desk/test_strategy.py`, `C:\Users\c_sia\Documents\GitHub\desk-handoff-2026-12-13.zip`
+
+## 2026-12-24 - Journal dashboard shows a SKIPPED card for guard drops
+
+**Project:** `freqtrade`
+**When:** 2026-12-24 13:24 PST
+**Summary:** A pair the already-open guard drops before the technician now appears on the Desk journal tab as a SKIPPED card with the guard's reason.
+
+**Details:**
+- The 13:00 PST cycle wrote `already open: PUMP/USDC:USDC short trade 23`, but that cycle had no technician row, and the dashboard only built cards for reviews that reached technician, backtest, sentiment, committee, or a close.
+- `cycle_reviews` now keeps a skipped review. The card headline uses the journal pair and side. A drop before the technician says `SKIPPED at pre-fade` plus the stored reason, because that headline side is still the scout's candidate. A skip after the fade still says `SKIPPED at pre-entry`. A pure skip does not add a "Backtest: not run" line.
+- Rebuilt `C:\Users\c_sia\Documents\GitHub\desk-handoff-2026-12-13.zip` with this journal-card change.
+
+**Verify / operate:**
+- Restart or refresh the dashboard on port 8510. The PUMP drop should read `PUMP/USDC:USDC LONG` and `SKIPPED at pre-fade - already open: PUMP/USDC:USDC short trade 23`. The journal side on that row is the candidate side before the fade.
+- `.\venv\Scripts\python.exe -m pytest tests\desk\test_report.py -q -k already_open_skip`
+
+**Files:** `desk/report.py`, `tests/desk/test_report.py`, `C:\Users\c_sia\Documents\GitHub\desk-handoff-2026-12-13.zip`
+
+## 2026-12-24 - Refuse a new order when that pair is already open
+
+**Project:** `freqtrade`
+**When:** 2026-12-24 11:28 PST
+**Summary:** The desk no longer submits a second order in a pair that already has an open trade. Freqtrade was merging those orders into the live trade and loosening a stop that had already locked.
+
+**Details:**
+- PUMP short #23 was opened at 07:32 PST (244,813 at 0.003050, stop 3.9%). At 11:08 the breakeven lock tightened the stop to 0.003046. At 11:12 the cycle agreed another faded PUMP short and `forceenter` added 249,964 at 0.002992 into the same trade. The stop was rewritten to 0.003139, the old 3.9% tag on the new average, and the measured peak fell from 0.54R to 0.30R so the lock disarmed. JUP #21 and ONDO #19 did the same earlier.
+- `desk/orchestrator.py` now checks open trades by pair. `review` drops the pair before the technician. `execute` blocks after the risk approval and does not call `forceenter`. Either side of an open pair is refused. The journal status is `already_open` or a risk block whose reason names the trade id.
+- The live PUMP #23 stop is unchanged by this patch. Only later orders are refused.
+- Rebuilt `C:\Users\c_sia\Documents\GitHub\desk-handoff-2026-12-13.zip` with this guard.
+
+**Verify / operate:**
+- The next cycle skips a pair that is already on the book. No bot restart; each cycle is a new process.
+- `.\venv\Scripts\python.exe -m pytest tests\desk\test_orchestrator.py -q -k "already_open or add_to_an_open"`
+
+**Files:** `desk/orchestrator.py`, `tests/desk/test_orchestrator.py`, `FT-OPERATIONS.md`, `C:\Users\c_sia\Documents\GitHub\desk-handoff-2026-12-13.zip`
+
+## 2026-12-24 - Scout scan now passes Laguna instead of the OpenCode default
+
+**Project:** `freqtrade`
+**When:** 2026-12-24 11:08 PST
+**Summary:** The hourly scout was running on Kimi K3 because the scan stage did not pass a model, so OpenCode used the global default `nim-proxy/nim-kimi`.
+
+**Details:**
+- `desk-scout.md` and every agent-health check still assigned `nvidia/poolside/laguna-xs-2.1`. The 11:05 PST scan journaled `"model": null` and `attempts: 1`.
+- Analysis retries only applied to stages named scout, technician, backtest, sentiment, and committee. The scout call uses stage `scan`, so `_agent` skipped the model chain and ran `opencode run --agent desk-scout` with no `-m`. The user config default is `nim-proxy/nim-kimi`.
+- `RETRYABLE_STAGES` now includes `scan`. The scout gets Laguna first, then the roster fallbacks, and the journal records the model that actually ran. The cycle already in progress is not changed.
+- Rebuilt `C:\Users\c_sia\Documents\GitHub\desk-handoff-2026-12-13.zip` with this scan-stage fix.
+
+**Verify / operate:**
+- The next cycle's scan line should show `model` `nvidia/poolside/laguna-xs-2.1`, not null.
+- `.\venv\Scripts\python.exe -m pytest tests\desk\test_orchestrator.py -q -k "scan_stage or executor_is_never"`
+
+**Files:** `desk/orchestrator.py`, `tests/desk/test_orchestrator.py`, `C:\Users\c_sia\Documents\GitHub\desk-handoff-2026-12-13.zip`
+
+## 2026-12-24 - Backtester on Lightning, executor on Nano Omni
+
+**Project:** `freqtrade`
+**When:** 2026-12-24 10:51 PST
+**Summary:** Replaced timing-out Inkling-2-mini with Nemotron 3.5 Lightning for the backtester and Nemotron 3 Nano Omni for the executor.
+
+**Details:**
+- A real SOL short backtest (`--stop 0.0084`, entry 61.3-61.5, target 60.57) was run directly and returned 124 trades, profit factor 1.425, expectancy 0.002376. The same prompt was given to the desk-backtester agent on four NVIDIA models.
+- `nemotron-3-nano-omni-30b-a3b-reasoning` returned those exact figures in 70s. `nemotron-3.5-lightning-30b-a3b` matched them in 111s. `minimax-m3.1-flash` and `inkling-2-small` were still running at the 150s cutoff. Inkling-2-mini was already falling over to Gemini Flash-Lite on live cycles.
+- The operator chose Lightning for the backtester and Nano Omni for the executor. Live agent files, the `--nvidia` profile, and the first roster slot for each role now point there. Gemini Flash-Lite stays the next fallback. Inkling-2-mini is no longer the first backtester preference.
+
+**Verify / operate:**
+- The next scheduled cycle picks this up by itself. No bot restart.
+- `.\venv\Scripts\python.exe -m pytest tests\desk\test_agent_health.py -q`
+
+**Files:** `.opencode/agents/desk-backtester.md`, `.opencode/agents/desk-executor.md`, `desk/agent_health.py`, `desk/agent_models.json`, `tests/desk/test_agent_health.py`, `FT-OPERATIONS.md`, `STARTUP.md`
+
+## 2026-12-24 - Journal cards show the faded side and the execution result
+
+**Project:** `freqtrade`
+**When:** 2026-12-24 07:35 PST
+**Summary:** Desk journal cards now show the side the desk actually trades after a fade, and they include the submit or cooldown result that used to be written on a different cycle id.
+
+**Details:**
+- `desk/report.py` applies the `fade/applied` row when rebuilding a review, so a technician long that was faded is labeled SHORT, with a line naming the technician's original side. Risk and execute rows that `execute()` wrote under a new cycle id are attached to that review.
+- `dashboard.py` titles the card BLOCKED, REJECTED, or SUBMITTED when that is what happened, instead of leaving an agreed fade labeled only AGREE.
+- `desk/orchestrator.py` now passes the review cycle id into `execute()` and records `trade_context` with the traded side. New rows no longer split the block off the agreement card.
+- The 07:26 PST JUP card was this bug: the committee agreed a faded short and the order was added to the already-open JUP short #21 (second sell, 3,683 coins at 0.20268). The book still shows one JUP row because Freqtrade merged the add.
+- Rebuilt `C:\Users\c_sia\Documents\GitHub\desk-handoff-2026-12-13.zip` with this card fix (`desk/report.py`, `dashboard.py`, `desk/orchestrator.py`, the report test, and the regenerated `FT-OPERATIONS.html`).
+
+**Verify / operate:**
+- Restart the dashboard on port 8510. The JUP card should read `JUP/USDC:USDC SHORT` and `Execution: SUBMITTED trade 21`.
+- `.\venv\Scripts\python.exe -m pytest tests\desk\test_report.py tests\desk\test_orchestrator.py -q`
+
+**Files:** `desk/report.py`, `desk/orchestrator.py`, `dashboard.py`, `tests/desk/test_report.py`, `FT-OPERATIONS.md`, `C:\Users\c_sia\Documents\GitHub\desk-handoff-2026-12-13.zip`
+
+## 2026-12-23 - First journal rotation: v1 archive, v2 rows stay active
+
+**Project:** `freqtrade`
+**When:** 2026-12-23 20:32 PST
+**Summary:** After the desk cycle finished and `cycle.lock` cleared, the live decision journal was split: 3,253 pre-restart rows are archived as rules v1 and 67 post-restart rows stay active as rules v2.
+
+**Details:**
+- At 20:31 PST `user_data/desk/cycle.lock` was gone, and neither `.journal.lock` nor a rotation marker was present. No cycle id appeared on both sides of the 2026-12-24T02:58:57Z restart cut.
+- Stamped the 67 rows at or after that cut with `rules_version` 2. The 3,253 earlier rows were left without a version so they count as v1. Their original line text was not rewritten.
+- `python -m desk journal rotate --reason rules` wrote `user_data/desk/archive/journal_0001_v1_20261212-20261223.jsonl` (3,253 lines, 3,316,983 bytes, sha256 `43350035d6ab76160213da42dc0acbf143694394e49ab0966f4cf179b711cf7c`). The active journal is 67 lines and 65,857 bytes.
+- `journal check --include-archive` returned OK: 3,320 lines, versions v1 3,253 and v2 67. The one-time backup is `user_data/desk/archive/journal.pre-rotation.bak`. The recovery marker and journal lock were removed.
+
+**Verify / operate:**
+- `.\venv\Scripts\python.exe -m desk journal archives`
+- `.\venv\Scripts\python.exe -m desk journal check --include-archive` prints `Journal check: OK`.
+
+**Files:** `user_data/desk/journal.jsonl`, `user_data/desk/archive/journal_0001_v1_20261212-20261223.jsonl`, `user_data/desk/archive/journal.pre-rotation.bak` (all gitignored)
+
+## 2026-12-23 - Decision journal archives by Pacific day and rules version
+
+**Project:** `freqtrade`
+**When:** 2026-12-23 20:16 PST
+**Summary:** The decision journal now rotates completed Pacific days and older rules versions into `user_data/desk/archive/` so the active file stays small while history remains searchable.
+
+**Details:**
+- `desk/journal.py` stamps every new row with `rules_version` (current generation v2, the 2026-12-23 18:58:57 PST BE-lock restart). A historical row with no version counts as v1.
+- Threshold rotation (2,500 lines) archives every finished prior Pacific day and keeps today active. `--reason rules` archives rows from older rules versions, including today's. A cycle is never split, and rotation refuses a live `cycle.lock`.
+- Writes and rotations share `.journal.lock`. Rotation uses temp files, SHA-256 and line-count checks, a recovery marker, and a one-time `journal.pre-rotation.bak`.
+- CLI: `journal archives`, `journal check [--include-archive]`, `journal rotate [--dry-run] [--reason threshold|rules] [--force]`, plus `--include-archive` on `journal` and `report`. Recent `read(limit=N)` already falls back into archives.
+- After a completed cycle the orchestrator rotates on the threshold and records a warning instead of failing the cycle. `sync_closes` dedupes against archived close rows.
+- The live journal was not rotated in this change: `user_data/desk/cycle.lock` is a dead pid (14528) but is still inside the 90-minute stale window (written 20:01 PST). A dry-run on a copy planned `journal_0001_v1_20261212-20261223.jsonl` (3,253 pre-restart rows) and left the post-restart v2 rows active.
+- Rebuilt `C:\Users\c_sia\Documents\GitHub\desk-handoff-2026-12-13.zip` in place (same `desk-handoff/` layout, no secrets, no journal or trade DB). `FT-OPERATIONS.html` was regenerated from the updated markdown.
+
+**Verify / operate:**
+- `.\venv\Scripts\python.exe -m pytest tests\desk -q` -> 203 passed.
+- After `cycle.lock` is gone or older than 90 minutes: stamp post-restart rows with `rules_version` 2, then `python -m desk journal rotate --reason rules --dry-run` and, if the plan matches, run it without `--dry-run`.
+- `python -m desk journal check --include-archive` should print `Journal check: OK`.
+
+**Files:** `desk/journal.py`, `desk/__main__.py`, `desk/orchestrator.py`, `dashboard.py`, `tests/desk/test_journal.py`, `tests/desk/test_orchestrator.py`, `.opencode/skills/desk-trade-analysis/SKILL.md`, `FT-OPERATIONS.md`, `STARTUP.md`, `HANDOFF-NEW-OPERATOR.md`, `C:\Users\c_sia\Documents\GitHub\desk-handoff-2026-12-13.zip`
+
 ## 2026-12-23 - --openfree roster: SubQ Savant retired, DeepSeek V4.1 Flash replaces it
 
 **Project:** `freqtrade`
