@@ -8,11 +8,14 @@ tags:
   - stop-loss
 lifecycle: permanent
 createdAt: '2026-12-25T17:59:47.307Z'
-updatedAt: '2026-12-25T17:59:47.307Z'
+updatedAt: '2026-12-25T17:59:51.981Z'
 role: review
 alwaysLoad: false
 project: github-com-carlsian-wq-freqtrade
 projectName: freqtrade
+relatedTo:
+  - id: trade-review-2026-12-25-08-10-pst-super-short-33-closed-32s--2338fb96
+    type: related-to
 memoryVersion: 1
 ---
 Single-trade review of dry-run AI perps desk trade 34 under rules v3. Window: 2026-12-25 17:11:21 to 17:48:41 UTC (09:11:21 to 09:48:41 PST), report about 17:56 UTC. Report only; no files changed, no restart, no changelog.

@@ -10,7 +10,7 @@ tags:
   - signal-flip
 lifecycle: permanent
 createdAt: '2026-12-25T16:19:49.305Z'
-updatedAt: '2026-12-25T16:46:55.510Z'
+updatedAt: '2026-12-25T17:59:51.981Z'
 role: review
 alwaysLoad: false
 project: github-com-carlsian-wq-freqtrade
@@ -19,6 +19,8 @@ relatedTo:
   - id: desk-stale-never-ran-because-use-exit-signal-was-false-c8e68603
     type: related-to
   - id: desk-signal-flip-skips-faded-trades-and-waits-for-a-post-ent-d155fd99
+    type: related-to
+  - id: trade-review-2026-12-25-09-48-pst-super-short-34-stopped-1r--92ee925b
     type: related-to
 memoryVersion: 1
 ---
