@@ -11,7 +11,7 @@ tags:
   - backtest
 lifecycle: permanent
 createdAt: '2026-12-20T23:28:47.454Z'
-updatedAt: '2026-12-24T04:22:40.718Z'
+updatedAt: '2026-12-25T18:48:11.874Z'
 role: reference
 alwaysLoad: false
 project: github-com-carlsian-wq-freqtrade
@@ -28,6 +28,8 @@ relatedTo:
   - id: desk-cycle-scheduled-task-on-bot-house-and-why-non-elevated--ae618f64
     type: related-to
   - id: desk-journal-archives-by-pacific-day-and-rules-version-v2-f3637176
+    type: related-to
+  - id: desk-archive-watch-refreshes-a-coin-when-a-desk-trade-closes-ff0936e4
     type: related-to
 memoryVersion: 1
 ---

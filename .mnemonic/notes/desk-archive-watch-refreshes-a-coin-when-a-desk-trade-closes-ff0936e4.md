@@ -9,11 +9,14 @@ tags:
   - Desk_Archive_Watch
 lifecycle: permanent
 createdAt: '2026-12-25T18:48:08.252Z'
-updatedAt: '2026-12-25T18:48:08.252Z'
+updatedAt: '2026-12-25T18:48:11.874Z'
 role: decision
 alwaysLoad: false
 project: github-com-carlsian-wq-freqtrade
 projectName: freqtrade
+relatedTo:
+  - id: desk-cycle-concurrency-and-hyperliquid-429s-cycle-lock-backt-9469a265
+    type: related-to
 memoryVersion: 1
 ---
 Desk_Archive_Watch is installed on BOT-HOUSE and running as SYSTEM. It refreshes one Hyperliquid 1-minute coin when a desk trade closes, then again 30 minutes later, so a review can see the trade and its forward path without waiting for the next hourly cycle.
