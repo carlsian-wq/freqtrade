@@ -14,6 +14,7 @@ import streamlit as st
 
 from desk.config import DeskConfig
 from desk.dashboard_view import (
+    OPEN_COLUMNS,
     closed_frame as _closed_frame,
     open_frame as _open_frame,
     pacific as _pacific,
@@ -110,7 +111,13 @@ tab_open, tab_closed, tab_desk, tab_agents = st.tabs(
 
 with tab_open:
     if open_trades:
-        st.dataframe(_style_signed(_open_frame(open_trades)), width="stretch", hide_index=True)
+        st.dataframe(
+            _style_signed(_open_frame(open_trades)),
+            width="stretch",
+            hide_index=True,
+            column_order=OPEN_COLUMNS,
+            alt="Open trades sorted by profit USDC descending",
+        )
     else:
         st.info("No open trades.")
 

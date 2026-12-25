@@ -2,7 +2,7 @@
 
 import json
 
-from desk.dashboard_view import closed_frame, open_frame
+from desk.dashboard_view import OPEN_COLUMNS, closed_frame, open_frame
 
 
 def _events(path, rows):
@@ -51,6 +51,31 @@ def test_open_frame_trail_armed_uses_stored_trail_event_only(tmp_path):
     assert by_id.loc["XPL/USDC:USDC", "Trail armed"] == "off"
     assert by_id.loc["XPL/USDC:USDC", "fee_be_lock"] == "ON"
     assert by_id.loc["WLD/USDC:USDC", "Trail armed"] == "ON"
+
+
+def test_open_frame_keeps_column_order_and_sorts_profit_descending(tmp_path):
+    path = _events(tmp_path / "stop_events.jsonl", [])
+    frame = open_frame(
+        [
+            _trade(1, pair="LOSS/USDC:USDC", profit_abs=-4.06, profit_pct=-1.64),
+            _trade(2, pair="WIN/USDC:USDC", profit_abs=2.5, profit_pct=1.0),
+            _trade(3, pair="BEST/USDC:USDC", profit_abs=10.25, profit_pct=4.1),
+        ],
+        path,
+    )
+    assert tuple(frame.columns) == OPEN_COLUMNS
+    assert frame["pair"].tolist() == [
+        "BEST/USDC:USDC",
+        "WIN/USDC:USDC",
+        "LOSS/USDC:USDC",
+    ]
+    assert frame["profit USDC"].tolist() == [10.25, 2.5, -4.06]
+
+
+def test_open_frame_empty_keeps_column_order(tmp_path):
+    frame = open_frame([], _events(tmp_path / "stop_events.jsonl", []))
+    assert tuple(frame.columns) == OPEN_COLUMNS
+    assert frame.empty
 
 
 def test_closed_frame_labels_be_lock_only_exit(tmp_path):

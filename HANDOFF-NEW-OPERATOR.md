@@ -372,8 +372,10 @@ Open `http://localhost:8510`. Tabs: Open trades, Closed trades, Desk journal,
 Agents. It reads the bot REST API plus the recent tail of
 `user_data/desk/journal.jsonl` (and `user_data/desk/archive/` when that tail
 is shorter than 500 rows) and
-refreshes every 30 seconds. Fonts and colors come from `.streamlit/config.toml`
-(20px base font, dark theme pinned).
+refreshes every 30 seconds. The Open trades table keeps a fixed column order
+(pair through fee status, then profit USDC and profit %, then R/stop columns
+through opened) and sorts by `profit USDC` descending by default. Fonts and
+colors come from `.streamlit/config.toml` (20px base font, dark theme pinned).
 
 ---
 

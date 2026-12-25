@@ -16,6 +16,25 @@ ROOT = Path(__file__).resolve().parents[1]
 PACIFIC = ZoneInfo("America/Los_Angeles")
 STOP_EVENTS_PATH = ROOT / "user_data" / "desk" / "stop_events.jsonl"
 
+OPEN_COLUMNS = (
+    "pair",
+    "direction",
+    "leverage",
+    "stake",
+    "entry",
+    "current",
+    "stop",
+    "fee_be_lock",
+    "profit USDC",
+    "profit %",
+    "Stop R",
+    "R now",
+    "Peak R",
+    "Trail armed",
+    "liquidation",
+    "opened",
+)
+
 
 def pacific(value) -> str:
     if value in (None, ""):
@@ -168,18 +187,22 @@ def open_frame(trades: list[dict], stop_events_path: str | Path | None = None) -
                 "entry": trade.get("open_rate"),
                 "current": trade.get("current_rate"),
                 "stop": trade.get("stop_loss_abs"),
+                "fee_be_lock": "ON" if state["be_lock"] else "off",
+                "profit USDC": round(float(trade.get("profit_abs") or 0), 2),
+                "profit %": round(float(trade.get("profit_pct") or 0), 2),
                 "Stop R": r["Stop R"],
                 "R now": r["R now"],
                 "Peak R": r["Peak R"],
                 "Trail armed": "ON" if trail else "off",
-                "fee_be_lock": "ON" if state["be_lock"] else "off",
                 "liquidation": trade.get("liquidation_price"),
-                "profit %": round(float(trade.get("profit_pct") or 0), 2),
-                "profit USDC": round(float(trade.get("profit_abs") or 0), 2),
                 "opened": pacific(trade.get("open_date")),
             }
         )
-    return pd.DataFrame(rows)
+    if not rows:
+        return pd.DataFrame(columns=OPEN_COLUMNS)
+    frame = pd.DataFrame(rows)
+    frame = frame.sort_values("profit USDC", ascending=False, kind="stable")
+    return frame.loc[:, list(OPEN_COLUMNS)].reset_index(drop=True)
 
 
 def closed_frame(trades: list[dict], stop_events_path: str | Path | None = None) -> pd.DataFrame:

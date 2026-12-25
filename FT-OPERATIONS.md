@@ -511,7 +511,12 @@ It reads the bot REST API plus the last 500 rows of
 card shows the side the desk trades, not the technician's original side, and
 a submit or cooldown block from the execution step stays on that same card.
 It auto-refreshes
-every 30 seconds and shows times in Pacific. The Open trades `Trail armed`
+every 30 seconds and shows times in Pacific. The Open trades table keeps the
+fixed column order `pair`, `direction`, `leverage`, `stake`, `entry`, `current`,
+`stop`, `fee_be_lock`, `profit USDC`, `profit %`, `Stop R`, `R now`, `Peak R`,
+`Trail armed`, `liquidation`, `opened`, and defaults to descending
+`profit USDC` (most profitable trade first); clicking a column header still
+re-sorts the browser view. The Open trades `Trail armed`
 column lights only from a stored `trail` event in `user_data\desk\stop_events.jsonl`
 (`fee_be_lock` lights from `be_lock` or `trail`). Closed trades label a
 `trailing_stop_loss` with only a stored `be_lock` event as

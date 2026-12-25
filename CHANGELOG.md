@@ -1,5 +1,23 @@
 # Changelog
 
+## 2026-12-25 - Open trades table keeps fixed column order and sorts profit USDC descending
+
+**Project:** `freqtrade`
+**When:** 2026-12-25 09:36 PST
+**Summary:** The dashboard Open trades table now keeps the screenshot column order and defaults to most profitable trade first by `profit USDC`.
+
+**Details:**
+- `desk/dashboard_view.py`: added `OPEN_COLUMNS` with the fixed order `pair`, `direction`, `leverage`, `stake`, `entry`, `current`, `stop`, `fee_be_lock`, `profit USDC`, `profit %`, `Stop R`, `R now`, `Peak R`, `Trail armed`, `liquidation`, `opened`. `open_frame` sorts rows by rounded `profit USDC` descending (stable) and keeps that column order, including for an empty frame.
+- `dashboard.py`: passes `column_order=OPEN_COLUMNS` and an accessible `alt` to the Open trades `st.dataframe`. Clicking a header still re-sorts in the browser.
+- Verified with `tests/desk/test_dashboard_view.py` (column order, descending profit sort, empty frame) and a headless Streamlit agent-API snapshot on port 8765: the first dataframe exposes the 16-column `column_order` list and the live SUPER open trade.
+- Updated `FT-OPERATIONS.md` (+ regenerated `FT-OPERATIONS.html`), `HANDOFF-NEW-OPERATOR.md`, and the handoff zip.
+
+**Verify / operate:**
+- Refresh `http://localhost:8510` (the running Streamlit server hot-reloads; restart the dashboard if needed). Open trades lists columns in the fixed order and the most profitable trade first.
+- `.\venv\Scripts\python.exe -m pytest tests\desk\test_dashboard_view.py -q`
+
+**Files:** `dashboard.py`, `desk/dashboard_view.py`, `tests/desk/test_dashboard_view.py`, `FT-OPERATIONS.md`, `FT-OPERATIONS.html`, `HANDOFF-NEW-OPERATOR.md`, `CHANGELOG.md`, `C:\Users\c_sia\Documents\GitHub\desk-handoff-2026-12-13.zip`
+
 ## 2026-12-25 - Journal rules v3: v2 rows archived, active journal starts clean for v3
 
 **Project:** `freqtrade`
