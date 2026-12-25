@@ -1,5 +1,23 @@
 # Changelog
 
+## 2026-12-25 - trade_context rows join the candidate cycle id
+
+**Project:** `freqtrade`
+**When:** 2026-12-25 10:10 PST
+**Summary:** The `trade_context` journal row written after a submitted entry now uses the candidate review/action cycle id, matching the entry tag, `risk`, and `execute` rows instead of the outer cycle id.
+
+**Details:**
+- `Orchestrator._cycle` passed its outer cycle id to `journal_trade_context`, while `review()`, `execute()` and the entry tag `desk:<cycle>:sl=...` used the candidate cycle id created inside `review()`. The mismatch was visible on trade 34 (`trade_context` under outer `fff7ec532b3a`, trade/tag/risk/execute under `ff0dad8e649a`) and on earlier submitted entries, breaking cycle-id joins between `trade_context` and the rest of the entry audit trail.
+- `desk/orchestrator.py` now passes `action.get("cycle_id") or review.get("cycle_id") or cycle_id`.
+- Added `test_cycle_trade_context_uses_candidate_cycle_id` in `tests/desk/test_orchestrator.py`: a submitted cycle must write `execute` and `trade_context` with the same candidate cycle id, distinct from the outer cycle-start id, and the entry tag must carry that id.
+- Verified with `.\\venv\\Scripts\\python.exe -m pytest tests\\desk -q` -> 229 passed. No bot restart needed; each desk cycle is a separate process.
+
+**Verify / operate:**
+- In new journal rows, `trade_context.cycle_id` equals the same trade's `execute.cycle_id`, `risk.cycle_id` and the `desk:<cycle>` entry-tag prefix.
+- Historical rows keep the old outer cycle id; join historical trades by `trade_context.payload.trade_id` or by the execute row/tag cycle id.
+
+**Files:** `desk/orchestrator.py`, `tests/desk/test_orchestrator.py`, `CHANGELOG.md`, `C:\Users\c_sia\Documents\GitHub\desk-handoff-2026-12-13.zip`
+
 ## 2026-12-25 - Open trades table keeps fixed column order and sorts profit USDC descending
 
 **Project:** `freqtrade`

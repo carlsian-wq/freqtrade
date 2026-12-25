@@ -1101,7 +1101,7 @@ class Orchestrator:
                         )
                     if (action or {}).get("submitted"):
                         self.journal_trade_context(
-                            cycle_id,
+                            action.get("cycle_id") or review.get("cycle_id") or cycle_id,
                             pair,
                             str(technician.get("side") or side),
                             review,

@@ -444,6 +444,34 @@ def test_trade_context_records_decision_leverage(tmp_path):
     assert row["payload"]["leverage"] == 3.0
 
 
+def test_cycle_trade_context_uses_candidate_cycle_id(tmp_path, monkeypatch):
+    monkeypatch.setattr("desk.orchestrator.has_archive", lambda pair: True)
+    monkeypatch.setattr(
+        "desk.orchestrator.screen_pairs", lambda pairs: _screen_result([_CANDIDATE])
+    )
+    monkeypatch.setattr("desk.orchestrator.DeskState.load", lambda: FakeState())
+    journal = DecisionJournal(tmp_path / "journal.jsonl")
+    runner = _cycle_runner(
+        '{"decision": "agree", "confidence": 0.8, "reasons": ["ok"], '
+        '"leverage": 3.0, "stop_distance": 0.02}'
+    )
+    desk = Orchestrator(
+        config=DeskConfig(), journal=journal, runner=runner, api=FakeAPI()
+    )
+
+    result = desk.cycle(["BTC/USDC:USDC"], submit=True)
+
+    assert result["submitted"] == 1
+    rows = journal.read()
+    outer = next(e["cycle_id"] for e in rows if e["stage"] == "cycle" and e["status"] == "start")
+    execute = next(e for e in rows if e["stage"] == "execute")
+    context = next(e for e in rows if e["stage"] == "trade_context")
+    assert execute["cycle_id"] != outer
+    assert context["cycle_id"] == execute["cycle_id"]
+    assert context["payload"]["trade_id"] == 42
+    assert execute["payload"]["entry_tag"].startswith(f"desk:{execute['cycle_id']}:")
+
+
 def test_review_committee_prompt_names_pair_exchange_max(tmp_path, monkeypatch):
     monkeypatch.setattr(Orchestrator, "_model_chain", lambda self, agent: ["model/only"])
     monkeypatch.setattr("desk.orchestrator.snapshot", lambda pair: {"pair": pair, "last": 105.0})
