@@ -11,7 +11,7 @@ tags:
   - super
 lifecycle: permanent
 createdAt: '2026-12-25T16:46:50.608Z'
-updatedAt: '2026-12-25T16:53:04.576Z'
+updatedAt: '2026-12-25T17:40:45.454Z'
 role: decision
 alwaysLoad: false
 project: github-com-carlsian-wq-freqtrade
@@ -25,9 +25,9 @@ relatedTo:
     type: related-to
 memoryVersion: 1
 ---
-# Faded trades skip desk_signal_flip; exchange max leverage cap
+# Faded trades skip desk_signal_flip; exchange leverage cap
 
-Fixed 2026-12-25 08:38 PST in freqtrade after SUPER short #33 closed 31.65 seconds after entry on a fade setup. Changes are uncommitted/unpushed. The freqtrade bot was not restarted; the running process must be restarted by the operator to load DeskStrategy changes.
+Fixed 2026-12-25 08:38 PST in freqtrade after SUPER short #33 closed 31.65 seconds after entry on a fade setup. Committed 2026-12-25 in `668d1f63c` (`Desk fixes: fade-aware signal flip, exchange leverage cap, journal v3`) and pushed to `origin/develop`. The freqtrade bot was not restarted; the running process must be restarted by the operator to load DeskStrategy changes.
 
 ## Decision and fixes
 
@@ -38,7 +38,8 @@ Fixed 2026-12-25 08:38 PST in freqtrade after SUPER short #33 closed 31.65 secon
 
 ## Verification and outcomes
 
-- Full desk test suite passed: 225 tests via .\venv\Scripts\python.exe -m pytest tests\desk -q.
+- Full desk test suite passed: 225 tests after the fade/leverage fix, then 226 tests after the journal v3 tests were added.
 - Added tests/desk/test_exchange_limits.py; expanded test_strategy.py and test_orchestrator.py (fade skip, pre-entry candle blocked, incomplete/missing timing rejected, SUPER 5x capped to 3x with margin/risk recomputed, unknown cap rejected, lower request preserved, committee prompt, trade_context leverage).
 - Rebuilt C:\Users\c_sia\Documents\GitHub\desk-handoff-2026-12-13.zip with 65 files including desk/exchange_limits.py and tests/desk/test_exchange_limits.py; verified every entry matches the working tree.
 - Each desk cycle is a new process, so the leverage cap activates without a bot restart. The strategy fade skip and candle delay activate only after a freqtrade bot restart.
+- Session outcome: commit `668d1f63c` pushed 24 changed desk files plus 53 pending memory-note commits to `origin/develop`; working tree was clean afterward. The follow-up dashboard change was committed and pushed separately as `398b9b15f`.
