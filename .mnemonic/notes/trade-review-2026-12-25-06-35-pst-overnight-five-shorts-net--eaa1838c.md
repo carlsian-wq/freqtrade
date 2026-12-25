@@ -12,11 +12,14 @@ tags:
   - super
 lifecycle: permanent
 createdAt: '2026-12-25T14:38:36.691Z'
-updatedAt: '2026-12-25T14:38:36.691Z'
+updatedAt: '2026-12-25T14:42:52.176Z'
 role: review
 alwaysLoad: false
 project: github-com-carlsian-wq-freqtrade
 projectName: freqtrade
+relatedTo:
+  - id: desk-stale-never-ran-because-use-exit-signal-was-false-c8e68603
+    type: related-to
 memoryVersion: 1
 ---
 Window: dry-run closes 2026-12-25 07:30-13:20 UTC (2026-12-24 23:30 PST through 2026-12-25 05:20 PST). Five rules-v2 fd=1 shorts. PUMP 23 was the prior afternoon review and is not in this scorecard. PUMP 32 was still open at 06:35 PST. Sources: tradesv3.dryrun.sqlite, journal, stop_events.jsonl, 1m archive (no gaps on the cited XRP path or the exit bars). Epoch-001 stays open. n=5, descriptive only. Daily lock was off.

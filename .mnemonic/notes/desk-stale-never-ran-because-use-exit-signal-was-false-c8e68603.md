@@ -7,11 +7,14 @@ tags:
   - stale
 lifecycle: permanent
 createdAt: '2026-12-25T14:42:51.649Z'
-updatedAt: '2026-12-25T14:42:51.649Z'
+updatedAt: '2026-12-25T14:42:52.176Z'
 role: decision
 alwaysLoad: false
 project: github-com-carlsian-wq-freqtrade
 projectName: freqtrade
+relatedTo:
+  - id: trade-review-2026-12-25-06-35-pst-overnight-five-shorts-net--eaa1838c
+    type: related-to
 memoryVersion: 1
 ---
 XRP short 27 (dry run, 2026-12-24 16:20 PST to 2026-12-25 01:44 PST) held with peak 0.13R and stopped for -21.65 USDC. desk_stale should have exited near 17:50 PST at about -0.38R. DeskStrategy.custom_exit already returned desk_stale when called directly. The bot never called it.
