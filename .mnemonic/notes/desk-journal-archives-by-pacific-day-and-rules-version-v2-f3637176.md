@@ -7,7 +7,7 @@ tags:
   - archive
 lifecycle: permanent
 createdAt: '2026-12-24T04:22:37.037Z'
-updatedAt: '2026-12-25T16:53:04.576Z'
+updatedAt: '2026-12-25T17:40:57.733Z'
 role: decision
 alwaysLoad: false
 project: github-com-carlsian-wq-freqtrade
@@ -16,6 +16,8 @@ relatedTo:
   - id: desk-cycle-concurrency-and-hyperliquid-429s-cycle-lock-backt-9469a265
     type: related-to
   - id: desk-signal-flip-skips-faded-trades-and-waits-for-a-post-ent-d155fd99
+    type: related-to
+  - id: dashboard-open-trades-table-fixed-column-order-and-profit-us-3a79fd8e
     type: related-to
 memoryVersion: 1
 ---
