@@ -9,11 +9,14 @@ tags:
   - open-trades
 lifecycle: permanent
 createdAt: '2026-12-25T17:40:53.191Z'
-updatedAt: '2026-12-25T17:40:53.191Z'
+updatedAt: '2026-12-25T17:40:57.205Z'
 role: decision
 alwaysLoad: false
 project: github-com-carlsian-wq-freqtrade
 projectName: freqtrade
+relatedTo:
+  - id: desk-signal-flip-skips-faded-trades-and-waits-for-a-post-ent-d155fd99
+    type: related-to
 memoryVersion: 1
 ---
 # Dashboard Open trades table column order and default profit sort
