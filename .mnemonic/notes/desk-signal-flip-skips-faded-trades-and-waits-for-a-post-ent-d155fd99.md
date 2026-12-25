@@ -11,7 +11,7 @@ tags:
   - super
 lifecycle: permanent
 createdAt: '2026-12-25T16:46:50.608Z'
-updatedAt: '2026-12-25T16:46:56.061Z'
+updatedAt: '2026-12-25T16:53:04.576Z'
 role: decision
 alwaysLoad: false
 project: github-com-carlsian-wq-freqtrade
@@ -20,6 +20,8 @@ relatedTo:
   - id: trade-review-2026-12-25-08-10-pst-super-short-33-closed-32s--2338fb96
     type: related-to
   - id: desk-stale-never-ran-because-use-exit-signal-was-false-c8e68603
+    type: related-to
+  - id: desk-journal-archives-by-pacific-day-and-rules-version-v2-f3637176
     type: related-to
 memoryVersion: 1
 ---
