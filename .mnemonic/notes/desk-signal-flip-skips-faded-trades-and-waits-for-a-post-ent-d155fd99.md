@@ -11,7 +11,7 @@ tags:
   - super
 lifecycle: permanent
 createdAt: '2026-12-25T16:46:50.608Z'
-updatedAt: '2026-12-25T17:59:52.511Z'
+updatedAt: '2026-12-25T18:48:12.407Z'
 role: decision
 alwaysLoad: false
 project: github-com-carlsian-wq-freqtrade
@@ -26,6 +26,8 @@ relatedTo:
   - id: dashboard-open-trades-table-fixed-column-order-and-profit-us-3a79fd8e
     type: related-to
   - id: trade-review-2026-12-25-09-48-pst-super-short-34-stopped-1r--92ee925b
+    type: related-to
+  - id: desk-archive-watch-refreshes-a-coin-when-a-desk-trade-closes-ff0936e4
     type: related-to
 memoryVersion: 1
 ---
