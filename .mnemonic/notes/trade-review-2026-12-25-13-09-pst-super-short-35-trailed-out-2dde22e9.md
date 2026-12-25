@@ -9,11 +9,14 @@ tags:
   - super
 lifecycle: permanent
 createdAt: '2026-12-25T21:11:01.394Z'
-updatedAt: '2026-12-25T21:11:01.394Z'
+updatedAt: '2026-12-25T21:11:04.294Z'
 role: review
 alwaysLoad: false
 project: github-com-carlsian-wq-freqtrade
 projectName: freqtrade
+relatedTo:
+  - id: desk-archive-watch-refreshes-a-coin-when-a-desk-trade-closes-ff0936e4
+    type: related-to
 memoryVersion: 1
 ---
 Report-only review of SUPER short trade 35, dry run, rules v3. Window is this one round trip: opened 2026-12-25 20:10:17 UTC (12:10 PST), closed 2026-12-25 21:00:37 UTC (13:00 PST), about 8 minutes before the 13:09 PST review. Sources: tradesv3.dryrun.sqlite, orders, user_data/desk/journal.jsonl cycle 9ef9194228fe plus the close row on cycle 3957236c922d, stop_events.jsonl, desk_state.json, and the SUPER 1m archive through 21:02 UTC. No config, strategy, journal, or state change.

@@ -9,7 +9,7 @@ tags:
   - Desk_Archive_Watch
 lifecycle: permanent
 createdAt: '2026-12-25T18:48:08.252Z'
-updatedAt: '2026-12-25T18:48:12.407Z'
+updatedAt: '2026-12-25T21:11:04.294Z'
 role: decision
 alwaysLoad: false
 project: github-com-carlsian-wq-freqtrade
@@ -18,6 +18,8 @@ relatedTo:
   - id: desk-cycle-concurrency-and-hyperliquid-429s-cycle-lock-backt-9469a265
     type: related-to
   - id: desk-signal-flip-skips-faded-trades-and-waits-for-a-post-ent-d155fd99
+    type: related-to
+  - id: trade-review-2026-12-25-13-09-pst-super-short-35-trailed-out-2dde22e9
     type: related-to
 memoryVersion: 1
 ---
