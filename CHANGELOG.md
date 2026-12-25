@@ -1,5 +1,25 @@
 # Changelog
 
+## 2026-12-25 - Closed trades refresh their own 1m archive
+
+**Project:** `freqtrade`
+**When:** 2026-12-25 10:35 PST
+**Summary:** A closed desk trade now schedules a 1-minute archive refresh for that coin after the exit minute settles, and a second refresh 30 minutes later, so a review can see the trade and its forward path without waiting for the next hourly cycle.
+
+**Details:**
+- `desk archive-watch` polls the bot REST API (newest closed trades first). A trade whose `enter_tag` starts with `desk:` is queued in `user_data/desk/archive_watch.json`. The close refresh waits until that minute has closed (default 75 seconds). The horizon refresh is 30 minutes after the close (`DESK_ARCHIVE_HORIZON_MINUTES`). Closes older than the horizon plus 20 minutes are marked seen and not fetched.
+- The watcher calls `scripts/hl_1m_archive.py --coins COIN --lock-wait 0`. Exit code 2 leaves the job queued. A coin that keeps failing is dropped after 3 attempts. No strategy change and no bot restart.
+- Archive safety: the forming minute is dropped; `_manifest.json` is merged per coin so `--coins SUPER` no longer erases the other coins; writers take `_archive.lock` (OS lock, released on crash) and parquet temp names are unique per process. `--lock-wait` defaults to 240 seconds. `--dry-run` does not lock.
+- Installer: `scripts\install_desk_archive_watch_task.ps1` registers `Desk_Archive_Watch` every minute. On BOT-HOUSE it is installed and running as SYSTEM (Logon Mode Interactive/Background, hidden, every 1 minute). Last result 0 at 2026-12-25 10:47 PST. It runs with no user logged on. Reinstall or remove with the same script (`-RunAsSystem` needs an elevated shell).
+- Verified with `.\venv\Scripts\python.exe -m pytest tests\desk -q` -> 248 passed, plus `scripts\hl_1m_archive.py --self-test`.
+
+**Verify / operate:**
+- One pass: `.\venv\Scripts\python.exe -m desk archive-watch --once`
+- Install on BOT-HOUSE: `powershell -ExecutionPolicy Bypass -File scripts\install_desk_archive_watch_task.ps1`
+- After a desk close, `user_data\desk\archive_watch.json` has a `close` job (or it has already run) and a later `horizon` job. `_manifest.json` still lists every coin after a one-coin refresh.
+
+**Files:** `scripts/hl_1m_archive.py`, `desk/archive_watch.py`, `desk/__main__.py`, `desk/ft_api.py`, `scripts/run_desk_archive_watch.ps1`, `scripts/install_desk_archive_watch_task.ps1`, `tests/desk/test_hl_1m_archive.py`, `tests/desk/test_archive_watch.py`, `FT-OPERATIONS.md`, `FT-OPERATIONS.html`, `STARTUP.md`, `AGENTS.md`, `HANDOFF-NEW-OPERATOR.md`, `.opencode/skills/desk-trade-analysis/SKILL.md`
+
 ## 2026-12-25 - trade_context rows join the candidate cycle id
 
 **Project:** `freqtrade`

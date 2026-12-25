@@ -43,10 +43,13 @@ Command reference for everything runnable: `FT-OPERATIONS.md`.
 ## Candle archive
 
 - `scripts/hl_1m_archive.py` appends Hyperliquid 1-minute candles for the pair whitelist.
-- Files: `user_data/data/archive/hyperliquid/1m/{COIN}.parquet`, `_manifest.json`, `_archive.log`.
+- Files: `user_data/data/archive/hyperliquid/1m/{COIN}.parquet`, `_manifest.json`, `_archive.log`, `_archive.lock`.
+- A run drops the still-forming minute, merges the manifest per coin, and holds `_archive.lock` so two refreshes cannot write at once. Exit code 2 means the lock was busy.
 - Run: `.\venv\Scripts\python.exe scripts\hl_1m_archive.py`
 - Self-test: `.\venv\Scripts\python.exe scripts\hl_1m_archive.py --self-test`
-- Daily task installer (not installed yet): `scripts\install_hl_1m_archive_task.ps1` registers `Desk_HL_1m_Archive` at 04:20.
+- One coin: `.\venv\Scripts\python.exe scripts\hl_1m_archive.py --coins SUPER`
+- Daily task installer: `scripts\install_hl_1m_archive_task.ps1` registers `Desk_HL_1m_Archive` at 04:20.
+- Closed desk trades: `.\venv\Scripts\python.exe -m desk archive-watch --once` refreshes that coin after the close minute and again 30 minutes later. `Desk_Archive_Watch` is installed on BOT-HOUSE as SYSTEM, every minute, hidden. Installer: `scripts\install_desk_archive_watch_task.ps1` (`-RunAsSystem` when elevated).
 
 ## Secrets
 
@@ -56,7 +59,7 @@ Command reference for everything runnable: `FT-OPERATIONS.md`.
 ## Desk brain
 
 - Package: `desk/` (CLI `python -m desk <command>`).
-- Commands: `ping`, `scan`, `cycle`, `schedule`, `backtest`, `review --pair --side`, `report`, `submit --pair --side --stop --leverage [--margin] [--dry-run]`, `journal`, `journal archives`, `journal check --include-archive`, `journal rotate [--dry-run] [--reason threshold|rules] [--force]`, `status`.
+- Commands: `ping`, `scan`, `cycle`, `schedule`, `backtest`, `review --pair --side`, `report`, `submit --pair --side --stop --leverage [--margin] [--dry-run]`, `journal`, `journal archives`, `journal check --include-archive`, `journal rotate [--dry-run] [--reason threshold|rules] [--force]`, `archive-watch [--once]`, `status`.
 - Journal: `user_data/desk/journal.jsonl` (gitignored). Completed Pacific days past the 2,500-line threshold, and older rules versions, rotate into `user_data/desk/archive/journal_NNNN_vX_YYYYMMDD-YYYYMMDD.jsonl`. Missing `rules_version` counts as v1; new rows are v3 since the 2026-12-25 fade-skip / exchange-leverage fix (v2 was the 2026-12-23 BE-lock restart). Recent reads span archives automatically.
 - Dashboard: `dashboard.py` on port 8510 (`streamlit run dashboard.py --server.port 8510`).
 - Agent health: `python -m desk agent-check [--apply]` probes the models in `desk/agent_models.json` and swaps offline ones; scheduled cycles run it first (`--ensure-agents`).

@@ -104,7 +104,7 @@ exist:
 
 | Path | What it is |
 |------|------------|
-| `desk/` | The brain package (config, risk, exchange_limits, journal, ft_api, market, news, screen, agent_runner, orchestrator, backtest, report, schedule, watchlist, state, agent_health) |
+| `desk/` | The brain package (config, risk, exchange_limits, journal, ft_api, market, news, screen, agent_runner, orchestrator, backtest, report, schedule, watchlist, state, agent_health, archive_watch) |
 | `user_data/strategies/DeskStrategy.py` | Inert signal layer: no entries/exits of its own, 5x cap (and pair exchange max), -10% guard stop, R-based management (time stops, ATR trail, 1R scale-out), per-trade stop from the entry tag; `desk_signal_flip` skipped for faded `fd=1` trades and needs a completed post-entry 5m candle |
 | `.opencode/agents/desk-scout.md` | Agent definitions (6 files) |
 | `.opencode/agents/desk-technician.md` | |
@@ -114,7 +114,8 @@ exist:
 | `.opencode/agents/desk-executor.md` | |
 | `.opencode/commands/desk-trades.md` | `/desk-trades` slash command (closed-trade review) |
 | `.opencode/skills/desk-trade-analysis/SKILL.md` | Report-only trade-review skill the command loads |
-| `scripts/hl_1m_archive.py` (+ `.ps1`, installer) | 1-minute Hyperliquid candle archive |
+| `scripts/hl_1m_archive.py` (+ `.ps1`, installer) | 1-minute Hyperliquid candle archive. Drops the forming minute, merges the manifest per coin, and locks so two refreshes cannot overlap |
+| `desk/archive_watch.py`, `scripts/run_desk_archive_watch.ps1`, `scripts/install_desk_archive_watch_task.ps1` | After a desk trade closes, refresh that coin, then again 30 minutes later (optional scheduled task `Desk_Archive_Watch`) |
 | `scripts/run_desk_cycle.ps1`, `run_desk_schedule.ps1`, `install_desk_cycle_task.ps1` | Scheduled-cycle helpers (optional) |
 | `dashboard.py`, `requirements-desk.txt` | Streamlit dashboard |
 | `.streamlit/config.toml` | Dashboard theme: 20px base font, dark pinned |
@@ -157,7 +158,7 @@ Verify - the desk test suite must pass:
 .\venv\Scripts\python.exe -m pytest tests\desk -q
 ```
 
-Expected: `156 passed` (a warning is normal). If any fail, stop and report the
+Expected: `248 passed` (a warning is normal). If any fail, stop and report the
 failing test before continuing.
 
 Also check: `.\venv\Scripts\freqtrade.exe --version`.
@@ -225,6 +226,8 @@ Optional `DESK_*` environment overrides (defaults work on a standard install):
 | `DESK_LOSS_COOLDOWN_MINUTES` | No re-entry on a pair+side after a losing close (default 60) |
 | `DESK_MIN_BACKTEST_TRADES` | Committee sample bar (default 30) |
 | `DESK_SUBMIT_ORDERS` | Force allowing/blocking order submission |
+| `DESK_ARCHIVE_HORIZON_MINUTES` | Second 1m refresh after a desk close (default 30) |
+| `DESK_ARCHIVE_SETTLE_SEC` | Wait past the close so the exit minute is final (default 75) |
 
 ---
 
@@ -299,6 +302,12 @@ from now forward. `--self-test` checks the script without network access.
 
 Optional daily refresh task (needs an elevated shell):
 `scripts\install_hl_1m_archive_task.ps1`.
+
+Optional close watcher, after the bot is running:
+`.\venv\Scripts\python.exe -m desk archive-watch --once` refreshes a coin when
+a desk trade closes and again 30 minutes later.
+`scripts\install_desk_archive_watch_task.ps1` registers that pass every minute.
+On the original BOT-HOUSE it is already installed as SYSTEM (`Desk_Archive_Watch`).
 
 Note: `freqtrade download-data` refuses Hyperliquid history ("does not support
 downloading trades or ohlcv data"). The archive script and the desk's own
@@ -431,7 +440,7 @@ given. That is fine for paper trading - do not block setup on it.
 
 ## 15. Definition of done
 
-- [ ] `pytest tests\desk -q` -> 156 passed
+- [ ] `pytest tests\desk -q` -> 248 passed
 - [ ] `freqtrade --version` works, `DeskStrategy` loads
       (`freqtrade list-strategies -c user_data\config.json`)
 - [ ] Bot runs in dry-run, `desk ping` -> pong

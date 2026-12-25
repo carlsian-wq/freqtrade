@@ -32,7 +32,12 @@ operator request authorizes a change.
 4. `user_data/desk/desk_state.json`: daily loss lock and day baseline.
 5. `user_data/data/archive/hyperliquid/1m/{COIN}.parquet` only for forward
    paths and counterfactuals; `user_data/data/hyperliquid/futures/` for
-   funding-rate history.
+   funding-rate history. `desk archive-watch` refreshes that coin shortly
+   after a desk trade's close minute ends, and again 30 minutes later. A
+   review before the second refresh will not have the forward bars yet; say
+   so. A missing tail the next refresh can still fill is not a permanent gap.
+   The archive drops the forming minute, so the last stored bar is the last
+   closed minute.
 
 Stored readings beat reconstruction. If the journal or DB stores a value the
 engine used, read it - never recompute it from candles. A missing key stays

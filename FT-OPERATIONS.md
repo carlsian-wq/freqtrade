@@ -129,6 +129,11 @@ $env:DESK_TRIGGER_ENABLED = "1"
 .\venv\Scripts\python.exe -m desk trigger --watchlist --once
 .\venv\Scripts\python.exe -m desk trigger --watchlist
 
+# Refresh the 1m archive when a desk trade closes, then again after 30 minutes
+.\venv\Scripts\python.exe -m desk archive-watch --once
+.\venv\Scripts\python.exe -m desk archive-watch
+.\venv\Scripts\python.exe -m desk archive-watch --once --horizon 30 --settle 75
+
 # Market-anchored schedule (Pacific time, DST handled)
 .\venv\Scripts\python.exe -m desk schedule --list
 .\venv\Scripts\python.exe -m desk schedule --check
@@ -289,7 +294,9 @@ been anti-predictive; set 0 to trade the technician's direction as-is),
 equity drops that far below the day baseline), `DESK_MAX_OPEN_R` (default 8)
 and `DESK_MAX_CORRELATED_R` (default 4) for the residual-R portfolio caps,
 `DESK_LOSS_COOLDOWN_MINUTES` (default 60: no re-entry on the same pair+side
-after a losing close).
+after a losing close), `DESK_ARCHIVE_HORIZON_MINUTES` (default 30: second
+1m-archive refresh after a desk close) and `DESK_ARCHIVE_SETTLE_SEC`
+(default 75: wait past the close so the exit minute is final before that refresh).
 
 Agent calls run with `--auto` (non-denied permissions approved) and fail closed:
 a failed stage is journaled and the review returns a veto instead of crashing.
@@ -359,6 +366,7 @@ retry; the scheduled cycle runs it first, inside the window.
 .\venv\Scripts\python.exe scripts\hl_1m_archive.py --dry-run
 .\venv\Scripts\python.exe scripts\hl_1m_archive.py --self-test
 .\venv\Scripts\python.exe scripts\hl_1m_archive.py --coins BTC,ETH
+.\venv\Scripts\python.exe scripts\hl_1m_archive.py --coins SUPER --lock-wait 0
 
 # Wrapper
 powershell -NoProfile -ExecutionPolicy Bypass -File scripts\hl_1m_archive.ps1
@@ -366,8 +374,53 @@ powershell -NoProfile -ExecutionPolicy Bypass -File scripts\hl_1m_archive.ps1 -D
 ```
 
 Data: `user_data\data\archive\hyperliquid\1m\{COIN}.parquet`, plus
-`_manifest.json` and `_archive.log`. Hyperliquid keeps only ~5000 bars, so the
-file grows forward one day at a time; a gap line is permanent.
+`_manifest.json`, `_archive.log` and `_archive.lock`. Hyperliquid keeps only
+~5000 bars, so the file grows forward one day at a time; a gap line is
+permanent.
+
+A run drops the still-forming minute, so the last stored bar is the last
+closed minute. `--coins SUPER` merges SUPER into `_manifest.json` and leaves
+the other coins in place. Writers take `_archive.lock` for the whole run
+(parquet temp names are unique per process). `--lock-wait` defaults to 240
+seconds; `0` exits 2 immediately when another refresh holds the lock and
+writes nothing. `--dry-run` does not take the lock.
+
+### Closed-trade archive watch (Desk_Archive_Watch)
+
+`desk archive-watch` polls the bot's most recently closed trades. A trade
+whose `enter_tag` starts with `desk:` gets two refreshes of that coin: one
+after the close minute has settled (default 75 seconds), and one 30 minutes
+after the close. A close whose horizon has already passed, and that is older
+than the horizon plus 20 minutes, is marked seen and not refreshed. State is
+`user_data\desk\archive_watch.json` (gitignored). A busy archive (exit 2)
+leaves the job queued. A coin that keeps failing is dropped after 3 attempts.
+
+```powershell
+# One pass (also what the scheduled task runs)
+.\venv\Scripts\python.exe -m desk archive-watch --once
+
+# Stay running
+powershell -NoProfile -ExecutionPolicy Bypass -File scripts\run_desk_archive_watch.ps1
+
+# Install: every 1 minute, current user, BOT-HOUSE only
+powershell -ExecutionPolicy Bypass -File scripts\install_desk_archive_watch_task.ps1
+
+# Run with no user logged on (elevated)
+powershell -ExecutionPolicy Bypass -File scripts\install_desk_archive_watch_task.ps1 -RunAsSystem
+
+# Remove
+powershell -ExecutionPolicy Bypass -File scripts\install_desk_archive_watch_task.ps1 -Uninstall
+```
+
+Task management uses the same `schtasks /Query|Run|End|Delete /TN
+"Desk_Archive_Watch"` commands as the archive task below. The task runs
+`scripts\run_desk_archive_watch.ps1 -Once`. `MultipleInstances = IgnoreNew`,
+so a slow refresh is not stacked. It does not start the bot and it does not
+need a bot restart: it only reads the REST API.
+
+Current install (BOT-HOUSE, 2026-12-25): every 1 minute, status Ready, runs as
+SYSTEM (schtasks shows Logon Mode "Interactive/Background"), hidden. Last
+result 0 at 10:47 local. It runs with no user logged on.
 
 ### Scheduled task (Desk_HL_1m_Archive)
 

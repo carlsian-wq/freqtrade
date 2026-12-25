@@ -18,8 +18,10 @@ class FreqtradeAPI:
     def open_trades(self) -> list[dict]:
         return self._client.status()
 
-    def trades(self, limit: int | None = None) -> dict:
-        return self._client.trades(limit=limit)
+    def trades(self, limit: int | None = None, order_by_id: bool = True) -> dict:
+        # order_by_id True is ascending trade id, so a limit returns the oldest
+        # rows. Pass False for the most recently closed trades.
+        return self._client.trades(limit=limit, order_by_id=order_by_id)
 
     def profit(self) -> dict:
         return self._client.profit()

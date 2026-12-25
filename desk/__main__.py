@@ -247,6 +247,31 @@ def build_parser() -> argparse.ArgumentParser:
     trig.add_argument("--pairs", nargs="+")
     trig.add_argument("--watchlist", action="store_true", help="watch every pair in watchlist.json")
 
+    archive_watch = sub.add_parser(
+        "archive-watch",
+        help="refresh the 1m archive when a desk trade closes, and again after the forward horizon",
+    )
+    archive_watch.add_argument("--once", action="store_true", help="one pass, then exit")
+    archive_watch.add_argument("--interval", type=int, default=60, help="seconds between passes")
+    archive_watch.add_argument(
+        "--horizon",
+        type=float,
+        default=None,
+        help="minutes after the close for the forward-path refresh (default 30)",
+    )
+    archive_watch.add_argument(
+        "--settle",
+        type=float,
+        default=None,
+        help="seconds to wait past the close so the exit minute is final (default 75)",
+    )
+    archive_watch.add_argument(
+        "--limit",
+        type=int,
+        default=100,
+        help="most recently closed trades to read from the bot",
+    )
+
     sub.add_parser("status", help="print balance and open trades")
     return parser
 
@@ -580,6 +605,18 @@ def main(argv: list[str] | None = None) -> int:
         fired = watch(_api(config), pairs, interval=args.interval, once=args.once)
         if args.once:
             print(json.dumps(fired, indent=2))
+        return 0
+    if args.command == "archive-watch":
+        from .archive_watch import watch as archive_watch
+
+        archive_watch(
+            _api(config),
+            interval=args.interval,
+            once=args.once,
+            settle_sec=args.settle,
+            horizon_min=args.horizon,
+            limit=args.limit,
+        )
         return 0
     if args.command == "cycle":
         if args.watchlist:
