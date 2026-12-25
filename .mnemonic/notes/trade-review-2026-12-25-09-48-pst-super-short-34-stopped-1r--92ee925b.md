@@ -8,13 +8,15 @@ tags:
   - stop-loss
 lifecycle: permanent
 createdAt: '2026-12-25T17:59:47.307Z'
-updatedAt: '2026-12-25T17:59:51.981Z'
+updatedAt: '2026-12-25T17:59:52.511Z'
 role: review
 alwaysLoad: false
 project: github-com-carlsian-wq-freqtrade
 projectName: freqtrade
 relatedTo:
   - id: trade-review-2026-12-25-08-10-pst-super-short-33-closed-32s--2338fb96
+    type: related-to
+  - id: desk-signal-flip-skips-faded-trades-and-waits-for-a-post-ent-d155fd99
     type: related-to
 memoryVersion: 1
 ---
