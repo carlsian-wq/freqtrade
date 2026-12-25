@@ -9,13 +9,15 @@ tags:
   - super
 lifecycle: permanent
 createdAt: '2026-12-25T21:11:01.394Z'
-updatedAt: '2026-12-25T21:11:04.294Z'
+updatedAt: '2026-12-25T21:11:04.838Z'
 role: review
 alwaysLoad: false
 project: github-com-carlsian-wq-freqtrade
 projectName: freqtrade
 relatedTo:
   - id: desk-archive-watch-refreshes-a-coin-when-a-desk-trade-closes-ff0936e4
+    type: related-to
+  - id: trade-review-2026-12-25-09-48-pst-super-short-34-stopped-1r--92ee925b
     type: related-to
 memoryVersion: 1
 ---
