@@ -8,11 +8,14 @@ tags:
   - desk_stale
 lifecycle: permanent
 createdAt: '2026-12-26T14:50:56.964Z'
-updatedAt: '2026-12-26T14:50:56.964Z'
+updatedAt: '2026-12-26T14:50:59.719Z'
 role: review
 alwaysLoad: false
 project: github-com-carlsian-wq-freqtrade
 projectName: freqtrade
+relatedTo:
+  - id: trade-review-2026-12-26-05-51-pst-xlm-long-39-and-super-long-e497968f
+    type: related-to
 memoryVersion: 1
 ---
 Report-only review of XPL long trade 41, dry run, rules v3. Window is this one round trip: opened 2026-12-26 13:17:42 UTC (05:17 PST), closed 2026-12-26 14:47:47 UTC (06:47 PST), about 3 minutes before the 06:50 PST review. Sources: tradesv3.dryrun.sqlite and orders, journal cycle bc45705d0825 (no close row yet), stop_events.jsonl, desk_state.json, and the XPL 1m archive through 14:47 UTC. Nothing was changed.
