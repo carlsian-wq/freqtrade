@@ -8,11 +8,14 @@ tags:
   - be-lock
 lifecycle: permanent
 createdAt: '2026-12-26T23:47:07.559Z'
-updatedAt: '2026-12-26T23:47:07.559Z'
+updatedAt: '2026-12-26T23:47:14.420Z'
 role: review
 alwaysLoad: false
 project: github-com-carlsian-wq-freqtrade
 projectName: freqtrade
+relatedTo:
+  - id: trade-review-2026-12-26-09-03-pst-strk-long-43-be-lock-gappe-36fc97d4
+    type: related-to
 memoryVersion: 1
 ---
 Report-only review of STRK long trade 44, dry run, rules v3. Window is this one round trip: opened 2026-12-26 22:20:39 UTC (14:20 PST), closed 2026-12-26 23:42:27 UTC (15:42 PST), about 4 minutes before the 15:46 PST review. Sources: tradesv3.dryrun.sqlite and orders, journal cycle be3802a9e03e, stop_events.jsonl, desk_state.json, DeskStrategy.py, config exit_pricing, funding-rate parquet, and the STRK 1m archive through 23:43 UTC. Nothing was changed. The journal close row was not written yet at review time (about 4.5 min after close; earlier closes landed 6-7 min later); the DB trade row is the source of record.
