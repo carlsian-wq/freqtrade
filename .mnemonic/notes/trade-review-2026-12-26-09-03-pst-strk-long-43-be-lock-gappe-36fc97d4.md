@@ -10,13 +10,15 @@ tags:
   - be-lock
 lifecycle: permanent
 createdAt: '2026-12-26T17:06:42.049Z'
-updatedAt: '2026-12-26T17:06:45.700Z'
+updatedAt: '2026-12-26T19:21:27.930Z'
 role: review
 alwaysLoad: false
 project: github-com-carlsian-wq-freqtrade
 projectName: freqtrade
 relatedTo:
   - id: trade-review-2026-12-24-xpl-short-17-0-05r-on-fee-be-lock-tr-b2404469
+    type: related-to
+  - id: trade-review-2026-12-26-11-19-pst-avax-long-42-trailed-out-c-76b0e313
     type: related-to
 memoryVersion: 1
 ---
