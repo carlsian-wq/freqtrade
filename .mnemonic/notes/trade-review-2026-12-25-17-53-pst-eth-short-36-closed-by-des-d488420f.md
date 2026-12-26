@@ -8,7 +8,7 @@ tags:
   - desk_stale
 lifecycle: permanent
 createdAt: '2026-12-26T01:54:29.597Z'
-updatedAt: '2026-12-26T01:54:33.159Z'
+updatedAt: '2026-12-26T13:53:16.391Z'
 role: review
 alwaysLoad: false
 project: github-com-carlsian-wq-freqtrade
@@ -17,6 +17,8 @@ relatedTo:
   - id: desk-stale-never-ran-because-use-exit-signal-was-false-c8e68603
     type: related-to
   - id: desk-archive-watch-refreshes-a-coin-when-a-desk-trade-closes-ff0936e4
+    type: related-to
+  - id: trade-review-2026-12-26-05-51-pst-xlm-long-39-and-super-long-e497968f
     type: related-to
 memoryVersion: 1
 ---

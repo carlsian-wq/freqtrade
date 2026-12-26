@@ -11,11 +11,14 @@ tags:
   - desk_stale
 lifecycle: permanent
 createdAt: '2026-12-26T13:53:12.130Z'
-updatedAt: '2026-12-26T13:53:12.130Z'
+updatedAt: '2026-12-26T13:53:16.391Z'
 role: review
 alwaysLoad: false
 project: github-com-carlsian-wq-freqtrade
 projectName: freqtrade
+relatedTo:
+  - id: trade-review-2026-12-25-17-53-pst-eth-short-36-closed-by-des-d488420f
+    type: related-to
 memoryVersion: 1
 ---
 Report-only review of two rules-v3 faded longs that closed overnight, dry run. Window 2026-12-26 08:15-11:51 UTC (00:15-03:51 PST). Sources: tradesv3.dryrun.sqlite and orders, journal cycles 2bd83b917126 and 8ede5ea5a1cd plus the later close rows, stop_events.jsonl, desk_state.json, and the XLM and SUPER 1m archives through 13:03 and 13:05 UTC. Nothing was changed.
