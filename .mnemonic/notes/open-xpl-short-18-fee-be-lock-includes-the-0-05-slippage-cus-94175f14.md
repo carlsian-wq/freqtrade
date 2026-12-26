@@ -7,13 +7,15 @@ tags:
   - xpl
 lifecycle: permanent
 createdAt: '2026-12-24T04:35:49.835Z'
-updatedAt: '2026-12-24T04:35:52.685Z'
+updatedAt: '2026-12-26T17:06:45.694Z'
 role: review
 alwaysLoad: false
 project: github-com-carlsian-wq-freqtrade
 projectName: freqtrade
 relatedTo:
   - id: trade-review-2026-12-24-xpl-short-17-0-05r-on-fee-be-lock-tr-b2404469
+    type: related-to
+  - id: trade-review-2026-12-26-09-03-pst-strk-long-43-be-lock-gappe-36fc97d4
     type: related-to
 memoryVersion: 1
 ---

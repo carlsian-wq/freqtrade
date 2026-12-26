@@ -10,11 +10,14 @@ tags:
   - be-lock
 lifecycle: permanent
 createdAt: '2026-12-26T17:06:42.049Z'
-updatedAt: '2026-12-26T17:06:42.049Z'
+updatedAt: '2026-12-26T17:06:45.700Z'
 role: review
 alwaysLoad: false
 project: github-com-carlsian-wq-freqtrade
 projectName: freqtrade
+relatedTo:
+  - id: trade-review-2026-12-24-xpl-short-17-0-05r-on-fee-be-lock-tr-b2404469
+    type: related-to
 memoryVersion: 1
 ---
 Report-only review of STRK long trade 43, dry run, rules v3. Window is this one round trip: opened 2026-12-26 16:38:15 UTC (08:38 PST), closed 2026-12-26 16:56:02 UTC (08:56 PST), about 8 minutes before the 09:03 PST review. Sources: tradesv3.dryrun.sqlite and orders, journal cycle a0bb8779ac11 plus the close row on cycle a2844af6fe3b, stop_events.jsonl, desk_state.json, DeskStrategy.py, and the STRK 1m archive through 17:01 UTC. Nothing was changed.
