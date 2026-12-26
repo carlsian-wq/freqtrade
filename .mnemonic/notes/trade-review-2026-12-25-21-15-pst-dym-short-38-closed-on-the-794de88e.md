@@ -10,11 +10,14 @@ tags:
   - be-lock
 lifecycle: permanent
 createdAt: '2026-12-26T05:16:43.359Z'
-updatedAt: '2026-12-26T05:16:43.359Z'
+updatedAt: '2026-12-26T05:16:46.283Z'
 role: review
 alwaysLoad: false
 project: github-com-carlsian-wq-freqtrade
 projectName: freqtrade
+relatedTo:
+  - id: trade-review-2026-12-24-xpl-short-17-0-05r-on-fee-be-lock-tr-b2404469
+    type: related-to
 memoryVersion: 1
 ---
 Report-only review of DYM short trade 38, dry run, rules v3. Window is this one round trip: opened 2026-12-26 02:15:50 UTC (2026-12-25 18:15 PST), closed 2026-12-26 05:08:57 UTC (21:08 PST), about 7 minutes before the 21:15 PST review. Sources: tradesv3.dryrun.sqlite and orders, journal cycle f0aa162dc576 (no close row yet), stop_events.jsonl, desk_state.json, and the DYM 1m archive through 05:08 UTC. Nothing was changed.
