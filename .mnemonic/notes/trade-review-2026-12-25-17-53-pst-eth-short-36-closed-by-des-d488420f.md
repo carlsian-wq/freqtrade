@@ -8,11 +8,14 @@ tags:
   - desk_stale
 lifecycle: permanent
 createdAt: '2026-12-26T01:54:29.597Z'
-updatedAt: '2026-12-26T01:54:29.597Z'
+updatedAt: '2026-12-26T01:54:32.598Z'
 role: review
 alwaysLoad: false
 project: github-com-carlsian-wq-freqtrade
 projectName: freqtrade
+relatedTo:
+  - id: desk-stale-never-ran-because-use-exit-signal-was-false-c8e68603
+    type: related-to
 memoryVersion: 1
 ---
 Report-only review of ETH short trade 36, dry run, rules v3. Window is this one round trip: opened 2026-12-26 00:17:04 UTC (2026-12-25 16:17 PST), closed 2026-12-26 01:47:08 UTC (17:47 PST), about 6 minutes before the 17:53 PST review. Sources: tradesv3.dryrun.sqlite and orders, journal cycle be716c7a7655 (no close row yet), stop_events.jsonl, desk_state.json, and the ETH 1m archive through 01:48 UTC. Nothing was changed.
