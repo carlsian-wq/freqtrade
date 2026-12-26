@@ -10,7 +10,7 @@ tags:
   - be-lock
 lifecycle: permanent
 createdAt: '2026-12-26T05:16:43.359Z'
-updatedAt: '2026-12-26T17:06:45.697Z'
+updatedAt: '2026-12-26T19:21:27.936Z'
 role: review
 alwaysLoad: false
 project: github-com-carlsian-wq-freqtrade
@@ -21,6 +21,8 @@ relatedTo:
   - id: desk-archive-watch-refreshes-a-coin-when-a-desk-trade-closes-ff0936e4
     type: related-to
   - id: trade-review-2026-12-26-09-03-pst-strk-long-43-be-lock-gappe-36fc97d4
+    type: related-to
+  - id: trade-review-2026-12-26-11-19-pst-avax-long-42-trailed-out-c-76b0e313
     type: related-to
 memoryVersion: 1
 ---

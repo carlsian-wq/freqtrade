@@ -10,11 +10,14 @@ tags:
   - trail
 lifecycle: permanent
 createdAt: '2026-12-26T19:21:22.092Z'
-updatedAt: '2026-12-26T19:21:22.092Z'
+updatedAt: '2026-12-26T19:21:27.930Z'
 role: review
 alwaysLoad: false
 project: github-com-carlsian-wq-freqtrade
 projectName: freqtrade
+relatedTo:
+  - id: trade-review-2026-12-26-09-03-pst-strk-long-43-be-lock-gappe-36fc97d4
+    type: related-to
 memoryVersion: 1
 ---
 Report-only review of AVAX long trade 42, dry run, rules v3. Window is this one round trip: opened 2026-12-26 16:29:52 UTC (08:29 PST), closed 2026-12-26 18:57:12 UTC (10:57 PST), about 22 minutes before the 11:19 PST review. Sources: tradesv3.dryrun.sqlite and orders, journal cycle 1d2e6bfba295 plus close row on cycle 056e214d7cdd, stop_events.jsonl, desk_state.json, DeskStrategy.py, config exit_pricing, and the AVAX 1m archive through 19:00 UTC. Nothing was changed.
