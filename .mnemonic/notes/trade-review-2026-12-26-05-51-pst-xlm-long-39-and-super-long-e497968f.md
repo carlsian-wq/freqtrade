@@ -11,13 +11,15 @@ tags:
   - desk_stale
 lifecycle: permanent
 createdAt: '2026-12-26T13:53:12.130Z'
-updatedAt: '2026-12-26T13:53:16.391Z'
+updatedAt: '2026-12-26T13:53:16.952Z'
 role: review
 alwaysLoad: false
 project: github-com-carlsian-wq-freqtrade
 projectName: freqtrade
 relatedTo:
   - id: trade-review-2026-12-25-17-53-pst-eth-short-36-closed-by-des-d488420f
+    type: related-to
+  - id: desk-archive-watch-refreshes-a-coin-when-a-desk-trade-closes-ff0936e4
     type: related-to
 memoryVersion: 1
 ---

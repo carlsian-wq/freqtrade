@@ -9,7 +9,7 @@ tags:
   - Desk_Archive_Watch
 lifecycle: permanent
 createdAt: '2026-12-25T18:48:08.252Z'
-updatedAt: '2026-12-26T05:16:46.830Z'
+updatedAt: '2026-12-26T13:53:16.952Z'
 role: decision
 alwaysLoad: false
 project: github-com-carlsian-wq-freqtrade
@@ -24,6 +24,8 @@ relatedTo:
   - id: trade-review-2026-12-25-17-53-pst-eth-short-36-closed-by-des-d488420f
     type: related-to
   - id: trade-review-2026-12-25-21-15-pst-dym-short-38-closed-on-the-794de88e
+    type: related-to
+  - id: trade-review-2026-12-26-05-51-pst-xlm-long-39-and-super-long-e497968f
     type: related-to
 memoryVersion: 1
 ---
