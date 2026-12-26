@@ -10,13 +10,15 @@ tags:
   - be-lock
 lifecycle: permanent
 createdAt: '2026-12-26T05:16:43.359Z'
-updatedAt: '2026-12-26T05:16:46.283Z'
+updatedAt: '2026-12-26T05:16:46.830Z'
 role: review
 alwaysLoad: false
 project: github-com-carlsian-wq-freqtrade
 projectName: freqtrade
 relatedTo:
   - id: trade-review-2026-12-24-xpl-short-17-0-05r-on-fee-be-lock-tr-b2404469
+    type: related-to
+  - id: desk-archive-watch-refreshes-a-coin-when-a-desk-trade-closes-ff0936e4
     type: related-to
 memoryVersion: 1
 ---
