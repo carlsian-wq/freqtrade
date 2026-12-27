@@ -307,6 +307,50 @@ def test_brief_explains_mark_through_stop_skip():
     assert "SKIPPED at pre-entry" in text
 
 
+def test_brief_explains_entry_guard_skips():
+    entries = [
+        {
+            "cycle_id": "g",
+            "stage": "technician",
+            "status": "ok",
+            "pair": "KAITO/USDC:USDC",
+            "payload": {
+                "output": '{"pair": "KAITO/USDC:USDC", "side": "long", "valid": true}'
+            },
+        },
+        {
+            "cycle_id": "g",
+            "stage": "skipped",
+            "status": "mark_outside_entry_zone",
+            "pair": "KAITO/USDC:USDC",
+            "side": "long",
+            "payload": {
+                "reason": (
+                    "mark 0.11054 is 0.78% above the entry zone "
+                    "[0.10962, 0.10968] (max drift 0.50%)"
+                )
+            },
+        },
+        {
+            "cycle_id": "s",
+            "stage": "skipped",
+            "status": "stale_snapshot",
+            "pair": "KAITO/USDC:USDC",
+            "side": "long",
+            "payload": {
+                "reason": "snapshot stale: archive_age 19.0m exceeds 10m limit",
+                "archive_age_min": 19.0,
+            },
+        },
+    ]
+    text = format_brief(latest_cycle([entries[0], entries[1]]))
+    assert "SKIPPED at pre-entry" in text
+    assert "0.78% above the entry zone" in text
+    stale = latest_cycle([entries[2]])
+    assert stale["skip_reason"].startswith("snapshot stale: archive_age 19.0m")
+    assert "SKIPPED at pre-entry" in format_brief(stale)
+
+
 def test_already_open_skip_is_a_dashboard_card():
     entries = [
         {

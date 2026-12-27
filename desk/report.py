@@ -83,8 +83,14 @@ def format_brief(review: dict) -> str:
             lines.append("Decision: DROPPED by technician")
         elif review.get("skip_reason"):
             # No technician yet means the fade has not run, so the headline
-            # side is still the scout's candidate.
-            where = "pre-fade" if not tech else "pre-entry"
+            # side is still the scout's candidate. Entry-guard skips happen at
+            # pre-entry even when the technician never ran (stale snapshot).
+            guard_skip = review.get("skip_status") in {
+                "stale_snapshot",
+                "entry_zone_invalid",
+                "mark_outside_entry_zone",
+            }
+            where = "pre-entry" if tech or guard_skip else "pre-fade"
             lines.append(f"Decision: SKIPPED at {where} - {review['skip_reason']}")
         elif decision == "?":
             stage_label = stage or review.get("last_stage") or "?"
@@ -264,6 +270,7 @@ def latest_cycle(entries: list[dict]) -> dict:
         elif stage == "skipped":
             review["decision"] = "skipped"
             review["stage"] = "pre_entry"
+            review["skip_status"] = entry.get("status")
             if entry.get("pair"):
                 review["pair"] = entry.get("pair")
             if entry.get("side"):

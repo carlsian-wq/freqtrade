@@ -155,10 +155,13 @@ $env:DESK_TRIGGER_ENABLED = "1"
 # Pool the setup geometry across 6 watchlist pairs for a usable sample
 .\venv\Scripts\python.exe -m desk backtest --setup user_data\desk\setup.json --basket 6
 
-# Full review: technician -> book pre-check -> backtester -> sentiment -> committee
+# Full review: snapshot freshness -> technician -> book pre-check -> entry-zone
+# guard -> backtester -> sentiment -> committee
 # (drops before the technician when that pair is already open, so a second
-# order cannot be merged into the live trade; drops right after the technician
-# when that side's position slots are full,
+# order cannot be merged into the live trade; drops when the 1m snapshot is
+# stale/missing after one per-pair refresh, when the entry zone is invalid, or
+# when the mark is outside the planned zone by more than the drift allowance;
+# drops right after the technician when that side's position slots are full,
 #  the stop is under 0.25 of the 1h ATR, or the first target pays under 1R in
 #  the traded direction (a target on the wrong side of the entry counts too), and
 #  right after the backtest when it has fewer than 30 trades, profit factor is
@@ -193,14 +196,34 @@ change (`--reason rules`) also archives older-version rows, including rows
 from today. Rotation refuses a live `cycle.lock`, never splits a JSONL line
 or a cycle, verifies line counts and SHA-256, and keeps a one-time
 `journal.pre-rotation.bak` in the archive directory. New rows record
-`rules_version` (current generation is v4, the 2026-12-27 backtest PF/Sharpe +
-Monte Carlo/walk-forward gate, paginated funding history and deterministic
-scout JSON repair; v3 was the 2026-12-25 fade skip + full-candle signal flip
-delay and per-pair exchange maximum leverage cap; v2 started at the
-2026-12-23 18:58:57 PST BE-lock restart); a row with no version counts as v1.
-`journal rotate --dry-run`
+`rules_version` (current generation is v5, the 2026-12-27 deterministic entry
+guard: fresh 1m snapshot or reject, mark within/near the planned entry zone,
+and mark + snapshot age in the committee prompt and `trade_context`; v4 was
+the 2026-12-27 backtest PF/Sharpe + Monte Carlo/walk-forward gate, paginated
+funding history and deterministic scout JSON repair; v3 was the 2026-12-25
+fade skip + full-candle signal flip delay and per-pair exchange maximum
+leverage cap; v2 started at the 2026-12-23 18:58:57 PST BE-lock restart); a
+row with no version counts as v1. `journal rotate --dry-run`
 prints the plan without writing. `journal check --include-archive` validates
 the active file plus archive sequence and date continuity.
+
+Entry guard (`desk/orchestrator.py`, defaults in `desk/config.py`): before the
+technician and again after the technician/fade/slot checks, the review reads
+the pair's 1m snapshot. A missing/error snapshot, missing `age_min`, or
+`archive_age_min` above `DESK_MAX_SNAPSHOT_AGE_MIN` (default 10 minutes) is
+first retried with one per-pair `hl_1m_archive.py` refresh; if it is still
+unusable the review is dropped at `pre_entry` and journaled as
+`skipped/stale_snapshot` (check `before_technician` or `after_technician`
+with the age and mark). After the technician, `entry_zone` must be a valid
+two-value positive range; otherwise the review is dropped as
+`skipped/entry_zone_invalid`. The current mark (snapshot `last`) must sit
+inside the zone or within `DESK_MAX_ENTRY_ZONE_DRIFT` (default 0.005 = 0.5%)
+of the nearest zone edge; a larger gap drops the review as
+`skipped/mark_outside_entry_zone` with mark, zone, drift and snapshot age in
+the payload. Passing setups carry `market` (`mark`, `archive_age_min`,
+`entry_zone`, `zone_drift`) into the committee prompt's `Market check:` line,
+the committee journal payload, and `trade_context` (top-level fields and the
+review result). `cycle/start` records both guard knobs.
 
 `cycle` flags: `--pairs`, `--watchlist`, `--watchlist-file`, `--refresh`
 (pull fresh candles first), `--submit` (send agreed setups through the risk
@@ -303,7 +326,11 @@ been anti-predictive; set 0 to trade the technician's direction as-is),
 equity drops that far below the day baseline), `DESK_MAX_OPEN_R` (default 8)
 and `DESK_MAX_CORRELATED_R` (default 4) for the residual-R portfolio caps,
 `DESK_LOSS_COOLDOWN_MINUTES` (default 60: no re-entry on the same pair+side
-after a losing close), `DESK_ARCHIVE_HORIZON_MINUTES` (default 30: second
+after a losing close), `DESK_MAX_SNAPSHOT_AGE_MIN` (default 10: max age in
+minutes of the 1m snapshot used for a review before refreshing that pair once
+and rejecting if still stale), `DESK_MAX_ENTRY_ZONE_DRIFT` (default 0.005:
+max fraction the mark may sit outside the planned entry zone before the
+review is dropped), `DESK_ARCHIVE_HORIZON_MINUTES` (default 30: second
 1m-archive refresh after a desk close) and `DESK_ARCHIVE_SETTLE_SEC`
 (default 75: wait past the close so the exit minute is final before that refresh).
 

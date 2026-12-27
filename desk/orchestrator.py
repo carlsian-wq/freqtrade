@@ -20,7 +20,7 @@ from .config import DeskConfig
 from .exchange_limits import exchange_max_leverage
 from .ft_api import FreqtradeAPI
 from .journal import DecisionJournal, new_cycle_id
-from .market import has_archive, snapshot, snapshot_line, snapshot_text
+from .market import format_snapshot, has_archive, snapshot, snapshot_line
 from .news import fetch_headlines
 from .risk import OrderPlan, evaluate
 from .screen import screen_pairs
@@ -327,6 +327,69 @@ class Orchestrator:
         trade_id = trade.get("trade_id") or trade.get("id") or "?"
         return f"already open: {pair} {side} trade {trade_id}"
 
+    def snapshot_problem(self, snap: dict | None) -> tuple[str | None, float | None]:
+        """Return (reason, archive_age_min); None reason means a usable snapshot."""
+        if not isinstance(snap, dict) or not snap:
+            return "snapshot unavailable (fail closed)", None
+        if snap.get("error"):
+            return f"snapshot unavailable: {snap.get('error')}", None
+        age = self._metric_number(snap.get("age_min"))
+        if age is None or not math.isfinite(age):
+            return "snapshot archive age missing (fail closed)", None
+        mark = self._metric_number(snap.get("last"))
+        if mark is None or not math.isfinite(mark) or mark <= 0:
+            return "snapshot mark missing (fail closed)", age
+        limit = float(self.config.max_snapshot_age_min)
+        if age > limit:
+            return (
+                f"snapshot stale: archive_age {age:.1f}m exceeds "
+                f"{limit:g}m limit (refresh the 1m archive)"
+            ), age
+        return None, age
+
+    def _fresh_snapshot(
+        self, pair: str, cycle_id: str
+    ) -> tuple[dict, str | None, float | None]:
+        """Read a fresh snapshot, refreshing this coin once when stale/unavailable."""
+        snap = snapshot(pair)
+        problem, age = self.snapshot_problem(snap)
+        if problem:
+            try:
+                self.refresh_archive([pair], cycle_id)
+            except Exception:
+                pass
+            snap = snapshot(pair)
+            problem, age = self.snapshot_problem(snap)
+        return snap if isinstance(snap, dict) else {}, problem, age
+
+    def _stale_snapshot_skip(
+        self,
+        cycle_id: str,
+        pair: str,
+        side: str,
+        snap: dict,
+        problem: str,
+        age: float | None,
+        check: str,
+    ) -> dict:
+        mark = self._metric_number(snap.get("last")) if isinstance(snap, dict) else None
+        self.journal.append(
+            cycle_id=cycle_id, stage="skipped", status="stale_snapshot",
+            pair=pair, side=side,
+            payload={
+                "reason": problem,
+                "check": check,
+                "archive_age_min": age,
+                "max_snapshot_age_min": self.config.max_snapshot_age_min,
+                "mark": mark,
+            },
+        )
+        return {
+            "cycle_id": cycle_id, "decision": "veto", "stage": "pre_entry",
+            "drop_reason": problem,
+            "market": {"mark": mark, "archive_age_min": age},
+        }
+
     @staticmethod
     def side_counts(trades: list[dict]) -> tuple[int, int]:
         """Open positions as (long, short); correlated stacking is capped per side."""
@@ -437,7 +500,12 @@ class Orchestrator:
                 "cycle_id": cycle_id, "decision": "veto", "stage": "pre_entry",
                 "drop_reason": reason,
             }
-        market = snapshot_text(pair)
+        snap, problem, age = self._fresh_snapshot(pair, cycle_id)
+        if problem:
+            return self._stale_snapshot_skip(
+                cycle_id, pair, side, snap, problem, age, "before_technician"
+            )
+        market = format_snapshot(snap)
 
         tech_prompt = (
             f"Candidate: {pair} {side}.\n"
@@ -500,21 +568,88 @@ class Orchestrator:
                 "drop_reason": reason,
             }
 
-        mark = 0.0
-        atr = 0.0
+        snap, problem, age = self._fresh_snapshot(pair, cycle_id)
+        if problem:
+            return self._stale_snapshot_skip(
+                cycle_id, pair, side, snap, problem, age, "after_technician"
+            )
+        mark = float(self._metric_number(snap.get("last")) or 0.0)
+        atr = float(self._metric_number(snap.get("atr")) or 0.0)
+        age_min = float(age) if age is not None else 0.0
+        raw_zone = tech.get("entry_zone")
         try:
-            snap = snapshot(pair)
-            mark = float(snap.get("last") or 0)
-            atr = float(snap.get("atr") or 0)
-        except Exception:
-            mark = 0.0
-            atr = 0.0
-        zone_probe = [float(value) for value in (tech.get("entry_zone") or [0.0, 0.0])]
-        zone_mid = (
-            (zone_probe[0] + zone_probe[1]) / 2
-            if len(zone_probe) >= 2 and zone_probe[0] > 0
-            else 0.0
-        )
+            zone_values = [float(value) for value in (raw_zone or [])]
+        except (TypeError, ValueError):
+            zone_values = []
+        zone = (zone_values + [0.0, 0.0])[:2]
+        zone_low, zone_high = zone
+        if (
+            len(zone_values) != 2
+            or not all(math.isfinite(value) for value in zone_values)
+            or zone_low <= 0
+            or zone_high < zone_low
+        ):
+            reason = f"entry zone missing or invalid: {raw_zone!r}"
+            self.journal.append(
+                cycle_id=cycle_id, stage="skipped", status="entry_zone_invalid",
+                pair=pair, side=side,
+                payload={
+                    "reason": reason,
+                    "entry_zone": raw_zone,
+                    "mark": mark,
+                    "archive_age_min": round(age_min, 1),
+                },
+            )
+            return {
+                "cycle_id": cycle_id, "decision": "veto", "stage": "pre_entry",
+                "drop_reason": reason,
+            }
+        zone_mid = (zone_low + zone_high) / 2
+        tolerance = float(self.config.max_entry_zone_drift)
+        drift = 0.0
+        drift_direction = "inside"
+        if mark < zone_low:
+            drift = (zone_low - mark) / zone_low
+            drift_direction = "below"
+        elif mark > zone_high:
+            drift = (mark - zone_high) / zone_high
+            drift_direction = "above"
+        if drift > tolerance:
+            reason = (
+                f"mark {mark:.6g} is {drift:.2%} {drift_direction} the entry zone "
+                f"[{zone_low:.6g}, {zone_high:.6g}] (max drift {tolerance:.2%})"
+            )
+            self.journal.append(
+                cycle_id=cycle_id, stage="skipped", status="mark_outside_entry_zone",
+                pair=pair, side=side,
+                payload={
+                    "reason": reason,
+                    "mark": mark,
+                    "entry_zone": [zone_low, zone_high],
+                    "zone_low": zone_low,
+                    "zone_high": zone_high,
+                    "drift": round(drift, 6),
+                    "drift_direction": drift_direction,
+                    "max_entry_zone_drift": tolerance,
+                    "archive_age_min": round(age_min, 1),
+                },
+            )
+            return {
+                "cycle_id": cycle_id, "decision": "veto", "stage": "pre_entry",
+                "drop_reason": reason,
+                "market": {
+                    "mark": mark,
+                    "archive_age_min": round(age_min, 1),
+                    "entry_zone": [zone_low, zone_high],
+                    "zone_drift": round(drift, 6),
+                },
+            }
+        market_context = {
+            "mark": mark,
+            "archive_age_min": round(age_min, 1),
+            "entry_zone": [zone_low, zone_high],
+            "zone_drift": round(drift, 6),
+        }
         stop_probe = float(tech.get("stop_distance") or 0)
         targets = [float(value) for value in (tech.get("targets") or []) if float(value) > 0]
         # Deterministic noise guard: a stop well inside one ATR is not a real
@@ -596,8 +731,6 @@ class Orchestrator:
                     "error": "mark already through the stop",
                 }
 
-        zone = [float(value) for value in (tech.get("entry_zone") or [0.0, 0.0])]
-        zone = (zone + [0.0, 0.0])[:2]
         command = (
             f"python -m desk backtest --pair {pair} --side {side} "
             f"--stop {float(tech.get('stop_distance') or 0.0)} "
@@ -712,11 +845,18 @@ class Orchestrator:
             else f"Exchange maximum leverage for {pair}: unavailable "
             "(risk guard will reject the plan).\n"
         )
+        market_note = (
+            f"Market check: mark={mark:.6g}, snapshot_age={age_min:.1f}m "
+            f"(max {self.config.max_snapshot_age_min:g}m), "
+            f"entry_zone=[{zone_low:.6g}, {zone_high:.6g}], "
+            f"zone_drift={drift:.2%} (max {self.config.max_entry_zone_drift:.2%}).\n"
+        )
         committee_prompt = (
             f"Risk envelope: {self.envelope_text()}.\n"
             f"{exchange_note}"
             f"Account: equity={equity:.2f} USDC, open_positions={open_positions} "
             f"(long={open_long}, short={open_short}), open_margin={open_margin:.2f} USDC.\n"
+            f"{market_note}"
             f"Technician setup: {json.dumps(tech)}\n"
             f"{faded_note}"
             f"Backtest metrics: {json.dumps(backtest)}\n"
@@ -743,6 +883,7 @@ class Orchestrator:
                     "open_short": open_short,
                     "open_margin": open_margin,
                 },
+                "market": market_context,
             },
         )
         return {
@@ -751,6 +892,7 @@ class Orchestrator:
             "backtest": backtest,
             "sentiment": sentiment,
             "committee": decision,
+            "market": market_context,
         }
 
     @staticmethod
@@ -987,6 +1129,7 @@ class Orchestrator:
         """One compact snapshot per opened trade: decision inputs joined to the trade."""
         backtest = review.get("backtest") or {}
         decision = action.get("decision") or {}
+        market = review.get("market") or {}
         actual_leverage = decision.get("leverage", leverage)
         self.journal.append(
             cycle_id=cycle_id, stage="trade_context", status="submitted",
@@ -995,6 +1138,10 @@ class Orchestrator:
                 "trade_id": (action.get("result") or {}).get("trade_id"),
                 "stop": stop,
                 "leverage": actual_leverage,
+                "mark": market.get("mark"),
+                "archive_age_min": market.get("archive_age_min"),
+                "entry_zone": market.get("entry_zone"),
+                "zone_drift": market.get("zone_drift"),
                 "technician": {
                     key: (review.get("technician") or {}).get(key)
                     for key in (
@@ -1164,6 +1311,8 @@ class Orchestrator:
                 "min_profit_factor": MIN_PROFIT_FACTOR,
                 "min_sharpe": MIN_SHARPE,
                 "min_monte_carlo_prob_positive": MIN_MONTE_CARLO_PROB_POSITIVE,
+                "max_snapshot_age_min": self.config.max_snapshot_age_min,
+                "max_entry_zone_drift": self.config.max_entry_zone_drift,
                 "max_positions": self.config.max_positions,
                 "max_leverage": self.config.max_leverage,
                 "max_equity_fraction": self.config.max_equity_fraction,

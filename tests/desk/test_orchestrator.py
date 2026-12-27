@@ -25,6 +25,30 @@ def _exchange_caps(monkeypatch):
     monkeypatch.setattr("desk.orchestrator.exchange_max_leverage", lambda pair: 5.0)
 
 
+def _snap(pair: str, *, last: float = 105.0, atr: float = 2.0, age_min=2.0, **extra) -> dict:
+    snap = {
+        "pair": pair,
+        "last": last,
+        "change": 0.0,
+        "high": last,
+        "low": last,
+        "volume": 0.0,
+        "atr": atr,
+        "age_min": age_min,
+        "regime": "range",
+        "hourly": [],
+    }
+    snap.update(extra)
+    return snap
+
+
+@pytest.fixture(autouse=True)
+def _fresh_snapshot(monkeypatch):
+    # Deterministic fresh 1m snapshot; individual tests override for stale or
+    # out-of-zone cases.
+    monkeypatch.setattr("desk.orchestrator.snapshot", lambda pair: _snap(pair))
+
+
 class StubRunner:
     def __init__(self, outputs: dict):
         self.outputs = outputs
@@ -49,7 +73,8 @@ def test_review_vetoes_when_backtester_fails(tmp_path, monkeypatch):
         {
             "desk-technician": (
                 '{"pair": "BTC/USDC:USDC", "side": "long", "valid": true, '
-                '"stop_distance": 0.02, "rationale": "test"}'
+                '"entry_zone": [100.0, 110.0], "stop_distance": 0.02, '
+                '"targets": [120.0], "rationale": "test"}'
             ),
             "desk-backtester": AgentError("timed out"),
         }
@@ -84,7 +109,8 @@ def _cycle_runner(committee: str) -> StubRunner:
             "desk-scout": '{"candidates": [{"pair": "BTC/USDC:USDC", "side": "long", "score": 0.8}]}',
             "desk-technician": (
                 '{"pair": "BTC/USDC:USDC", "side": "long", "valid": true, '
-                '"stop_distance": 0.02, "rationale": "x"}'
+                '"entry_zone": [100.0, 110.0], "stop_distance": 0.02, '
+                '"targets": [120.0], "rationale": "x"}'
             ),
             "desk-backtester": (
                 '{"trades": 40, "win_rate": 0.5, "profit_factor": 1.1, '
@@ -128,6 +154,8 @@ def test_cycle_reviews_and_vetoes(tmp_path, monkeypatch):
     assert result["results"][0]["action"] is None
     starts = [e for e in journal.read() if e["stage"] == "cycle" and e["status"] == "start"]
     assert starts and starts[0]["payload"]["fade_setups"] is True
+    assert starts[0]["payload"]["max_snapshot_age_min"] == 10.0
+    assert starts[0]["payload"]["max_entry_zone_drift"] == 0.005
 
 
 def test_cycle_agree_without_submit(tmp_path, monkeypatch):
@@ -469,12 +497,16 @@ def test_cycle_trade_context_uses_candidate_cycle_id(tmp_path, monkeypatch):
     assert execute["cycle_id"] != outer
     assert context["cycle_id"] == execute["cycle_id"]
     assert context["payload"]["trade_id"] == 42
+    assert context["payload"]["mark"] == 105.0
+    assert context["payload"]["archive_age_min"] == 2.0
+    assert context["payload"]["entry_zone"] == [100.0, 110.0]
+    assert context["payload"]["zone_drift"] == 0.0
     assert execute["payload"]["entry_tag"].startswith(f"desk:{execute['cycle_id']}:")
 
 
 def test_review_committee_prompt_names_pair_exchange_max(tmp_path, monkeypatch):
     monkeypatch.setattr(Orchestrator, "_model_chain", lambda self, agent: ["model/only"])
-    monkeypatch.setattr("desk.orchestrator.snapshot", lambda pair: {"pair": pair, "last": 105.0})
+    monkeypatch.setattr("desk.orchestrator.snapshot", lambda pair: _snap(pair))
     monkeypatch.setattr("desk.orchestrator.exchange_max_leverage", lambda pair: 3.0)
     journal = DecisionJournal(tmp_path / "journal.jsonl")
     runner = _fade_runner()
@@ -541,7 +573,7 @@ def _fade_runner() -> StubRunner:
 
 def test_review_fades_setup_before_backtest(tmp_path, monkeypatch):
     monkeypatch.setattr(Orchestrator, "_model_chain", lambda self, agent: ["model/only"])
-    monkeypatch.setattr("desk.orchestrator.snapshot", lambda pair: {"pair": pair, "last": 105.0})
+    monkeypatch.setattr("desk.orchestrator.snapshot", lambda pair: _snap(pair))
     journal = DecisionJournal(tmp_path / "journal.jsonl")
     runner = _fade_runner()
     desk = Orchestrator(config=DeskConfig(), journal=journal, runner=runner)
@@ -561,7 +593,7 @@ def test_review_fades_setup_before_backtest(tmp_path, monkeypatch):
 
 def test_review_keeps_side_when_fade_disabled(tmp_path, monkeypatch):
     monkeypatch.setattr(Orchestrator, "_model_chain", lambda self, agent: ["model/only"])
-    monkeypatch.setattr("desk.orchestrator.snapshot", lambda pair: {"pair": pair, "last": 105.0})
+    monkeypatch.setattr("desk.orchestrator.snapshot", lambda pair: _snap(pair))
     journal = DecisionJournal(tmp_path / "journal.jsonl")
     runner = _fade_runner()
     desk = Orchestrator(
@@ -623,7 +655,7 @@ def test_slot_precheck_counts_the_faded_side(tmp_path, monkeypatch):
 
 def test_slot_precheck_allows_a_side_with_room(tmp_path, monkeypatch):
     monkeypatch.setattr(Orchestrator, "_model_chain", lambda self, agent: ["model/only"])
-    monkeypatch.setattr("desk.orchestrator.snapshot", lambda pair: {"pair": pair, "last": 105.0})
+    monkeypatch.setattr("desk.orchestrator.snapshot", lambda pair: _snap(pair))
     journal = DecisionJournal(tmp_path / "journal.jsonl")
     runner = StubRunner(
         {
@@ -651,7 +683,7 @@ def test_review_drops_stop_under_a_quarter_atr(tmp_path, monkeypatch):
     monkeypatch.setattr(Orchestrator, "_model_chain", lambda self, agent: ["model/only"])
     monkeypatch.setattr(
         "desk.orchestrator.snapshot",
-        lambda pair: {"pair": pair, "last": 100.0, "atr": 2.0},
+        lambda pair: _snap(pair, last=100.0, atr=2.0),
     )
     journal = DecisionJournal(tmp_path / "journal.jsonl")
     runner = StubRunner(
@@ -679,7 +711,7 @@ def test_review_keeps_stop_at_a_quarter_atr(tmp_path, monkeypatch):
     monkeypatch.setattr(Orchestrator, "_model_chain", lambda self, agent: ["model/only"])
     monkeypatch.setattr(
         "desk.orchestrator.snapshot",
-        lambda pair: {"pair": pair, "last": 105.0, "atr": 2.0},
+        lambda pair: _snap(pair, last=105.0, atr=2.0),
     )
     journal = DecisionJournal(tmp_path / "journal.jsonl")
     runner = StubRunner(
@@ -703,7 +735,7 @@ def test_review_keeps_stop_at_a_quarter_atr(tmp_path, monkeypatch):
 
 def test_sentiment_prompt_carries_prefetched_headlines(tmp_path, monkeypatch):
     monkeypatch.setattr(Orchestrator, "_model_chain", lambda self, agent: ["model/only"])
-    monkeypatch.setattr("desk.orchestrator.snapshot", lambda pair: {"pair": pair, "last": 105.0})
+    monkeypatch.setattr("desk.orchestrator.snapshot", lambda pair: _snap(pair))
     monkeypatch.setattr(
         "desk.orchestrator.fetch_headlines",
         lambda pair: ["ARB unlock pressure", "Exchange outage denied"],
@@ -724,7 +756,7 @@ def test_review_drops_first_target_under_one_r(tmp_path, monkeypatch):
     monkeypatch.setattr(Orchestrator, "_model_chain", lambda self, agent: ["model/only"])
     monkeypatch.setattr(
         "desk.orchestrator.snapshot",
-        lambda pair: {"pair": pair, "last": 100.0, "atr": 2.0},
+        lambda pair: _snap(pair, last=100.0, atr=2.0),
     )
     journal = DecisionJournal(tmp_path / "journal.jsonl")
     runner = StubRunner(
@@ -752,7 +784,7 @@ def test_review_drops_target_on_the_wrong_side_of_the_entry(tmp_path, monkeypatc
     monkeypatch.setattr(Orchestrator, "_model_chain", lambda self, agent: ["model/only"])
     monkeypatch.setattr(
         "desk.orchestrator.snapshot",
-        lambda pair: {"pair": pair, "last": 100.0, "atr": 2.0},
+        lambda pair: _snap(pair, last=100.0, atr=2.0),
     )
     journal = DecisionJournal(tmp_path / "journal.jsonl")
     runner = StubRunner(
@@ -780,7 +812,7 @@ def test_review_drops_a_faded_setup_whose_target_pays_under_one_r(tmp_path, monk
     monkeypatch.setattr(Orchestrator, "_model_chain", lambda self, agent: ["model/only"])
     monkeypatch.setattr(
         "desk.orchestrator.snapshot",
-        lambda pair: {"pair": pair, "last": 100.0, "atr": 2.0},
+        lambda pair: _snap(pair, last=100.0, atr=2.0),
     )
     journal = DecisionJournal(tmp_path / "journal.jsonl")
     runner = StubRunner(
@@ -805,7 +837,7 @@ def test_review_keeps_first_target_over_one_r(tmp_path, monkeypatch):
     monkeypatch.setattr(Orchestrator, "_model_chain", lambda self, agent: ["model/only"])
     monkeypatch.setattr(
         "desk.orchestrator.snapshot",
-        lambda pair: {"pair": pair, "last": 100.0, "atr": 2.0},
+        lambda pair: _snap(pair, last=100.0, atr=2.0),
     )
     journal = DecisionJournal(tmp_path / "journal.jsonl")
     runner = StubRunner(
@@ -902,7 +934,7 @@ def test_review_reports_a_failed_backtest_as_error(tmp_path, monkeypatch):
     monkeypatch.setattr(Orchestrator, "_model_chain", lambda self, agent: ["model/only"])
     monkeypatch.setattr(
         "desk.orchestrator.snapshot",
-        lambda pair: {"pair": pair, "last": 100.0, "atr": 2.0},
+        lambda pair: _snap(pair, last=100.0, atr=2.0),
     )
     journal = DecisionJournal(tmp_path / "journal.jsonl")
     runner = StubRunner(
@@ -960,7 +992,7 @@ def test_scan_prepends_hotlist_candidates(tmp_path, monkeypatch):
 
 def test_review_fade_override_disables_the_flip(tmp_path, monkeypatch):
     monkeypatch.setattr(Orchestrator, "_model_chain", lambda self, agent: ["model/only"])
-    monkeypatch.setattr("desk.orchestrator.snapshot", lambda pair: {"pair": pair, "last": 105.0})
+    monkeypatch.setattr("desk.orchestrator.snapshot", lambda pair: _snap(pair))
     journal = DecisionJournal(tmp_path / "journal.jsonl")
     desk = Orchestrator(config=DeskConfig(), journal=journal, runner=_fade_runner())
 
@@ -1174,3 +1206,286 @@ def test_sync_closes_uses_archived_close_entries(tmp_path):
         e for e in journal.read(include_archive=True) if e.get("stage") == "close"
     ]
     assert len(close_rows) == 1
+
+
+def test_review_rejects_stale_snapshot_after_refresh(tmp_path, monkeypatch):
+    monkeypatch.setattr(Orchestrator, "_model_chain", lambda self, agent: ["model/only"])
+    refresh_calls = []
+
+    def fake_refresh(self, pairs, cycle_id=None):
+        refresh_calls.append((pairs, cycle_id))
+        return {"returncode": 0}
+
+    monkeypatch.setattr(Orchestrator, "refresh_archive", fake_refresh)
+    monkeypatch.setattr(
+        "desk.orchestrator.snapshot",
+        lambda pair: _snap(pair, age_min=25.0),
+    )
+    journal = DecisionJournal(tmp_path / "journal.jsonl")
+    runner = _fade_runner()
+    desk = Orchestrator(config=DeskConfig(), journal=journal, runner=runner)
+
+    result = desk.review("BTC/USDC:USDC", "long", cycle_id="stale1")
+
+    assert result["decision"] == "veto"
+    assert result["stage"] == "pre_entry"
+    assert "snapshot stale" in result["drop_reason"]
+    assert runner.calls == []
+    assert refresh_calls == [(["BTC/USDC:USDC"], "stale1")]
+    skipped = [e for e in journal.read() if e["stage"] == "skipped"]
+    assert skipped and skipped[0]["status"] == "stale_snapshot"
+    payload = skipped[0]["payload"]
+    assert payload["check"] == "before_technician"
+    assert payload["archive_age_min"] == 25.0
+    assert payload["max_snapshot_age_min"] == 10.0
+
+
+def test_review_refreshes_stale_snapshot_once_then_continues(tmp_path, monkeypatch):
+    monkeypatch.setattr(Orchestrator, "_model_chain", lambda self, agent: ["model/only"])
+    state = {"refreshed": False}
+    refresh_calls = []
+
+    def fake_snapshot(pair):
+        return _snap(pair, age_min=2.0 if state["refreshed"] else 20.0)
+
+    def fake_refresh(self, pairs, cycle_id=None):
+        refresh_calls.append((pairs, cycle_id))
+        state["refreshed"] = True
+        return {"returncode": 0}
+
+    monkeypatch.setattr("desk.orchestrator.snapshot", fake_snapshot)
+    monkeypatch.setattr(Orchestrator, "refresh_archive", fake_refresh)
+    journal = DecisionJournal(tmp_path / "journal.jsonl")
+    runner = _fade_runner()
+    desk = Orchestrator(config=DeskConfig(fade_setups=False), journal=journal, runner=runner)
+
+    result = desk.review("BTC/USDC:USDC", "long", cycle_id="fresh1")
+
+    assert "desk-backtester" in runner.calls
+    assert refresh_calls == [(["BTC/USDC:USDC"], "fresh1")]
+    assert result["market"]["archive_age_min"] == 2.0
+    assert not [
+        e for e in journal.read()
+        if e["stage"] == "skipped" and e["status"] == "stale_snapshot"
+    ]
+
+
+def test_review_fails_closed_when_snapshot_age_missing(tmp_path, monkeypatch):
+    monkeypatch.setattr(Orchestrator, "_model_chain", lambda self, agent: ["model/only"])
+    monkeypatch.setattr(
+        "desk.orchestrator.snapshot",
+        lambda pair: {"pair": pair, "last": 105.0},
+    )
+    monkeypatch.setattr(
+        Orchestrator,
+        "refresh_archive",
+        lambda self, pairs, cycle_id=None: {"returncode": 0},
+    )
+    journal = DecisionJournal(tmp_path / "journal.jsonl")
+    runner = _fade_runner()
+    desk = Orchestrator(config=DeskConfig(), journal=journal, runner=runner)
+
+    result = desk.review("BTC/USDC:USDC", "long")
+
+    assert result["stage"] == "pre_entry"
+    assert "archive age missing" in result["drop_reason"]
+    assert runner.calls == []
+    skipped = [e for e in journal.read() if e["stage"] == "skipped"]
+    assert skipped and skipped[0]["status"] == "stale_snapshot"
+
+
+def test_review_rechecks_snapshot_after_technician(tmp_path, monkeypatch):
+    monkeypatch.setattr(Orchestrator, "_model_chain", lambda self, agent: ["model/only"])
+    state = {"reads": 0}
+
+    def fake_snapshot(pair):
+        state["reads"] += 1
+        # Fresh before the technician, stale by the time the technician returns.
+        return _snap(pair, age_min=2.0 if state["reads"] == 1 else 18.0)
+
+    refresh_calls = []
+    monkeypatch.setattr("desk.orchestrator.snapshot", fake_snapshot)
+    monkeypatch.setattr(
+        Orchestrator,
+        "refresh_archive",
+        lambda self, pairs, cycle_id=None: refresh_calls.append((pairs, cycle_id)) or {"returncode": 0},
+    )
+    journal = DecisionJournal(tmp_path / "journal.jsonl")
+    runner = _fade_runner()
+    desk = Orchestrator(config=DeskConfig(fade_setups=False), journal=journal, runner=runner)
+
+    result = desk.review("BTC/USDC:USDC", "long", cycle_id="late1")
+
+    assert result["stage"] == "pre_entry"
+    assert runner.calls == ["desk-technician"]
+    assert refresh_calls == [(["BTC/USDC:USDC"], "late1")]
+    skipped = [e for e in journal.read() if e["stage"] == "skipped"]
+    assert skipped and skipped[0]["status"] == "stale_snapshot"
+    assert skipped[0]["payload"]["check"] == "after_technician"
+    assert skipped[0]["payload"]["archive_age_min"] == 18.0
+
+
+def test_review_refreshes_snapshot_that_goes_stale_during_technician(tmp_path, monkeypatch):
+    monkeypatch.setattr(Orchestrator, "_model_chain", lambda self, agent: ["model/only"])
+    state = {"reads": 0, "refreshed": False}
+
+    def fake_snapshot(pair):
+        state["reads"] += 1
+        if state["reads"] == 1:
+            return _snap(pair, age_min=2.0)
+        return _snap(pair, age_min=2.0 if state["refreshed"] else 15.0)
+
+    def fake_refresh(self, pairs, cycle_id=None):
+        state["refreshed"] = True
+        return {"returncode": 0}
+
+    monkeypatch.setattr("desk.orchestrator.snapshot", fake_snapshot)
+    monkeypatch.setattr(Orchestrator, "refresh_archive", fake_refresh)
+    journal = DecisionJournal(tmp_path / "journal.jsonl")
+    runner = _fade_runner()
+    desk = Orchestrator(config=DeskConfig(fade_setups=False), journal=journal, runner=runner)
+
+    result = desk.review("BTC/USDC:USDC", "long")
+
+    assert "desk-backtester" in runner.calls
+    assert result["market"]["archive_age_min"] == 2.0
+
+
+@pytest.mark.parametrize(
+    ("mark", "direction", "expected_drift"),
+    [(110.6, "above", 0.6 / 110), (99.4, "below", 0.6 / 100)],
+)
+def test_review_rejects_mark_outside_entry_zone(
+    tmp_path, monkeypatch, mark, direction, expected_drift
+):
+    monkeypatch.setattr(Orchestrator, "_model_chain", lambda self, agent: ["model/only"])
+    monkeypatch.setattr(
+        "desk.orchestrator.snapshot",
+        lambda pair: _snap(pair, last=mark, atr=2.0),
+    )
+    journal = DecisionJournal(tmp_path / "journal.jsonl")
+    runner = _fade_runner()
+    desk = Orchestrator(config=DeskConfig(fade_setups=False), journal=journal, runner=runner)
+
+    result = desk.review("BTC/USDC:USDC", "long")
+
+    assert result["decision"] == "veto"
+    assert result["stage"] == "pre_entry"
+    assert f"{direction} the entry zone" in result["drop_reason"]
+    assert runner.calls == ["desk-technician"]
+    skipped = [e for e in journal.read() if e["stage"] == "skipped"]
+    assert skipped and skipped[0]["status"] == "mark_outside_entry_zone"
+    payload = skipped[0]["payload"]
+    assert payload["mark"] == mark
+    assert payload["entry_zone"] == [100.0, 110.0]
+    assert payload["drift_direction"] == direction
+    assert payload["drift"] == pytest.approx(expected_drift, abs=1e-6)
+    assert payload["max_entry_zone_drift"] == 0.005
+    assert payload["archive_age_min"] == 2.0
+    assert result["market"]["zone_drift"] == payload["drift"]
+
+
+def test_review_allows_mark_near_entry_zone_edge_within_tolerance(tmp_path, monkeypatch):
+    monkeypatch.setattr(Orchestrator, "_model_chain", lambda self, agent: ["model/only"])
+    monkeypatch.setattr(
+        "desk.orchestrator.snapshot",
+        lambda pair: _snap(pair, last=110.54, atr=2.0),
+    )
+    journal = DecisionJournal(tmp_path / "journal.jsonl")
+    runner = _fade_runner()
+    desk = Orchestrator(config=DeskConfig(fade_setups=False), journal=journal, runner=runner)
+
+    result = desk.review("BTC/USDC:USDC", "long")
+
+    assert "desk-backtester" in runner.calls
+    assert result["market"]["zone_drift"] == pytest.approx(0.54 / 110, abs=1e-6)
+
+
+@pytest.mark.parametrize("bad_zone", [False, True])
+def test_review_rejects_missing_or_invalid_entry_zone(tmp_path, monkeypatch, bad_zone):
+    monkeypatch.setattr(Orchestrator, "_model_chain", lambda self, agent: ["model/only"])
+    zone = '"entry_zone": [110.0, 100.0], ' if bad_zone else ""
+    tech = (
+        '{"pair": "BTC/USDC:USDC", "side": "long", "valid": true, '
+        f'{zone}"stop_distance": 0.02, "targets": [120.0], "rationale": "test"}}'
+    )
+    journal = DecisionJournal(tmp_path / "journal.jsonl")
+    runner = StubRunner({"desk-technician": tech})
+    desk = Orchestrator(config=DeskConfig(fade_setups=False), journal=journal, runner=runner)
+
+    result = desk.review("BTC/USDC:USDC", "long")
+
+    assert result["decision"] == "veto"
+    assert result["stage"] == "pre_entry"
+    assert runner.calls == ["desk-technician"]
+    skipped = [e for e in journal.read() if e["stage"] == "skipped"]
+    assert skipped and skipped[0]["status"] == "entry_zone_invalid"
+
+
+def test_review_committee_prompt_and_journal_carry_market_context(tmp_path, monkeypatch):
+    monkeypatch.setattr(Orchestrator, "_model_chain", lambda self, agent: ["model/only"])
+    monkeypatch.setattr(
+        "desk.orchestrator.snapshot",
+        lambda pair: _snap(pair, last=105.0, atr=2.0, age_min=3.5),
+    )
+    journal = DecisionJournal(tmp_path / "journal.jsonl")
+    runner = _fade_runner()
+    desk = Orchestrator(config=DeskConfig(fade_setups=False), journal=journal, runner=runner)
+
+    result = desk.review("BTC/USDC:USDC", "long")
+
+    prompt = runner.prompts[3]
+    assert "Market check: mark=105, snapshot_age=3.5m (max 10m)" in prompt
+    assert "entry_zone=[100, 110]" in prompt
+    assert "zone_drift=0.00% (max 0.50%)" in prompt
+    expected = {
+        "mark": 105.0,
+        "archive_age_min": 3.5,
+        "entry_zone": [100.0, 110.0],
+        "zone_drift": 0.0,
+    }
+    assert result["market"] == expected
+    committee_row = next(
+        e for e in journal.read()
+        if e["stage"] == "committee" and e["status"] == "veto"
+    )
+    assert committee_row["payload"]["market"] == expected
+
+
+def test_trade_context_carries_market_context(tmp_path):
+    journal = DecisionJournal(tmp_path / "journal.jsonl")
+    desk = Orchestrator(config=DeskConfig(), journal=journal, runner=StubRunner({}))
+    review = {
+        "technician": {"side": "long", "faded": False},
+        "committee": {"decision": "agree", "leverage": 3.0},
+        "market": {
+            "mark": 105.0,
+            "archive_age_min": 3.5,
+            "entry_zone": [100.0, 110.0],
+            "zone_drift": 0.0,
+        },
+    }
+
+    desk.journal_trade_context(
+        "cid",
+        "BTC/USDC:USDC",
+        "long",
+        review,
+        {"decision": {"approved": True, "leverage": 3.0}, "result": {"trade_id": 51}},
+        0.02,
+        3.0,
+    )
+
+    row = next(e for e in journal.read() if e["stage"] == "trade_context")
+    assert row["payload"]["mark"] == 105.0
+    assert row["payload"]["archive_age_min"] == 3.5
+    assert row["payload"]["entry_zone"] == [100.0, 110.0]
+    assert row["payload"]["zone_drift"] == 0.0
+
+
+def test_config_reads_entry_guard_env(monkeypatch):
+    monkeypatch.setenv("DESK_MAX_SNAPSHOT_AGE_MIN", "7.5")
+    monkeypatch.setenv("DESK_MAX_ENTRY_ZONE_DRIFT", "0.0025")
+    config = DeskConfig.from_env()
+    assert config.max_snapshot_age_min == 7.5
+    assert config.max_entry_zone_drift == 0.0025

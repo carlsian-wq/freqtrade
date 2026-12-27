@@ -98,17 +98,30 @@ def _atr(frame: pd.DataFrame, period: int = 14) -> float:
     return float(true_range.tail(period).mean())
 
 
-def snapshot_text(pair: str, hours: int = 24) -> str:
-    snap = snapshot(pair, hours)
-    if "error" in snap:
-        return f"{snap['pair']}: {snap['error']}"
+def format_snapshot(snap: dict, hours: int = 24) -> str:
+    """Render a snapshot dict as the compact prompt block."""
+    pair = snap.get("pair") or "?"
+    if snap.get("error"):
+        return f"{pair}: {snap['error']}"
+    age = snap.get("age_min")
+    age_text = f"{float(age):.0f}m" if age is not None else "unknown"
     header = (
-        f"{snap['pair']} last={snap['last']:.6g} change_{hours}h={snap['change']:+.2%} "
-        f"high={snap['high']:.6g} low={snap['low']:.6g} volume={snap['volume']:.0f} "
-        f"atr_1h={snap['atr']:.6g} archive_age={snap['age_min']:.0f}m "
-        f"regime={snap['regime']}"
+        f"{pair} last={float(snap.get('last') or 0.0):.6g} "
+        f"change_{hours}h={float(snap.get('change') or 0.0):+.2%} "
+        f"high={float(snap.get('high') or 0.0):.6g} "
+        f"low={float(snap.get('low') or 0.0):.6g} "
+        f"volume={float(snap.get('volume') or 0.0):.0f} "
+        f"atr_1h={float(snap.get('atr') or 0.0):.6g} archive_age={age_text} "
+        f"regime={snap.get('regime') or 'unknown'}"
     )
-    return "\n".join([header, "recent 1h bars:", *[f"  {bar}" for bar in snap["hourly"]]])
+    bars = snap.get("hourly") or []
+    if not bars:
+        return header
+    return "\n".join([header, "recent 1h bars:", *[f"  {bar}" for bar in bars]])
+
+
+def snapshot_text(pair: str, hours: int = 24) -> str:
+    return format_snapshot(snapshot(pair, hours), hours)
 
 
 def snapshot_line(pair: str, hours: int = 24) -> str:

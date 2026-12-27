@@ -23,12 +23,18 @@ operator request authorizes a change.
    PST BE-lock restart; v3 is the 2026-12-25 fade skip + full-candle signal
    flip delay + exchange leverage cap; v4 is the 2026-12-27 backtest
    PF/Sharpe + Monte Carlo/walk-forward gate + paginated funding history +
-   deterministic scout JSON repair. Fields: `cycle/start` (knobs in
-   force), `scan`, `technician`, `fade/applied`, `backtest`, `sentiment`,
-   `committee` (decision + account snapshot), `risk`, `execute`,
-   `trade_context` (per-trade decision snapshot), `close` (exit reason,
-   profit, funding), `agent_health`. Split the scorecard at a rules-version
-   change the same way you split an epoch.
+   deterministic scout JSON repair; v5 is the 2026-12-27 deterministic entry
+   guard (fresh 1m snapshot or `stale_snapshot` skip, valid `entry_zone`,
+   mark within/near the zone or `mark_outside_entry_zone` skip, market
+   context in the committee prompt and `trade_context`). Fields:
+   `cycle/start` (knobs in force), `scan`, `technician`, `fade/applied`,
+   `skipped` (guard reason: `stale_snapshot`, `entry_zone_invalid`,
+   `mark_outside_entry_zone`, `side_slots_full`, `stop_too_tight`, ...),
+   `backtest`, `sentiment`, `committee` (decision + account snapshot +
+   market), `risk`, `execute`, `trade_context` (per-trade decision snapshot,
+   including `mark`, `archive_age_min`, `entry_zone`, `zone_drift`), `close`
+   (exit reason, profit, funding), `agent_health`. Split the scorecard at a
+   rules-version change the same way you split an epoch.
 3. `user_data/desk/stop_events.jsonl`: the stop-management path per trade
    (event type, peak/MAE in R, ATR, previous vs new stop).
 4. `user_data/desk/desk_state.json`: daily loss lock and day baseline.
@@ -74,10 +80,13 @@ do not mix eras.
 ## Questions per trade
 
 - What did the desk know at entry? Read `trade_context`: technician side and
-  fade flag, backtest trades/expectancy/PF/WF/MC, sentiment score, committee
-  confidence and reasons, risk margin and risk amount.
+  fade flag, mark, snapshot age, entry zone and zone drift (v5+), backtest
+  trades/expectancy/PF/WF/MC, sentiment score, committee confidence and
+  reasons, risk margin and risk amount.
 - Did the executed trade match the plan? Side, stop distance, leverage,
-  margin vs the risk decision.
+  margin vs the risk decision, and fill versus the planned entry zone (a
+  pre-v5 fill far outside the zone or taken from a stale archive snapshot is
+  the KAITO #50 pattern; v5 drops those before entry).
 - Which exit fired, and were its preconditions met? BE lock only after peak
   >= 0.5R; trail only after peak >= 0.7R and never looser than the prior
   stop; TP only at R >= 7.0; stale only >= 90 min with peak < 0.25R;

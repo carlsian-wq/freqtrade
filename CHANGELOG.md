@@ -1,5 +1,28 @@
 # Changelog
 
+## 2026-12-27 - Journal rules v5: deterministic entry guard (fresh snapshot + entry-zone drift)
+
+**Project:** `freqtrade`
+**When:** 2026-12-27 07:21 PST
+**Summary:** The desk review now refuses to enter on a stale 1m archive snapshot or when the live mark is far outside the technician's planned entry zone. It refreshes the pair once when stale, carries mark + snapshot age + zone drift into the committee prompt and `trade_context`, and journals the guard skips. The immediate trigger was KAITO trade 50, where a ~19-minute-old snapshot reached the technician and the market fill landed 0.78% above the planned zone. Journal rules bumped to v5 and all 25 active v4 rows were archived first.
+
+**Details:**
+- `desk/config.py`: new `max_snapshot_age_min` (default `10.0`, `DESK_MAX_SNAPSHOT_AGE_MIN`) and `max_entry_zone_drift` (default `0.005`, `DESK_MAX_ENTRY_ZONE_DRIFT`). Both are recorded on `cycle/start`.
+- `desk/market.py`: new `format_snapshot(snap, hours=24)` so the technician prompt and the guard read the same snapshot dict; `snapshot_text` delegates to it. Missing `age_min` renders as `unknown`; bars and errors are handled without crashing.
+- `desk/orchestrator.py`: snapshot freshness is checked before the technician and again after the technician/fade/slot checks. A missing/error snapshot, missing `age_min`, or age above `max_snapshot_age_min` triggers one per-pair archive refresh; if still unusable the review is dropped at `stage="pre_entry"` and journaled as `stage="skipped"`, `status="stale_snapshot"` (`check` = `before_technician` or `after_technician`, with age/mark). After the technician, `entry_zone` must be a valid two-value positive range (`entry_zone_invalid` otherwise), and the mark must sit inside the zone or within the drift allowance of the nearest edge (`mark_outside_entry_zone` with mark, zone, drift direction, drift, and age). Passing setups carry `market` (`mark`, `archive_age_min`, `entry_zone`, `zone_drift`) into the committee prompt `Market check:` line, the committee journal payload, the review return, and `trade_context` top-level fields. Fill-in fixtures in tests now use fresh ages and zones; the fail-closed paths are covered.
+- `desk/report.py`: skipped rows remember `skip_status`; entry-guard skips are labeled `SKIPPED at pre-entry` even when the technician never ran (stale snapshot before technician), while the existing `already_open` pre-fade label stays.
+- `desk/journal.py`: `CURRENT_RULES_VERSION = 5` with `RULES_VERSION_NOTES[5]`. Rotation 2026-12-27 07:18 PST: no live `cycle.lock`; archived 25 active v4 rows (26,393 bytes, sha256 `f09ced136d7140347f7d9ab8a7856ab4c833dcee82a597ef7f5b6dfa63e9c422`) to `user_data\desk\archive\journal_0004_v4_20261227-20261227.jsonl`; active `journal.jsonl` is 0 lines/0 bytes. `journal check --include-archive` OK: 6,036 lines total (v1 3,253, v2 1,244, v3 1,514, v4 25).
+- Docs: updated `FT-OPERATIONS.md` and regenerated `FT-OPERATIONS.html` (Python-Markdown tables + fenced_code, same wrapper/CSS), `STARTUP.md`, `HANDOFF-NEW-OPERATOR.md`, `.opencode/agents/desk-committee.md` (market check input), and `.opencode/skills/desk-trade-analysis/SKILL.md` (v5 rules and trade review fields). Rebuilt `C:\Users\c_sia\Documents\GitHub\desk-handoff-2026-12-13.zip` in place with the current files (71 entries, including `tests\desk\test_market.py`; no secrets, journal, or trade DB).
+- The KAITO trade 50 report-only review remains the evidence for the thresholds: mark drift was 0.25%+ on about 15 of 47 historical trades and 0.5%+ on 8; 10-minute freshness accommodates the archive's last-closed-bar lag that a 5-minute limit would reject.
+
+**Verify / operate:**
+- `.\venv\Scripts\python.exe -m pytest tests\desk -q` -> 272 passed.
+- `.\venv\Scripts\python.exe -m desk journal check --include-archive` -> OK, active empty, four archives.
+- `.\venv\Scripts\python.exe -m desk report` -> a stale-snapshot skip shows `SKIPPED at pre-entry` with the age reason; a drift skip shows the mark/zone/drift reason.
+- New cycles append `rules_version: 5` rows. Restart or let the scheduled desk cycle pick up the changed `desk` code; no Freqtrade bot process restart is required for the brain guard, and no live trading was enabled.
+
+**Files:** `desk/config.py`, `desk/market.py`, `desk/orchestrator.py`, `desk/report.py`, `desk/journal.py`, `tests/desk/test_orchestrator.py`, `tests/desk/test_journal.py`, `tests/desk/test_report.py`, `tests/desk/test_market.py`, `FT-OPERATIONS.md`, `FT-OPERATIONS.html`, `STARTUP.md`, `HANDOFF-NEW-OPERATOR.md`, `.opencode/agents/desk-committee.md`, `.opencode/skills/desk-trade-analysis/SKILL.md`, `CHANGELOG.md`, `user_data\desk\journal.jsonl` (gitignored), `user_data\desk\archive\journal_0004_v4_20261227-20261227.jsonl` (gitignored), `C:\Users\c_sia\Documents\GitHub\desk-handoff-2026-12-13.zip`
+
 ## 2026-12-27 - Journal rules v4: guardrail/funding/scout fixes archived
 
 **Project:** `freqtrade`

@@ -41,16 +41,19 @@ An AI-assisted crypto perpetuals trading desk on top of
 - A **Streamlit dashboard** (`dashboard.py`, port 8510) shows open trades,
   closed trades and the decision journal.
 
-Agent pipeline per candidate pair: **scout** (thesis) -> **technician**
-(entry/stop/targets) -> deterministic pre-entry guards (side-slot cap, stop
-under 0.25 ATR, first target under 1R, mark already through the stop) ->
-**backtester** (deterministic Freqtrade backtest) -> **sentiment**
-(news/social score over headlines the desk pre-fetches) -> **committee**
-(agree or veto) -> risk guard -> **execute** (submits through the Freqtrade
-REST API; deterministic and never retried). The technician's setup is faded
-(side mirrored) when `DESK_FADE_SETUPS` is on, which is the default. The risk
-guard caps plan leverage at the pair's Hyperliquid exchange maximum before
-sizing (and rejects the plan if that cap cannot be resolved).
+Agent pipeline per candidate pair: **scout** (thesis) -> snapshot freshness
+check (1m archive age <= 10m, or refresh that pair once and reject if still
+stale) -> **technician** (entry/stop/targets) -> deterministic pre-entry
+guards (fresh post-technician snapshot, valid entry zone, mark inside/near
+the zone within 0.5% drift, side-slot cap, stop under 0.25 ATR, first target
+under 1R, mark already through the stop) -> **backtester** (deterministic
+Freqtrade backtest) -> **sentiment** (news/social score over headlines the
+desk pre-fetches) -> **committee** (agree or veto; prompt carries the mark,
+snapshot age, zone and drift) -> risk guard -> **execute** (submits through
+the Freqtrade REST API; deterministic and never retried). The technician's
+setup is faded (side mirrored) when `DESK_FADE_SETUPS` is on, which is the
+default. The risk guard caps plan leverage at the pair's Hyperliquid exchange
+maximum before sizing (and rejects the plan if that cap cannot be resolved).
 
 Risk envelope (defaults in `desk/risk.py`): max 5x leverage (each plan is also
 capped at the pair's exchange maximum), max 10% of equity as total margin, max
@@ -225,6 +228,8 @@ Optional `DESK_*` environment overrides (defaults work on a standard install):
 | `DESK_MAX_OPEN_R` / `DESK_MAX_CORRELATED_R` | Residual-R portfolio caps (default 8 / 4) |
 | `DESK_LOSS_COOLDOWN_MINUTES` | No re-entry on a pair+side after a losing close (default 60) |
 | `DESK_MIN_BACKTEST_TRADES` | Committee sample bar (default 30) |
+| `DESK_MAX_SNAPSHOT_AGE_MIN` | Max 1m snapshot age for a review before refresh/reject (default 10) |
+| `DESK_MAX_ENTRY_ZONE_DRIFT` | Max fraction the mark may sit outside the planned entry zone (default 0.005) |
 | `DESK_SUBMIT_ORDERS` | Force allowing/blocking order submission |
 | `DESK_ARCHIVE_HORIZON_MINUTES` | Second 1m refresh after a desk close (default 30) |
 | `DESK_ARCHIVE_SETTLE_SEC` | Wait past the close so the exit minute is final (default 75) |
@@ -368,8 +373,11 @@ reads already span those archives; add `--include-archive` for the full
 history. A row with no `rules_version` is v1; v2 rows are the 2026-12-23
 18:58:57 PST BE-lock restart through 2026-12-25, v3 rows are the 2026-12-25
 through 2026-12-27 fade skip, full-candle signal flip delay and exchange
-leverage cap, and new rows are v4 (backtest PF/Sharpe + Monte Carlo/walk-
-forward gate, paginated funding history, scout JSON repair).
+leverage cap, v4 rows are the 2026-12-27 backtest PF/Sharpe + Monte Carlo/
+walk-forward gate, paginated funding history and scout JSON repair, and new
+rows are v5 (deterministic entry guard: fresh 1m snapshot or reject, mark
+inside/near the entry zone, mark + snapshot age in the committee prompt and
+`trade_context`).
 
 ---
 
@@ -442,7 +450,7 @@ given. That is fine for paper trading - do not block setup on it.
 
 ## 15. Definition of done
 
-- [ ] `pytest tests\desk -q` -> 248 passed
+- [ ] `pytest tests\desk -q` -> 272 passed
 - [ ] `freqtrade --version` works, `DeskStrategy` loads
       (`freqtrade list-strategies -c user_data\config.json`)
 - [ ] Bot runs in dry-run, `desk ping` -> pong
