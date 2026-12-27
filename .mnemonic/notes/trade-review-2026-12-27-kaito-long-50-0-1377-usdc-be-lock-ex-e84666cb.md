@@ -11,13 +11,15 @@ tags:
   - entry-zone
 lifecycle: permanent
 createdAt: '2026-12-27T14:59:11.316Z'
-updatedAt: '2026-12-27T14:59:14.114Z'
+updatedAt: '2026-12-27T23:42:36.532Z'
 role: summary
 alwaysLoad: false
 project: github-com-carlsian-wq-freqtrade
 projectName: freqtrade
 relatedTo:
   - id: desk-journal-archives-by-pacific-day-and-rules-version-v2-f3637176
+    type: related-to
+  - id: trade-review-2026-12-27-strk-long-51-and-super-long-52-23-97-f3d90634
     type: related-to
 memoryVersion: 1
 ---

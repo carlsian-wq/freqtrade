@@ -13,13 +13,15 @@ tags:
   - rules-v5
 lifecycle: permanent
 createdAt: '2026-12-27T23:42:33.239Z'
-updatedAt: '2026-12-27T23:42:36.000Z'
+updatedAt: '2026-12-27T23:42:36.532Z'
 role: summary
 alwaysLoad: false
 project: github-com-carlsian-wq-freqtrade
 projectName: freqtrade
 relatedTo:
   - id: desk-deterministic-entry-guard-fresh-1m-snapshot-and-entry-z-eb5c7436
+    type: related-to
+  - id: trade-review-2026-12-27-kaito-long-50-0-1377-usdc-be-lock-ex-e84666cb
     type: related-to
 memoryVersion: 1
 ---
