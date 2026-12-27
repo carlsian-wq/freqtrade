@@ -13,11 +13,14 @@ tags:
   - rules-v5
 lifecycle: permanent
 createdAt: '2026-12-27T23:42:33.239Z'
-updatedAt: '2026-12-27T23:42:33.239Z'
+updatedAt: '2026-12-27T23:42:36.000Z'
 role: summary
 alwaysLoad: false
 project: github-com-carlsian-wq-freqtrade
 projectName: freqtrade
+relatedTo:
+  - id: desk-deterministic-entry-guard-fresh-1m-snapshot-and-entry-z-eb5c7436
+    type: related-to
 memoryVersion: 1
 ---
 Report-only review of dry-run trades 51 and 52, the first two closed trades under journal rules v5. Window 2026-12-27 21:18:56Z to 23:26:32Z (13:18-15:26 PST). Net -23.9669 USDC, 0/2 wins, profit factor 0. Both were faded longs (fd=1). No exit-logic bug. No config, strategy, journal, or state change.

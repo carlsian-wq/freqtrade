@@ -11,7 +11,7 @@ tags:
   - journal
 lifecycle: permanent
 createdAt: '2026-12-27T15:22:16.828Z'
-updatedAt: '2026-12-27T15:22:18.579Z'
+updatedAt: '2026-12-27T23:42:36.000Z'
 role: decision
 alwaysLoad: false
 project: github-com-carlsian-wq-freqtrade
@@ -23,6 +23,8 @@ relatedTo:
     type: related-to
   - id: desk-fixes-2026-12-27-backtest-guardrail-funding-pagination--13c6d541
     type: follows
+  - id: trade-review-2026-12-27-strk-long-51-and-super-long-52-23-97-f3d90634
+    type: related-to
 memoryVersion: 1
 ---
 The desk review now rejects stale 1m snapshots and marks far outside the technician entry zone before any backtest/committee/submit decision. Implemented 2026-12-27 in commit b600f6a1a on origin/develop; journal rules bumped to v5. Trigger was KAITO trade 50 (stale ~19m snapshot, market fill 0.78% above the planned zone).
