@@ -11,7 +11,7 @@ tags:
   - journal
 lifecycle: permanent
 createdAt: '2026-12-27T15:22:16.828Z'
-updatedAt: '2026-12-27T15:22:17.398Z'
+updatedAt: '2026-12-27T15:22:18.051Z'
 role: decision
 alwaysLoad: false
 project: github-com-carlsian-wq-freqtrade
@@ -19,6 +19,8 @@ projectName: freqtrade
 relatedTo:
   - id: trade-review-2026-12-27-kaito-long-50-0-1377-usdc-be-lock-ex-e84666cb
     type: derives-from
+  - id: desk-journal-archives-by-pacific-day-and-rules-version-v2-f3637176
+    type: related-to
 memoryVersion: 1
 ---
 The desk review now rejects stale 1m snapshots and marks far outside the technician entry zone before any backtest/committee/submit decision. Implemented 2026-12-27 in commit b600f6a1a on origin/develop; journal rules bumped to v5. Trigger was KAITO trade 50 (stale ~19m snapshot, market fill 0.78% above the planned zone).
