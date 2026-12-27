@@ -1,5 +1,7 @@
 ---
-title: 'Desk fix 2026-12-23: BE lock slippage cushion and Trail armed label correction'
+title: >-
+  Desk fix 2026-12-23: BE lock slippage cushion, Trail armed label, DYM #47
+  threshold check
 tags:
   - freqtrade
   - desk
@@ -11,7 +13,7 @@ tags:
   - fix
 lifecycle: permanent
 createdAt: '2026-12-24T02:30:51.345Z'
-updatedAt: '2026-12-24T03:09:51.065Z'
+updatedAt: '2026-12-27T14:32:56.342Z'
 role: reference
 alwaysLoad: false
 project: github-com-carlsian-wq-freqtrade
@@ -44,6 +46,15 @@ Follow-up to the XPL #17 review (trade-review-2026-12-24-xpl-short-17-0-05r-on-f
 - Docs: CHANGELOG.md, STARTUP.md, FT-OPERATIONS.md updated.
 - Verification: `python -m pytest tests/desk -q` -> 183 passed; py_compile passed; Streamlit AppTest rendered dashboard with no exception.
 - Committed and pushed to origin/develop as `d072bc7ee` (also pushed pending memory commits 443430f36 and db525bf17). Rebuilt `C:\Users\c_sia\Documents\GitHub\desk-handoff-2026-12-13.zip` with the changed docs/code/tests and DeskStrategy.py.
+
+## DYM short #47 BE-lock check (2026-12-27, report only)
+
+Follow-up to trade 47 in the overnight 45-49 review. DYM short #47 closed net -0.2253 after a BE lock whose 0.05% cushion was smaller than one tick. Operator left `be_slippage_buffer` unchanged at 0.0005.
+
+- Entry 0.00857 short, amount 86,685.1, funding fee -0.4238955 (short paid negative funding), round-trip fees 0.6682121, gross +0.8669, net -0.2253.
+- Break-even net exit price 0.0085574026. Current buffer 0.0005 gives raw lock 0.008558, which short-side price rounding stores as 0.00855 (tick 0.00001); actual exit fill was 0.00856 (one tick over) -> net -0.2253.
+- With zero fill overshoot the stored 0.00855 stop already nets +0.6420. With the observed one-tick overshoot, buffer must be > 0.0014337223 (round 0.001434, e.g. 0.0015) so stored stop becomes 0.00854 and exit 0.00855 -> net +0.6420.
+- Raw no-tick threshold is buffer < 0.0005699409 (about 0.00057). Buffers between about 0.00057 and 0.001434 still round to the same stored 0.00855 stop, so a computed ~0.00080 threshold alone is not enough. No strategy change applied.
 
 ## Pending operator action
 
