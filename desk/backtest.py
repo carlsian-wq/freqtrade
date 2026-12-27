@@ -40,6 +40,8 @@ DEFAULT_WALLET = 10_000.0
 DEFAULT_FUNDING_RATE = 0.0000125
 MARK_TIMEFRAME = "1h"
 FUNDING_TIMEFRAME = "1h"
+FUNDING_PAGE_LIMIT = 500
+MAX_FUNDING_PAGES = 100
 MAX_HISTORY_CANDLES = 5000
 BACKTEST_TIMEOUT_SEC = 900
 # One setup on one pair yields 1-26 trades in the archive window - never the
@@ -205,17 +207,40 @@ def funding_candles(
 
 
 def _fetch_funding(pair: str, start: pd.Timestamp, end: pd.Timestamp) -> pd.DataFrame:
+    """Full hourly funding history across Hyperliquid's 500-row page cap.
+
+    The API returns at most 500 rows per call, so a single request over a
+    month-long archive window silently loses everything after the first ~21
+    days. Page by the last returned timestamp and floor the millisecond
+    timestamps to the hour so they line up with the funding-rate candles.
+    """
     coin = pair.split("/")[0].upper()
-    payload = {
-        "type": "fundingHistory",
-        "coin": coin,
-        "startTime": int(start.timestamp() * 1000),
-        "endTime": int(end.timestamp() * 1000),
-    }
-    resp = requests.post(HYPERLIQUID_INFO, json=payload, timeout=30)
-    resp.raise_for_status()
-    rows = resp.json()
-    if not isinstance(rows, list) or not rows:
+    end_ms = int(end.timestamp() * 1000)
+    cursor_ms = int(start.timestamp() * 1000)
+    rows: list[dict] = []
+    for _ in range(MAX_FUNDING_PAGES):
+        payload = {
+            "type": "fundingHistory",
+            "coin": coin,
+            "startTime": cursor_ms,
+            "endTime": end_ms,
+        }
+        resp = requests.post(HYPERLIQUID_INFO, json=payload, timeout=30)
+        resp.raise_for_status()
+        batch = resp.json()
+        if not isinstance(batch, list) or not batch:
+            break
+        rows.extend(batch)
+        last_ms = max(int(row["time"]) for row in batch)
+        if len(batch) < FUNDING_PAGE_LIMIT or last_ms >= end_ms:
+            break
+        next_cursor = last_ms + 1
+        if next_cursor <= cursor_ms:
+            break
+        cursor_ms = next_cursor
+    else:
+        raise ValueError("funding history pagination limit reached")
+    if not rows:
         raise ValueError("no funding history returned")
     frame = pd.DataFrame(
         {
@@ -223,15 +248,21 @@ def _fetch_funding(pair: str, start: pd.Timestamp, end: pd.Timestamp) -> pd.Data
             "funding_rate": [float(row["fundingRate"]) for row in rows],
         }
     )
-    return frame.drop_duplicates("date").sort_values("date").reset_index(drop=True)
+    frame["date"] = frame["date"].dt.floor("h")
+    return frame.drop_duplicates("date", keep="last").sort_values("date").reset_index(drop=True)
 
 
 def _fill_funding(frame: pd.DataFrame, start: pd.Timestamp, end: pd.Timestamp) -> pd.DataFrame:
     """Reindex to the full hourly range, filling holes with the default rate.
 
     Missing funding rows would otherwise inner-join away mark-price hours.
+    Funding timestamps can carry milliseconds, so floor them to the hour
+    before reindexing or every real value would be dropped as a hole.
     """
     index = pd.date_range(start.floor("1h"), end.ceil("1h"), freq="1h", tz="UTC")
+    frame = frame.copy()
+    frame["date"] = pd.to_datetime(frame["date"], utc=True).dt.floor("h")
+    frame = frame.drop_duplicates("date", keep="last")
     frame = frame.set_index("date").reindex(index).rename_axis("date").reset_index()
     frame["funding_rate"] = frame["funding_rate"].fillna(DEFAULT_FUNDING_RATE)
     return frame[["date", "funding_rate"]]

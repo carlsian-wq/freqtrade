@@ -25,6 +25,8 @@ Job: decide agree or veto.
 Veto when any of these hold:
 - fewer than 30 backtest trades
 - expectancy after fees is not positive
+- profit factor is below 1.0 or Sharpe is not positive (the desk drops
+  these before the committee; never agree if one is still shown)
 - max drawdown is unacceptable for the risk budget
 - the stop is too close to the liquidation distance at the proposed leverage
 - sentiment is strongly against the side

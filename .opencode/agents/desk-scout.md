@@ -40,6 +40,9 @@ Rules:
   tool-call tags (never <tool_call> or <arg_value>), no commentary before or after.
 - Keep each thesis and invalidation to one short sentence so the object never
   gets truncated.
+- Check JSON punctuation before answering: put a comma between every field
+  and between every candidate object, close every `{` with `}`, use the exact
+  keys `pair`, `thesis` and `invalidation`, and never leave a trailing comma.
 - Return ONLY valid JSON, no markdown fences, matching:
 
 {"candidates": [{"pair": "BTC/USDC:USDC", "thesis": "one sentence", "invalidation": "one sentence"}]}

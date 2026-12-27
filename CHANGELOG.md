@@ -1,5 +1,24 @@
 # Changelog
 
+## 2026-12-27 - Backtest guardrails, funding cache pagination, scout JSON repair
+
+**Project:** `freqtrade`
+**When:** 2026-12-27 06:20 PST
+**Summary:** A backtest that fails the profit-factor/Sharpe floor or optional Monte Carlo/walk-forward guard is now dropped before sentiment and committee calls, the funding cache rebuilds full hourly history across Hyperliquid's 500-row page cap, and malformed scout JSON gets a deterministic repair pass. DYM trade 47 was reviewed for the BE-lock question only; `be_slippage_buffer` stays at 0.0005 as the operator decided.
+
+**Details:**
+- Committee guardrail: `desk/orchestrator.py` adds a deterministic pre-committee gate after the 30-trade check. It drops a setup when `profit_factor < 1.0`, `sharpe <= 0`, either field is missing (fail closed), `walk_forward.verdict` is `fragile`, or `monte_carlo.prob_positive < 0.6`. The drop is journaled with the metrics and gate values. `.opencode/agents/desk-committee.md` now lists the PF/Sharpe floor, and `.opencode/agents/desk-backtester.md` requires copying all fields from the deterministic backtest, including `funding`, `basket`, `trades_per_pair`, `primary`, `walk_forward` and `monte_carlo`.
+- Funding cache: `desk/backtest.py` `_fetch_funding` now pages `fundingHistory` with a `startTime` cursor past the 500-row API cap, floors Hyperliquid's millisecond timestamps to the hour, and deduplicates. `_fill_funding` also floors timestamps before reindexing so real rates are not replaced by `DEFAULT_FUNDING_RATE`. All 43 local `*-1h-funding_rate.parquet` caches under `user_data/data/hyperliquid/futures/` were rebuilt; e.g. WLD now has 1120 non-default hourly rates instead of 5, DYM 126 instead of 0.
+- Scout JSON errors: `desk/orchestrator.py` `parse_json` retries once on deterministically repaired text only after strict parsing fails. Repair handles missing commas between fields, a missing closing `}` before the next candidate object, and trailing commas. Both captured malformed outputs parse to all 6 candidates; `.opencode/agents/desk-scout.md` now warns about commas, closing braces and exact keys (`invalidation`).
+- DYM trade 47 BE-lock check (report only, no strategy change): entry 0.00857 short, amount 86685.1, funding cost 0.4238955, fees 0.6682121. Breakeven exit is 0.0085574; the current 0.0005 buffer gives raw lock 0.008558, stored stop 0.00855 after tick rounding, and the observed fill 0.00856 (one tick over) produced net -0.2253. Positive net with that same one-tick overshoot needs `be_slippage_buffer` > 0.00143372 (stored stop 0.00854, fill 0.00855, net +0.6420); with zero overshoot the current stored 0.00855 stop would already have closed at +0.6420.
+
+**Verify / operate:**
+- `.\venv\Scripts\python.exe -m pytest tests/desk/test_orchestrator.py tests/desk/test_backtest.py tests/desk/test_analytics.py -q` (87 passed).
+- Check funding cache: read a `*-1h-funding_rate.parquet` under `user_data/data/hyperliquid/futures/` and confirm varied non-default rates and hourly `date` values.
+- DYM trade 47 answer summary: current buffer stays; minimum buffer for positive under the observed one-tick overshoot is ~0.001434 (0.1434%).
+
+**Files:** `desk/orchestrator.py`, `desk/backtest.py`, `.opencode/agents/desk-committee.md`, `.opencode/agents/desk-backtester.md`, `.opencode/agents/desk-scout.md`, `tests/desk/test_orchestrator.py`, `tests/desk/test_backtest.py`, `FT-OPERATIONS.md`, `FT-OPERATIONS.html`, `STARTUP.md`, `CHANGELOG.md`
+
 ## 2026-12-25 - Closed trades refresh their own 1m archive
 
 **Project:** `freqtrade`

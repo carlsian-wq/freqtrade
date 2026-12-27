@@ -309,3 +309,61 @@ def test_rate_limited_detects_hyperliquid_429():
 def test_rate_limited_ignores_other_failures():
     assert not bt._rate_limited("no stats for Desk_X in backtest result")
     assert not bt._rate_limited("")
+
+
+def test_fetch_funding_paginates_and_floors_hours(monkeypatch):
+    start = pd.Timestamp("2026-12-01 00:00", tz="UTC")
+    end = pd.Timestamp("2026-12-28 00:00", tz="UTC")
+    base = int(start.timestamp() * 1000)
+    first = [
+        {"time": base + index * 3_600_000 + 9, "fundingRate": 0.0001}
+        for index in range(bt.FUNDING_PAGE_LIMIT)
+    ]
+    second = [
+        {"time": base + (bt.FUNDING_PAGE_LIMIT + index) * 3_600_000 + 45, "fundingRate": 0.0002}
+        for index in range(100)
+    ]
+    calls: list[dict] = []
+
+    class FakeResponse:
+        def __init__(self, payload):
+            self.payload = payload
+
+        def raise_for_status(self):
+            pass
+
+        def json(self):
+            return self.payload
+
+    def fake_post(url, json, timeout):
+        calls.append(json)
+        return FakeResponse(first if len(calls) == 1 else second)
+
+    monkeypatch.setattr(bt.requests, "post", fake_post)
+    frame = bt._fetch_funding("BTC/USDC:USDC", start, end)
+    assert len(calls) == 2
+    assert calls[0]["startTime"] == base
+    assert calls[1]["startTime"] == first[-1]["time"] + 1
+    assert len(frame) == 600
+    assert frame["date"].dt.minute.eq(0).all()
+    assert frame["date"].dt.second.eq(0).all()
+    assert frame["date"].dt.microsecond.eq(0).all()
+    assert frame.iloc[0]["funding_rate"] == 0.0001
+    assert frame.iloc[-1]["funding_rate"] == 0.0002
+
+
+def test_fill_funding_floors_millisecond_timestamps():
+    start = pd.Timestamp("2026-12-01 00:10", tz="UTC")
+    end = pd.Timestamp("2026-12-01 03:10", tz="UTC")
+    frame = pd.DataFrame(
+        {
+            "date": pd.to_datetime(
+                ["2026-12-01 01:00:00.009", "2026-12-01 02:00:00.045"], utc=True
+            ),
+            "funding_rate": [0.0002, 0.0003],
+        }
+    )
+    filled = bt._fill_funding(frame, start, end).set_index("date")
+    assert filled.loc[pd.Timestamp("2026-12-01 01:00", tz="UTC"), "funding_rate"] == 0.0002
+    assert filled.loc[pd.Timestamp("2026-12-01 02:00", tz="UTC"), "funding_rate"] == 0.0003
+    assert filled.loc[pd.Timestamp("2026-12-01 00:00", tz="UTC"), "funding_rate"] == bt.DEFAULT_FUNDING_RATE

@@ -161,7 +161,9 @@ $env:DESK_TRIGGER_ENABLED = "1"
 # when that side's position slots are full,
 #  the stop is under 0.25 of the 1h ATR, or the first target pays under 1R in
 #  the traded direction (a target on the wrong side of the entry counts too), and
-#  right after the backtest when it has fewer than 30 trades)
+#  right after the backtest when it has fewer than 30 trades, profit factor is
+#  below 1, Sharpe is not positive, walk-forward is fragile, or Monte Carlo
+#  P(profit) is below 60%)
 .\venv\Scripts\python.exe -m desk review --pair BTC/USDC:USDC --side long
 .\venv\Scripts\python.exe -m desk review --pair ETH/USDC:USDC --side short
 
@@ -253,16 +255,21 @@ mid), `--fade` (experimental: invert the side and mirror the target),
   requested timeframe directly from Hyperliquid (1h is about 208 days), so a
   recently listed coin still gets a meaningful sample. Archive candles win on
   overlap; if the API fails it falls back to the archive only.
-- Funding comes from Hyperliquid hourly funding history, with a constant
-  fallback (0.0000125/hour) when the API is unavailable.
+- Funding comes from Hyperliquid hourly funding history, paginated across the
+  API's 500-row cap, with millisecond timestamps floored to the hour before
+  reindexing and a constant fallback (0.0000125/hour) when the API is
+  unavailable.
 - A Hyperliquid 429 during the freqtrade run is retried twice with 30s/90s
   backoff (`desk/backtest.py`); any other failure raises immediately and
   `desk backtest` prints a JSON error object instead of a traceback.
 - Each result also carries `walk_forward` (trades split into 4 chronological
   windows: consistency, average expectancy, verdict stable/mixed/fragile) and
   `monte_carlo` (2000 seeded bootstrap resamples: P(profit), P(ruin), return
-  and drawdown percentiles). The committee vetoes when P(profit) is below 60%
-  or the walk-forward verdict is fragile.
+  and drawdown percentiles). The orchestrator drops a setup before sentiment
+  and committee when profit factor is below 1, Sharpe is not positive, the
+  fields are missing, walk-forward is fragile, or Monte Carlo P(profit) is
+  below 60%. The backtester agent must copy these nested fields through; the
+  committee prompt carries the same floor.
 
 Watchlist (`watchlist.json` in the repo root):
 - JSON list, or an object with `coins`, `pairs` or `watchlist`.
@@ -304,7 +311,10 @@ Analysis stages (scout, technician, backtest, sentiment, committee) retry on
 the next model in `desk/agent_models.json` when an attempt times out or
 errors: each attempt is capped by `DESK_AGENT_ATTEMPT_TIMEOUT_SEC`, up to
 `DESK_AGENT_MAX_ATTEMPTS` models. The executor is never retried, so a timeout
-can never double-submit an order.
+can never double-submit an order. Agent JSON that is structurally malformed
+in the common small-model ways (a missing comma between fields, a missing
+closing brace before the next array object, or trailing commas) gets one
+deterministic repair attempt before the stage fails closed.
 
 Every agent call prints a `[desk] <stage> -> <agent> via <model> (attempt N)`
 line to stderr and titles its session `desk <stage> <pair>`, so a manual run

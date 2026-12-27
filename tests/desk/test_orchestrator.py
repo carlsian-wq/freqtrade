@@ -532,7 +532,7 @@ def _fade_runner() -> StubRunner:
                 '"entry_zone": [100.0, 110.0], "stop_distance": 0.02, '
                 '"targets": [120.0], "confidence": 0.6}'
             ),
-            "desk-backtester": '{"trades": 40, "expectancy": 0.001}',
+            "desk-backtester": '{"trades": 40, "expectancy": 0.001, "profit_factor": 1.1, "sharpe": 1.0}',
             "desk-sentiment": '{"score": 0.0, "summary": "none"}',
             "desk-committee": '{"decision": "veto", "confidence": 0.9, "reasons": ["x"]}',
         }
@@ -632,7 +632,7 @@ def test_slot_precheck_allows_a_side_with_room(tmp_path, monkeypatch):
                 '"entry_zone": [100.0, 110.0], "stop_distance": 0.02, '
                 '"targets": [90.0], "rationale": "x"}'
             ),
-            "desk-backtester": '{"trades": 40, "expectancy": 0.001}',
+            "desk-backtester": '{"trades": 40, "expectancy": 0.001, "profit_factor": 1.1, "sharpe": 1.0}',
             "desk-sentiment": '{"score": 0.0, "summary": "none"}',
             "desk-committee": '{"decision": "veto", "reasons": ["x"]}',
         }
@@ -689,7 +689,7 @@ def test_review_keeps_stop_at_a_quarter_atr(tmp_path, monkeypatch):
                 '"entry_zone": [100.0, 110.0], "stop_distance": 0.005, '
                 '"targets": [90.0], "rationale": "x"}'
             ),
-            "desk-backtester": '{"trades": 40, "expectancy": 0.001}',
+            "desk-backtester": '{"trades": 40, "expectancy": 0.001, "profit_factor": 1.1, "sharpe": 1.0}',
             "desk-sentiment": '{"score": 0.0, "summary": "none"}',
             "desk-committee": '{"decision": "veto", "reasons": ["x"]}',
         }
@@ -815,7 +815,7 @@ def test_review_keeps_first_target_over_one_r(tmp_path, monkeypatch):
                 '"entry_zone": [99.0, 101.0], "stop_distance": 0.01, '
                 '"targets": [98.0], "rationale": "test"}'
             ),
-            "desk-backtester": '{"trades": 40, "expectancy": 0.001}',
+            "desk-backtester": '{"trades": 40, "expectancy": 0.001, "profit_factor": 1.1, "sharpe": 1.0}',
             "desk-sentiment": '{"score": 0.0, "summary": "none"}',
             "desk-committee": '{"decision": "veto", "reasons": ["x"]}',
         }
@@ -1023,6 +1023,118 @@ def test_rotation_warning_does_not_fail_completed_cycle(tmp_path, monkeypatch):
     assert any(
         e["stage"] == "cycle" and e["status"] == "done" for e in journal.read()
     )
+
+
+def test_parse_json_repairs_missing_commas_between_fields():
+    text = (
+        '{"candidates": [{"pair": "ONDO/USDC:USDC", '
+        '"thesis": "Trend_down continuation toward recent breakdown." '
+        '"invalidation": "Reclaim above 0.16513 invalidates."}, '
+        '{"pair": "XPL/USDC:USDC", "thesis": "Failed breakout." '
+        '"invalidation": "Hold above 0.03 invalidates."}]}'
+    )
+    result = Orchestrator.parse_json(text, required="candidates")
+    assert [row["pair"] for row in result["candidates"]] == [
+        "ONDO/USDC:USDC",
+        "XPL/USDC:USDC",
+    ]
+
+
+def test_parse_json_repairs_missing_closing_brace_between_candidates():
+    text = (
+        '{"candidates": [{"pair": "ARB/USDC:USDC", "thesis": "Trend_down.", '
+        '"invalidation": "Price fails to break below 0.10317 low", '
+        '{"pair": "UNI/USDC:USDC", "thesis": "Trend_up.", '
+        '"invalidation": "Lose 4.38."}]}'
+    )
+    result = Orchestrator.parse_json(text, required="candidates")
+    assert [row["pair"] for row in result["candidates"]] == [
+        "ARB/USDC:USDC",
+        "UNI/USDC:USDC",
+    ]
+
+
+def _run_cycle_with_metrics(tmp_path, monkeypatch, metrics: dict):
+    monkeypatch.setattr("desk.orchestrator.has_archive", lambda pair: True)
+    monkeypatch.setattr(
+        "desk.orchestrator.screen_pairs", lambda pairs: _screen_result([_CANDIDATE])
+    )
+    journal = DecisionJournal(tmp_path / "journal.jsonl")
+    runner = _cycle_runner('{"decision": "agree"}')
+    runner.outputs["desk-backtester"] = json.dumps(metrics)
+    desk = Orchestrator(config=DeskConfig(), journal=journal, runner=runner)
+    result = desk.cycle(["BTC/USDC:USDC"])
+    return result, runner, journal
+
+
+def test_metric_gate_drops_profit_factor_below_one(tmp_path, monkeypatch):
+    result, runner, journal = _run_cycle_with_metrics(
+        tmp_path,
+        monkeypatch,
+        {"trades": 40, "profit_factor": 0.737, "sharpe": 4.0},
+    )
+    assert "desk-sentiment" not in runner.calls
+    assert "desk-committee" not in runner.calls
+    assert result["agreed"] == 0
+    dropped = [
+        entry for entry in journal.read()
+        if entry["stage"] == "backtest" and entry["status"] == "dropped"
+    ]
+    assert dropped and "profit factor" in dropped[0]["payload"]["reason"]
+
+
+def test_metric_gate_drops_non_positive_sharpe(tmp_path, monkeypatch):
+    result, runner, journal = _run_cycle_with_metrics(
+        tmp_path,
+        monkeypatch,
+        {"trades": 40, "profit_factor": 1.2, "sharpe": -1.0},
+    )
+    assert "desk-sentiment" not in runner.calls
+    assert "desk-committee" not in runner.calls
+    dropped = [
+        entry for entry in journal.read()
+        if entry["stage"] == "backtest" and entry["status"] == "dropped"
+    ]
+    assert dropped and "Sharpe" in dropped[0]["payload"]["reason"]
+
+
+def test_metric_gate_drops_fragile_walk_forward_and_low_mc(tmp_path, monkeypatch):
+    result, runner, journal = _run_cycle_with_metrics(
+        tmp_path,
+        monkeypatch,
+        {
+            "trades": 40,
+            "profit_factor": 1.2,
+            "sharpe": 1.0,
+            "walk_forward": {"verdict": "fragile"},
+            "monte_carlo": {"prob_positive": 0.55, "verdict": "fragile"},
+        },
+    )
+    assert "desk-sentiment" not in runner.calls
+    assert "desk-committee" not in runner.calls
+    dropped = [
+        entry for entry in journal.read()
+        if entry["stage"] == "backtest" and entry["status"] == "dropped"
+    ]
+    reason = dropped[0]["payload"]["reason"]
+    assert "walk-forward" in reason
+    assert "Monte Carlo" in reason
+
+
+def test_metric_gate_fails_closed_when_pf_or_sharpe_missing(tmp_path, monkeypatch):
+    result, runner, journal = _run_cycle_with_metrics(
+        tmp_path,
+        monkeypatch,
+        {"trades": 40, "expectancy": 0.001},
+    )
+    assert "desk-sentiment" not in runner.calls
+    dropped = [
+        entry for entry in journal.read()
+        if entry["stage"] == "backtest" and entry["status"] == "dropped"
+    ]
+    reason = dropped[0]["payload"]["reason"]
+    assert "profit_factor missing" in reason
+    assert "sharpe missing" in reason
 
 
 def test_sync_closes_uses_archived_close_entries(tmp_path):

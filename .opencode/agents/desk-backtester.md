@@ -36,8 +36,13 @@ Rules:
   as {"error": "..."} with no metrics. Never invent metrics for a failed run.
 - Flag fewer than 30 trades as low sample.
 - Never browse or fetch external content; just run the backtest command.
+- Copy the command's JSON object with the SAME keys and values. Keep every
+  field it prints, including nested objects and every nested key: funding,
+  basket, trades_per_pair, primary, walk_forward (with its windows) and
+  monte_carlo (with its return and drawdown blocks). Never drop, summarize or
+  invent a field, and never change a number.
 - Return ONLY valid JSON, no markdown fences, matching:
 
-{"trades": 0, "win_rate": 0.0, "profit_factor": 0.0, "expectancy": 0.0, "max_drawdown": 0.0, "sharpe": 0.0, "avg_duration_min": 0.0, "low_sample": true, "strategy_file": "user_data/strategies/desk/...", "notes": "one sentence"}
+{"trades": 0, "win_rate": 0.0, "profit_factor": 0.0, "expectancy": 0.0, "max_drawdown": 0.0, "sharpe": 0.0, "avg_duration_min": 0.0, "low_sample": true, "funding": "hyperliquid funding history", "basket": ["BTC/USDC:USDC"], "trades_per_pair": {}, "primary": {"trades": 0, "win_rate": 0.0, "expectancy": 0.0}, "walk_forward": {"verdict": "stable"}, "monte_carlo": {"prob_positive": 1.0, "verdict": "robust"}, "strategy_file": "user_data/strategies/desk/...", "notes": "one sentence"}
 
 expectancy is average profit per trade as a fraction of stake.

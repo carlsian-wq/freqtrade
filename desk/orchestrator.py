@@ -3,7 +3,9 @@
 from __future__ import annotations
 
 import json
+import math
 import os
+import re
 import subprocess
 import sys
 import time
@@ -39,6 +41,11 @@ MIN_STOP_ATR = 0.25
 # The first target is what the backtest and the trail measure against, so a
 # setup that pays less than this multiple of its risk is not worth a review.
 MIN_TARGET_R = 1.0
+# Deterministic committee gate: a setup must clear all of these before
+# sentiment and committee spend. The committee prompt carries the same floor.
+MIN_PROFIT_FACTOR = 1.0
+MIN_SHARPE = 0.0
+MIN_MONTE_CARLO_PROB_POSITIVE = 0.6
 # A cycle can take half an hour; a lock older than this is from a crashed run.
 CYCLE_LOCK_STALE_SEC = 90 * 60
 
@@ -139,15 +146,7 @@ class Orchestrator:
         return chain + [m for m in load_preferences().get(agent, []) if m not in chain]
 
     @staticmethod
-    def parse_json(text: str, required: str | None = None) -> dict:
-        """First valid JSON object anywhere in the text.
-
-        Models wrap the contract in prose and sometimes emit a broken object
-        before the real one, so scan each "{" for a decodable object instead of
-        taking the first-to-last brace span. With `required`, keep scanning
-        until an object carries that key (a fragment must not win over the
-        real contract).
-        """
+    def _decode_json_objects(text: str, required: str | None = None) -> dict:
         decoder = json.JSONDecoder()
         last_error: str | None = None
         for index, char in enumerate(text):
@@ -162,6 +161,109 @@ class Orchestrator:
                 return value
         detail = f" ({last_error})" if last_error else ""
         raise ValueError(f"agent output has no valid JSON object{detail}: {text[:200]}")
+
+    @staticmethod
+    def _repair_json_text(text: str) -> str:
+        """Fix the common structural slips seen from the small desk models.
+
+        Observed scout failures: a missing comma between two fields
+        (`"thesis": "..." "invalidation":`) and a missing closing brace before
+        the next array object (`..., {"pair":`). Only applied after a strict
+        parse fails, and the repaired text must still decode to a dict.
+        """
+        repaired = re.sub(
+            r'("(?:[^"\\]|\\.)*"|-?\d+(?:\.\d+)?(?:[eE][+-]?\d+)?|true|false|null)'
+            r'\s*(?="[A-Za-z_][A-Za-z0-9_-]*"\s*:)',
+            r'\1, ',
+            text,
+        )
+        repaired = re.sub(
+            r'([^,{}\[\]:\s])\s*,\s*(?=\{\s*"[A-Za-z_][A-Za-z0-9_-]*"\s*:)',
+            r'\1}, ',
+            repaired,
+        )
+        repaired = re.sub(r',\s*([}\]])', r'\1', repaired)
+        return repaired
+
+    @classmethod
+    def parse_json(cls, text: str, required: str | None = None) -> dict:
+        """First valid JSON object anywhere in the text.
+
+        Models wrap the contract in prose and sometimes emit a broken object
+        before the real one, so scan each "{" for a decodable object instead of
+        taking the first-to-last brace span. With `required`, keep scanning
+        until an object carries that key (a fragment must not win over the
+        real contract). If strict decoding finds nothing, retry once on the
+        deterministically repaired text.
+        """
+        try:
+            return cls._decode_json_objects(text, required)
+        except ValueError as exc:
+            repaired = cls._repair_json_text(text)
+            if repaired != text:
+                try:
+                    return cls._decode_json_objects(repaired, required)
+                except ValueError:
+                    pass
+            raise exc
+
+    @staticmethod
+    def _metric_number(value) -> float | None:
+        if value is None or isinstance(value, bool):
+            return None
+        try:
+            number = float(value)
+        except (TypeError, ValueError):
+            return None
+        if math.isnan(number):
+            return None
+        return number
+
+    @staticmethod
+    def _nested_metric(value) -> dict | None:
+        if isinstance(value, dict):
+            return value
+        if isinstance(value, str):
+            try:
+                parsed = json.loads(value)
+            except ValueError:
+                return None
+            if isinstance(parsed, dict):
+                return parsed
+        return None
+
+    @classmethod
+    def backtest_drop_reason(cls, backtest: dict) -> str | None:
+        """Hard floor before sentiment/committee: PF >= 1, Sharpe > 0, MC/WF."""
+        reasons: list[str] = []
+        profit_factor = cls._metric_number(backtest.get("profit_factor"))
+        if profit_factor is None:
+            reasons.append("profit_factor missing")
+        elif profit_factor < MIN_PROFIT_FACTOR:
+            reasons.append(
+                f"profit factor {profit_factor:.3f} is below {MIN_PROFIT_FACTOR:g}"
+            )
+        sharpe = cls._metric_number(backtest.get("sharpe"))
+        if sharpe is None:
+            reasons.append("sharpe missing")
+        elif sharpe <= MIN_SHARPE:
+            reasons.append(f"Sharpe {sharpe:.2f} is not positive")
+        walk_forward = cls._nested_metric(backtest.get("walk_forward"))
+        if walk_forward is not None:
+            verdict = str(walk_forward.get("verdict") or "").strip().lower()
+            if verdict == "fragile":
+                reasons.append("walk-forward verdict is fragile")
+        monte_carlo = cls._nested_metric(backtest.get("monte_carlo"))
+        if monte_carlo is not None:
+            prob = cls._metric_number(monte_carlo.get("prob_positive"))
+            if prob is not None and prob < MIN_MONTE_CARLO_PROB_POSITIVE:
+                reasons.append(
+                    f"Monte Carlo P(profit) {prob:.0%} is below "
+                    f"{MIN_MONTE_CARLO_PROB_POSITIVE:.0%}"
+                )
+            elif str(monte_carlo.get("verdict") or "").strip().lower() == "fragile":
+                reasons.append("Monte Carlo verdict is fragile")
+        return "; ".join(reasons) if reasons else None
 
     def _json_agent(
         self,
@@ -552,6 +654,31 @@ class Orchestrator:
                     f"only {backtest.get('trades')} trades, below the "
                     f"{self.config.min_backtest_trades}-trade bar"
                 ),
+                "backtest": backtest,
+            }
+        metric_reason = self.backtest_drop_reason(backtest)
+        if metric_reason:
+            self.journal.append(
+                cycle_id=cycle_id,
+                stage="backtest",
+                status="dropped",
+                pair=pair,
+                side=side,
+                payload={
+                    "reason": metric_reason,
+                    "backtest": backtest,
+                    "gate": {
+                        "min_profit_factor": MIN_PROFIT_FACTOR,
+                        "min_sharpe_exclusive": MIN_SHARPE,
+                        "min_monte_carlo_prob_positive": MIN_MONTE_CARLO_PROB_POSITIVE,
+                    },
+                },
+            )
+            return {
+                "cycle_id": cycle_id,
+                "decision": "veto",
+                "stage": "backtester",
+                "drop_reason": metric_reason,
                 "backtest": backtest,
             }
 
@@ -1034,6 +1161,9 @@ class Orchestrator:
                 "max_candidates": max_candidates,
                 "fade_setups": self.config.fade_setups,
                 "min_backtest_trades": self.config.min_backtest_trades,
+                "min_profit_factor": MIN_PROFIT_FACTOR,
+                "min_sharpe": MIN_SHARPE,
+                "min_monte_carlo_prob_positive": MIN_MONTE_CARLO_PROB_POSITIVE,
                 "max_positions": self.config.max_positions,
                 "max_leverage": self.config.max_leverage,
                 "max_equity_fraction": self.config.max_equity_fraction,
