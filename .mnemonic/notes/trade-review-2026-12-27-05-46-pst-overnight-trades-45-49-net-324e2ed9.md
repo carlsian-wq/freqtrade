@@ -14,13 +14,15 @@ tags:
   - trail
 lifecycle: permanent
 createdAt: '2026-12-27T13:48:09.560Z'
-updatedAt: '2026-12-27T13:48:14.329Z'
+updatedAt: '2026-12-27T13:48:14.877Z'
 role: review
 alwaysLoad: false
 project: github-com-carlsian-wq-freqtrade
 projectName: freqtrade
 relatedTo:
   - id: trade-review-2026-12-26-15-46-pst-strk-long-44-be-locked-out-a2c737f8
+    type: related-to
+  - id: trade-review-2026-12-26-11-19-pst-avax-long-42-trailed-out-c-76b0e313
     type: related-to
 memoryVersion: 1
 ---
