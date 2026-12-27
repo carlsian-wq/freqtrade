@@ -612,7 +612,12 @@ re-sorts the browser view. The Open trades `Trail armed`
 column lights only from a stored `trail` event in `user_data\desk\stop_events.jsonl`
 (`fee_be_lock` lights from `be_lock` or `trail`). Closed trades label a
 `trailing_stop_loss` with only a stored `be_lock` event as
-`BE lock (trailing_stop_loss)`.
+`BE lock (trailing_stop_loss)`. The Closed trades tab loads the most
+recently closed trades (`order_by_id=false`), limited by the sidebar
+slider (default 50), newest first, and shows the bot trade id. Raising
+the slider looks further back. Loss cooldown and close sync use that
+same newest-first order, so a book longer than the limit still sees a
+close that just happened.
 
 Freqtrade also ships its own GUI (FreqUI). To try it:
 `.\venv\Scripts\freqtrade.exe install-ui`, then open the bot API server at

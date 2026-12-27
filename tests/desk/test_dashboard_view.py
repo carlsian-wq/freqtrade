@@ -97,3 +97,4 @@ def test_closed_frame_labels_be_lock_only_exit(tmp_path):
     )
     assert frame.loc[0, "exit reason"] == "BE lock (trailing_stop_loss)"
     assert frame.loc[1, "exit reason"] == "trailing_stop_loss"
+    assert frame["id"].tolist() == [17, 2]

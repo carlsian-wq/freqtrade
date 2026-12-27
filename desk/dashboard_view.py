@@ -215,6 +215,7 @@ def closed_frame(trades: list[dict], stop_events_path: str | Path | None = None)
             reason = "BE lock (trailing_stop_loss)"
         rows.append(
             {
+                "id": _trade_id(trade),
                 "pair": trade.get("pair"),
                 "direction": "SHORT" if trade.get("is_short") else "LONG",
                 "leverage": trade.get("leverage"),

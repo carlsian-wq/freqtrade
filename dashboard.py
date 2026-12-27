@@ -61,6 +61,35 @@ def _safe(fn, default):
         return default
 
 
+def _recent_closed(limit: int) -> list[dict]:
+    """Newest closed trades, even if this process loaded an older API client.
+
+    FreqtradeAPI.trades grew an order_by_id argument on 2026-12-25. A
+    dashboard process started before that still has the old method, which
+    only accepts limit and returns the oldest ids. Passing order_by_id
+    then raises TypeError. Fetch the wide oldest page and keep the latest
+    closes locally so the table does not go blank.
+    """
+    try:
+        payload = API.trades(limit=limit, order_by_id=False) or {}
+    except TypeError:
+        payload = API.trades() or {}
+        rows = payload.get("trades") if isinstance(payload, dict) else None
+        if not isinstance(rows, list):
+            return []
+        rows = sorted(
+            rows,
+            key=lambda trade: str(trade.get("close_date") or ""),
+            reverse=True,
+        )
+        return rows[:limit]
+    except Exception as exc:
+        st.error(f"Could not load closed trades: {exc}")
+        return []
+    rows = payload.get("trades") if isinstance(payload, dict) else None
+    return rows if isinstance(rows, list) else []
+
+
 # -- header -----------------------------------------------------------------
 st.title("AI Perps Desk")
 
@@ -72,7 +101,14 @@ with st.sidebar:
     st.caption(f"Bot: {CONFIG.ft_api_url}")
     st.caption("Times shown in Pacific")
     auto = st.toggle("Auto-refresh (30s)", value=True)
-    closed_limit = st.slider("Closed trades to load", 10, 200, 50, step=10)
+    closed_limit = st.slider(
+        "Closed trades to load",
+        min_value=10,
+        max_value=200,
+        value=50,
+        step=10,
+        help="How many of the most recently closed trades to show. Raise it to look further back.",
+    )
     if st.button("Refresh now"):
         st.rerun()
 
@@ -122,10 +158,16 @@ with tab_open:
         st.info("No open trades.")
 
 with tab_closed:
-    payload = _safe(lambda: API.trades(limit=closed_limit), {}) or {}
-    closed = payload.get("trades", []) if isinstance(payload, dict) else []
+    # Newest closes. The client default is ascending trade id, so a limit
+    # used to return trades 1..N and hide everything past it.
+    closed = _recent_closed(int(closed_limit))
     if closed:
-        st.dataframe(_style_signed(_closed_frame(closed)), width="stretch", hide_index=True)
+        st.dataframe(
+            _style_signed(_closed_frame(closed)),
+            width="stretch",
+            hide_index=True,
+            alt="Most recently closed trades, newest first",
+        )
     else:
         st.info("No closed trades yet.")
 

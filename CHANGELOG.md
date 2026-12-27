@@ -1,5 +1,24 @@
 # Changelog
 
+## 2026-12-27 - Closed-trades table was keeping the oldest 50
+
+**Project:** `freqtrade`
+**When:** 2026-12-27 15:49 PST
+**Summary:** The Streamlit closed-trades table stopped at trade 50 because the sidebar limit asked the bot for the oldest 50 ids. It now asks for the most recently closed trades, shows the trade id, and the loss-cooldown and close-sync reads use that same newest-first order. The first version of that call made the table blank on the dashboard process that has been up since 2026-12-24: that process still has the older `FreqtradeAPI.trades(limit)` and the new `order_by_id` argument raised `TypeError`, which the page swallowed. It now falls back to a wide fetch and keeps the latest closes locally. Trades 51 and 52 were in the database the whole time; the v5 entry guard did not drop them.
+
+**Details:**
+- `dashboard.py` called `API.trades(limit=closed_limit)` and the client default `order_by_id=True` is ascending trade id. With the slider at 50, the REST history returned trades 1 through 50 and the table never received STRK #51 or SUPER #52. The call now passes `order_by_id=False` (close date descending). The closed table also shows the bot trade id, and the dataframe has an accessible name.
+- The dashboard process on port 8510 was started 2026-12-24 13:33 PST, before `desk/ft_api.py` learned `order_by_id` (2026-12-25 10:49 PST). Streamlit reruns `dashboard.py` but keeps that already-imported client, so `trades(..., order_by_id=False)` raised `TypeError` and `_safe` turned it into "No closed trades yet." `_recent_closed` catches that `TypeError`, calls the old `trades()` (server default up to 500 oldest rows), and sorts by `close_date` descending before applying the slider. A real API failure is shown with `st.error` instead of an empty table.
+- `desk/orchestrator.py`: `loss_cooldown` (limit 50) and `sync_closes` (limit 100) had the same oldest-first default. A book longer than the limit would miss a loss that just closed, and close sync would eventually stop journaling new closes. Both now request newest-first. Archive watch already did.
+- Not a journal-rules change. No rotation, no config or strategy edit, no bot restart required for the brain. The dashboard process has to rerun to pick up `dashboard.py`.
+
+**Verify / operate:**
+- `.\venv\Scripts\python.exe -m pytest tests\desk\test_dashboard_view.py tests\desk\test_orchestrator.py -q`
+- Refresh `http://localhost:8510`, open Closed trades. The first rows should be trade 52 SUPER and trade 51 STRK while the slider is still 50.
+- A long-running dashboard started before this edit needs a rerun or restart. The scheduled desk cycle picks up the cooldown and close-sync change in a fresh process.
+
+**Files:** `dashboard.py`, `desk/dashboard_view.py`, `desk/orchestrator.py`, `tests/desk/test_dashboard_view.py`, `tests/desk/test_orchestrator.py`, `FT-OPERATIONS.md`, `FT-OPERATIONS.html`
+
 ## 2026-12-27 - Journal rules v5: deterministic entry guard (fresh snapshot + entry-zone drift)
 
 **Project:** `freqtrade`

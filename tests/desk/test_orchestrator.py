@@ -315,7 +315,7 @@ class FakeAPI:
     def open_trades(self):
         return self._trades
 
-    def trades(self, limit=50):
+    def trades(self, limit=50, order_by_id=True):
         return {"trades": []}
 
     def forceenter(self, pair, side, stake_amount, leverage, entry_tag):
@@ -1183,8 +1183,12 @@ def test_sync_closes_uses_archived_close_entries(tmp_path):
     DecisionJournal(path, rules_version=3).rotate(reason="rules")
     assert journal.read() == []
 
+    seen: dict = {}
+
     class ClosedAPI:
-        def trades(self, limit=50):
+        def trades(self, limit=50, order_by_id=True):
+            seen["limit"] = limit
+            seen["order_by_id"] = order_by_id
             return {
                 "trades": [
                     {
@@ -1201,11 +1205,46 @@ def test_sync_closes_uses_archived_close_entries(tmp_path):
     desk = Orchestrator(
         config=DeskConfig(), journal=journal, runner=StubRunner({}), api=ClosedAPI()
     )
-    assert desk.sync_closes("c2")["synced"] == 0
+    result = desk.sync_closes("c2")
+    assert result["synced"] == 0
+    assert "error" not in result
+    assert seen["order_by_id"] is False
     close_rows = [
         e for e in journal.read(include_archive=True) if e.get("stage") == "close"
     ]
     assert len(close_rows) == 1
+
+
+def test_loss_cooldown_reads_newest_closes(tmp_path):
+    seen: dict = {}
+
+    class RecentLossAPI:
+        def trades(self, limit=50, order_by_id=True):
+            seen["limit"] = limit
+            seen["order_by_id"] = order_by_id
+            return {
+                "trades": [
+                    {
+                        "trade_id": 52,
+                        "is_open": False,
+                        "pair": "SUPER/USDC:USDC",
+                        "is_short": False,
+                        "close_date": datetime.now(timezone.utc).isoformat(),
+                        "close_profit_abs": -11.99,
+                    }
+                ]
+            }
+
+    desk = Orchestrator(
+        config=DeskConfig(),
+        journal=DecisionJournal(tmp_path / "journal.jsonl"),
+        runner=StubRunner({}),
+        api=RecentLossAPI(),
+    )
+    reason = desk.loss_cooldown("SUPER/USDC:USDC", "long")
+    assert seen["order_by_id"] is False
+    assert reason is not None
+    assert "SUPER/USDC:USDC long" in reason
 
 
 def test_review_rejects_stale_snapshot_after_refresh(tmp_path, monkeypatch):

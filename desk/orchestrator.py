@@ -913,7 +913,9 @@ class Orchestrator:
         if minutes <= 0 or self.api is None:
             return None
         try:
-            payload = self.api.trades(limit=50)
+            # Newest closes. Ascending id would keep trades 1..50 and miss a
+            # loss that just happened once the book is longer than the limit.
+            payload = self.api.trades(limit=50, order_by_id=False)
         except Exception:
             return None
         rows = payload.get("trades", []) if isinstance(payload, dict) else []
@@ -1084,7 +1086,10 @@ class Orchestrator:
         if self.api is None:
             return {"synced": 0}
         try:
-            payload = self.api.trades(limit=100)
+            # Newest closes, so a book longer than the limit still journals
+            # the trades that just closed. Ascending id would freeze the sync
+            # on the oldest rows.
+            payload = self.api.trades(limit=100, order_by_id=False)
         except Exception as exc:
             return {"synced": 0, "error": str(exc)[:160]}
         rows = payload.get("trades", []) if isinstance(payload, dict) else []
