@@ -11,11 +11,14 @@ tags:
   - entry-zone
 lifecycle: permanent
 createdAt: '2026-12-27T14:59:11.316Z'
-updatedAt: '2026-12-27T14:59:11.316Z'
+updatedAt: '2026-12-27T14:59:14.114Z'
 role: summary
 alwaysLoad: false
 project: github-com-carlsian-wq-freqtrade
 projectName: freqtrade
+relatedTo:
+  - id: desk-journal-archives-by-pacific-day-and-rules-version-v2-f3637176
+    type: related-to
 memoryVersion: 1
 ---
 Report-only review of KAITO/USDC:USDC long trade 50 (cycle 39b53145a05d, faded from technician short, fd=1), opened 2026-12-27 14:23:14 UTC (06:23:14 PST), closed 14:42:22 UTC (06:42:22 PST), hold 19m 07.5s, Freqtrade dry run.

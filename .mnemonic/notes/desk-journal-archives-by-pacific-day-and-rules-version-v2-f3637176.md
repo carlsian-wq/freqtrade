@@ -7,7 +7,7 @@ tags:
   - archive
 lifecycle: permanent
 createdAt: '2026-12-24T04:22:37.037Z'
-updatedAt: '2026-12-27T14:32:57.044Z'
+updatedAt: '2026-12-27T14:59:14.114Z'
 role: decision
 alwaysLoad: false
 project: github-com-carlsian-wq-freqtrade
@@ -20,6 +20,8 @@ relatedTo:
   - id: dashboard-open-trades-table-fixed-column-order-and-profit-us-3a79fd8e
     type: related-to
   - id: desk-fixes-2026-12-27-backtest-guardrail-funding-pagination--13c6d541
+    type: related-to
+  - id: trade-review-2026-12-27-kaito-long-50-0-1377-usdc-be-lock-ex-e84666cb
     type: related-to
 memoryVersion: 1
 ---
