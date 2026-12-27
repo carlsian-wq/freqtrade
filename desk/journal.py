@@ -30,10 +30,14 @@ from zoneinfo import ZoneInfo
 PACIFIC = ZoneInfo("America/Los_Angeles")
 # Rules generation. Bump for entry/exit/stop/risk logic, decision rules or a
 # major bug fix; historical rows without a version count as v1.
-CURRENT_RULES_VERSION = 3
+CURRENT_RULES_VERSION = 4
 RULES_VERSION_NOTES = {
     2: "BE lock slippage cushion + Trail armed label fix (2026-12-23 18:58:57 PST restart)",
     3: "Fade skip + full-candle signal flip delay + exchange max leverage cap (2026-12-25)",
+    4: (
+        "Backtest PF/Sharpe + Monte Carlo/walk-forward gate + paginated funding "
+        "history + deterministic scout JSON repair (2026-12-27)"
+    ),
 }
 ARCHIVE_THRESHOLD_LINES = 2500
 ARCHIVE_DIR_NAME = "archive"

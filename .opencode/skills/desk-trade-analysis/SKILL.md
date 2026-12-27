@@ -21,7 +21,9 @@ operator request authorizes a change.
    the combined history; `journal check --include-archive` validates it.
    A row with no `rules_version` is rules v1. v2 is the 2026-12-23 18:58:57
    PST BE-lock restart; v3 is the 2026-12-25 fade skip + full-candle signal
-   flip delay + exchange leverage cap. Fields: `cycle/start` (knobs in
+   flip delay + exchange leverage cap; v4 is the 2026-12-27 backtest
+   PF/Sharpe + Monte Carlo/walk-forward gate + paginated funding history +
+   deterministic scout JSON repair. Fields: `cycle/start` (knobs in
    force), `scan`, `technician`, `fade/applied`, `backtest`, `sentiment`,
    `committee` (decision + account snapshot), `risk`, `execute`,
    `trade_context` (per-trade decision snapshot), `close` (exit reason,

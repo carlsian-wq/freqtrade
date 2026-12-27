@@ -1,5 +1,24 @@
 # Changelog
 
+## 2026-12-27 - Journal rules v4: guardrail/funding/scout fixes archived
+
+**Project:** `freqtrade`
+**When:** 2026-12-27 06:32 PST
+**Summary:** Bumped the desk decision-journal rules generation to v4 after the backtest PF/Sharpe + Monte Carlo/walk-forward guardrail, paginated Hyperliquid funding history, and deterministic scout JSON repair. Rotated all 1,514 active v3 rows into `journal_0003_v3_20261225-20261227.jsonl`; the active journal is empty and the next cycle stamps rows v4. Rebuilt the handoff zip with these updates.
+
+**Details:**
+- `desk/journal.py`: `CURRENT_RULES_VERSION = 4` with a `RULES_VERSION_NOTES` entry; `journal rotate --reason rules` archives v3 rows and leaves v4 rows active.
+- Rotation 2026-12-27 06:31 PST: no live `cycle.lock`/`.journal.lock`; archived 1,514 v3 rows (1,468,439 bytes, sha256 `3eb022110041100dcef4dc70f5740fc9f567ba007e6b56becbfdedddd426fa22`) to `user_data/desk/archive/journal_0003_v3_20261225-20261227.jsonl`; active `journal.jsonl` 0 lines/0 bytes. `journal check --include-archive` OK: 6,011 lines total (v1 3,253, v2 1,244, v3 1,514).
+- Updated `FT-OPERATIONS.md` (+ regenerated `FT-OPERATIONS.html`), `STARTUP.md`, `HANDOFF-NEW-OPERATOR.md`, the trade-analysis skill, and `tests/desk/test_journal.py` (v4 roundtrip and v3-to-v4 rotation test).
+- Rebuilt `C:\Users\c_sia\Documents\GitHub\desk-handoff-2026-12-13.zip` in place with the current desk files and docs (same `desk-handoff/` layout, 70 entries, no secrets/journal/trade DB), including the 2026-12-27 backtest guardrails, funding pagination/rebuild, scout JSON repair, and journal v4 docs.
+
+**Verify / operate:**
+- `.\venv\Scripts\python.exe -m desk journal check --include-archive` -> OK, active empty, three archives.
+- `.\venv\Scripts\python.exe -m pytest tests/desk -q` -> 256 passed.
+- The next desk cycle appends `rules_version: 4` rows to `user_data\desk\journal.jsonl`. No freqtrade bot restart needed.
+
+**Files:** `desk/journal.py`, `tests/desk/test_journal.py`, `FT-OPERATIONS.md`, `FT-OPERATIONS.html`, `STARTUP.md`, `HANDOFF-NEW-OPERATOR.md`, `.opencode/skills/desk-trade-analysis/SKILL.md`, `CHANGELOG.md`, `user_data/desk/journal.jsonl` (gitignored), `user_data/desk/archive/journal_0003_v3_20261225-20261227.jsonl` (gitignored), `C:\Users\c_sia\Documents\GitHub\desk-handoff-2026-12-13.zip`
+
 ## 2026-12-27 - Backtest guardrails, funding cache pagination, scout JSON repair
 
 **Project:** `freqtrade`

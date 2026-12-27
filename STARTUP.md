@@ -60,7 +60,7 @@ Command reference for everything runnable: `FT-OPERATIONS.md`.
 
 - Package: `desk/` (CLI `python -m desk <command>`).
 - Commands: `ping`, `scan`, `cycle`, `schedule`, `backtest`, `review --pair --side`, `report`, `submit --pair --side --stop --leverage [--margin] [--dry-run]`, `journal`, `journal archives`, `journal check --include-archive`, `journal rotate [--dry-run] [--reason threshold|rules] [--force]`, `archive-watch [--once]`, `status`.
-- Journal: `user_data/desk/journal.jsonl` (gitignored). Completed Pacific days past the 2,500-line threshold, and older rules versions, rotate into `user_data/desk/archive/journal_NNNN_vX_YYYYMMDD-YYYYMMDD.jsonl`. Missing `rules_version` counts as v1; new rows are v3 since the 2026-12-25 fade-skip / exchange-leverage fix (v2 was the 2026-12-23 BE-lock restart). Recent reads span archives automatically.
+- Journal: `user_data/desk/journal.jsonl` (gitignored). Completed Pacific days past the 2,500-line threshold, and older rules versions, rotate into `user_data/desk/archive/journal_NNNN_vX_YYYYMMDD-YYYYMMDD.jsonl`. Missing `rules_version` counts as v1; new rows are v4 since the 2026-12-27 backtest-guardrail / funding / scout-JSON fix (v3 was the 2026-12-25 fade-skip / exchange-leverage fix; v2 was the 2026-12-23 BE-lock restart). Recent reads span archives automatically.
 - Dashboard: `dashboard.py` on port 8510 (`streamlit run dashboard.py --server.port 8510`).
 - Agent health: `python -m desk agent-check [--apply]` probes the models in `desk/agent_models.json` and swaps offline ones; scheduled cycles run it first (`--ensure-agents`).
 - Agent retries: analysis stages fall back to the next model in `desk/agent_models.json` on a timeout or error (180s per attempt, max 3); the executor never retries.

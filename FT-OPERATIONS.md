@@ -193,10 +193,12 @@ change (`--reason rules`) also archives older-version rows, including rows
 from today. Rotation refuses a live `cycle.lock`, never splits a JSONL line
 or a cycle, verifies line counts and SHA-256, and keeps a one-time
 `journal.pre-rotation.bak` in the archive directory. New rows record
-`rules_version` (current generation is v3, the 2026-12-25 fade skip +
-full-candle signal flip delay and per-pair exchange maximum leverage cap; v2
-started at the 2026-12-23 18:58:57 PST BE-lock restart); a row with no version
-counts as v1. `journal rotate --dry-run`
+`rules_version` (current generation is v4, the 2026-12-27 backtest PF/Sharpe +
+Monte Carlo/walk-forward gate, paginated funding history and deterministic
+scout JSON repair; v3 was the 2026-12-25 fade skip + full-candle signal flip
+delay and per-pair exchange maximum leverage cap; v2 started at the
+2026-12-23 18:58:57 PST BE-lock restart); a row with no version counts as v1.
+`journal rotate --dry-run`
 prints the plan without writing. `journal check --include-archive` validates
 the active file plus archive sequence and date continuity.
 

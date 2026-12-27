@@ -366,8 +366,10 @@ rules-version change can archive older rows immediately
 (`python -m desk journal rotate --dry-run`). Recent `journal` and `report`
 reads already span those archives; add `--include-archive` for the full
 history. A row with no `rules_version` is v1; v2 rows are the 2026-12-23
-18:58:57 PST BE-lock restart through 2026-12-25, and new rows are v3 (fade
-skip, full-candle signal flip delay, exchange leverage cap).
+18:58:57 PST BE-lock restart through 2026-12-25, v3 rows are the 2026-12-25
+through 2026-12-27 fade skip, full-candle signal flip delay and exchange
+leverage cap, and new rows are v4 (backtest PF/Sharpe + Monte Carlo/walk-
+forward gate, paginated funding history, scout JSON repair).
 
 ---
 
