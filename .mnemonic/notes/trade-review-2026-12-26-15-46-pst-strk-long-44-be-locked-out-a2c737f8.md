@@ -8,13 +8,15 @@ tags:
   - be-lock
 lifecycle: permanent
 createdAt: '2026-12-26T23:47:07.559Z'
-updatedAt: '2026-12-26T23:47:14.420Z'
+updatedAt: '2026-12-27T13:48:14.329Z'
 role: review
 alwaysLoad: false
 project: github-com-carlsian-wq-freqtrade
 projectName: freqtrade
 relatedTo:
   - id: trade-review-2026-12-26-09-03-pst-strk-long-43-be-lock-gappe-36fc97d4
+    type: related-to
+  - id: trade-review-2026-12-27-05-46-pst-overnight-trades-45-49-net-324e2ed9
     type: related-to
 memoryVersion: 1
 ---

@@ -14,11 +14,14 @@ tags:
   - trail
 lifecycle: permanent
 createdAt: '2026-12-27T13:48:09.560Z'
-updatedAt: '2026-12-27T13:48:09.560Z'
+updatedAt: '2026-12-27T13:48:14.329Z'
 role: review
 alwaysLoad: false
 project: github-com-carlsian-wq-freqtrade
 projectName: freqtrade
+relatedTo:
+  - id: trade-review-2026-12-26-15-46-pst-strk-long-44-be-locked-out-a2c737f8
+    type: related-to
 memoryVersion: 1
 ---
 # Trade review 2026-12-27 05:46 PST: overnight trades 45-49 net +16.26 USDC (no logic bugs)
