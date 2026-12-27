@@ -12,11 +12,14 @@ tags:
   - fix
 lifecycle: permanent
 createdAt: '2026-12-27T14:32:43.806Z'
-updatedAt: '2026-12-27T14:32:43.806Z'
+updatedAt: '2026-12-27T14:32:57.044Z'
 role: summary
 alwaysLoad: false
 project: github-com-carlsian-wq-freqtrade
 projectName: freqtrade
+relatedTo:
+  - id: desk-journal-archives-by-pacific-day-and-rules-version-v2-f3637176
+    type: related-to
 memoryVersion: 1
 ---
 # Desk fixes 2026-12-27: backtest guardrail, funding pagination, scout JSON repair, journal v4

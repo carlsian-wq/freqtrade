@@ -7,7 +7,7 @@ tags:
   - archive
 lifecycle: permanent
 createdAt: '2026-12-24T04:22:37.037Z'
-updatedAt: '2026-12-27T14:32:40.525Z'
+updatedAt: '2026-12-27T14:32:57.044Z'
 role: decision
 alwaysLoad: false
 project: github-com-carlsian-wq-freqtrade
@@ -18,6 +18,8 @@ relatedTo:
   - id: desk-signal-flip-skips-faded-trades-and-waits-for-a-post-ent-d155fd99
     type: related-to
   - id: dashboard-open-trades-table-fixed-column-order-and-profit-us-3a79fd8e
+    type: related-to
+  - id: desk-fixes-2026-12-27-backtest-guardrail-funding-pagination--13c6d541
     type: related-to
 memoryVersion: 1
 ---
