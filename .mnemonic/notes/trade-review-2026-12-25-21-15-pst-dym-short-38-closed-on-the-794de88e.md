@@ -10,7 +10,7 @@ tags:
   - be-lock
 lifecycle: permanent
 createdAt: '2026-12-26T05:16:43.359Z'
-updatedAt: '2026-12-26T23:47:14.417Z'
+updatedAt: '2026-12-27T13:48:15.407Z'
 role: review
 alwaysLoad: false
 project: github-com-carlsian-wq-freqtrade
@@ -25,6 +25,8 @@ relatedTo:
   - id: trade-review-2026-12-26-11-19-pst-avax-long-42-trailed-out-c-76b0e313
     type: related-to
   - id: trade-review-2026-12-26-15-46-pst-strk-long-44-be-locked-out-a2c737f8
+    type: related-to
+  - id: trade-review-2026-12-27-05-46-pst-overnight-trades-45-49-net-324e2ed9
     type: related-to
 memoryVersion: 1
 ---
