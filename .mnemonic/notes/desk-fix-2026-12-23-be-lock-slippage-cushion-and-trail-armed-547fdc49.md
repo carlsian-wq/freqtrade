@@ -13,7 +13,7 @@ tags:
   - fix
 lifecycle: permanent
 createdAt: '2026-12-24T02:30:51.345Z'
-updatedAt: '2026-12-27T14:32:56.342Z'
+updatedAt: '2026-12-27T14:32:58.136Z'
 role: reference
 alwaysLoad: false
 project: github-com-carlsian-wq-freqtrade
@@ -22,6 +22,8 @@ relatedTo:
   - id: dashboard-open-trades-trail-armed-and-fee-be-lock-read-store-87a0ebd1
     type: related-to
   - id: trade-review-2026-12-23-pst-wld-short-16-0-577r-trail-armed--8cfcb209
+    type: related-to
+  - id: desk-fixes-2026-12-27-backtest-guardrail-funding-pagination--13c6d541
     type: related-to
 memoryVersion: 1
 ---
