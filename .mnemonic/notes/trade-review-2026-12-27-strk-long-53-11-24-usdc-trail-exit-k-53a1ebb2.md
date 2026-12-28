@@ -9,11 +9,14 @@ tags:
   - rules-v5
 lifecycle: permanent
 createdAt: '2026-12-28T05:10:16.363Z'
-updatedAt: '2026-12-28T05:10:16.363Z'
+updatedAt: '2026-12-28T05:10:19.132Z'
 role: summary
 alwaysLoad: false
 project: github-com-carlsian-wq-freqtrade
 projectName: freqtrade
+relatedTo:
+  - id: trade-review-2026-12-27-strk-long-51-and-super-long-52-23-97-f3d90634
+    type: related-to
 memoryVersion: 1
 ---
 Report-only review of dry-run trade 53, rules v5. Window 2026-12-28 04:12:47Z to 04:39:57Z (20:12-20:39 PST). STRK/USDC long, faded (fd=1), tag desk:333ff7c7ddda:sl=0.0170:fd=1. Net +11.2388 USDC, exit trailing_stop_loss, hold 27.2 min. No logic bug.

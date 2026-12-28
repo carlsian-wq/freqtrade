@@ -13,7 +13,7 @@ tags:
   - rules-v5
 lifecycle: permanent
 createdAt: '2026-12-27T23:42:33.239Z'
-updatedAt: '2026-12-27T23:49:59.510Z'
+updatedAt: '2026-12-28T05:10:19.132Z'
 role: summary
 alwaysLoad: false
 project: github-com-carlsian-wq-freqtrade
@@ -24,6 +24,8 @@ relatedTo:
   - id: trade-review-2026-12-27-kaito-long-50-0-1377-usdc-be-lock-ex-e84666cb
     type: related-to
   - id: desk-closed-trades-table-hid-trades-past-50-by-loading-the-o-07c0dab6
+    type: related-to
+  - id: trade-review-2026-12-27-strk-long-53-11-24-usdc-trail-exit-k-53a1ebb2
     type: related-to
 memoryVersion: 1
 ---
