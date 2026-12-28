@@ -9,11 +9,14 @@ tags:
   - rules-v5
 lifecycle: permanent
 createdAt: '2026-12-28T20:41:49.422Z'
-updatedAt: '2026-12-28T20:41:49.422Z'
+updatedAt: '2026-12-28T20:41:50.003Z'
 role: review
 alwaysLoad: false
 project: github-com-carlsian-wq-freqtrade
 projectName: freqtrade
+relatedTo:
+  - id: trade-review-2026-12-27-strk-long-53-11-24-usdc-trail-exit-k-53a1ebb2
+    type: related-to
 memoryVersion: 1
 ---
 Trade #54 LTC/USDC:USDC long closed desk_stale at 2026-12-28 18:43:27 UTC (10:43 PST). Dry run, rules v5, cycle 5f0187aa174c, parent 79f155620c10. Net -8.997 USDC. Knobs followed. Not a logic bug. No change recommended. One trade, descriptive only.
