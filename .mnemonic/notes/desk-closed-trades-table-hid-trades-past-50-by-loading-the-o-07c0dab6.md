@@ -10,7 +10,7 @@ tags:
   - order-by-id
 lifecycle: permanent
 createdAt: '2026-12-27T23:49:56.725Z'
-updatedAt: '2026-12-28T00:02:43.246Z'
+updatedAt: '2026-12-28T00:36:29.234Z'
 role: decision
 alwaysLoad: false
 project: github-com-carlsian-wq-freqtrade
@@ -32,10 +32,14 @@ Committed and pushed as a7c04231c on origin/develop ("Load newest closed trades 
 
 ## Blank table after the first fix
 
-The dashboard process on port 8510 had been running since 2026-12-24 13:33 PST. desk/ft_api.py only gained order_by_id on 2026-12-25 10:49 PST. Streamlit reran dashboard.py but kept the already-imported client, so trades(..., order_by_id=False) raised TypeError._safe swallowed it and the Closed trades tab said "No closed trades yet."
+The dashboard process on port 8510 had been running since 2026-12-24 13:33 PST. desk/ft_api.py only gained order_by_id on 2026-12-25 10:49 PST. Streamlit reran dashboard.py but kept the already-imported client, so trades(..., order_by_id=False) raised TypeError.\_safe swallowed it and the Closed trades tab said "No closed trades yet."
 
-_recent_closed catches that TypeError, calls the old trades() (server default, up to 500 oldest rows), sorts by close_date descending, and applies the slider. Other failures use st.error instead of an empty table. After the file reload, the live page at <http://localhost:8510> showed ids 52, 51, 50, 49, 45. No bot restart.
+\_recent_closed catches that TypeError, calls the old trades() (server default, up to 500 oldest rows), sorts by close_date descending, and applies the slider. Other failures use st.error instead of an empty table. After the file reload, the live page at <http://localhost:8510> showed ids 52, 51, 50, 49, 45. No bot restart.
 
 ## Handoff zip
 
-Rebuilt C:\Users\c_sia\Documents\GitHub\desk-handoff-2026-12-13.zip in place at 2026-12-27 16:01 PST. 71 entries, desk-handoff/ prefix, zip test passed, 257111 bytes. Includes the current dashboard.py (_recent_closed), dashboard_view.py, orchestrator.py, the two tests, FT-OPERATIONS.md/html, and CHANGELOG.md. No secrets, journal, or trade database.
+Rebuilt C:\Users\c_sia\Documents\GitHub\desk-handoff-2026-12-13.zip in place at 2026-12-27 16:01 PST. 71 entries, desk-handoff/ prefix, zip test passed, 257111 bytes. Includes the current dashboard.py (\_recent_closed), dashboard_view.py, orchestrator.py, the two tests, FT-OPERATIONS.md/html, and CHANGELOG.md. No secrets, journal, or trade database.
+
+## Live confirmation
+
+Cycle 4c3d542ea199 at 2026-12-28 00:12:07Z (16:12 PST) is the first blocked agree after the newest-first cooldown fix. The committee agreed a faded SUPER long at confidence 0.70, 3x, stop 0.87%. Risk approved margin 247.33 USDC, then the next row is risk/blocked: loss cooldown SUPER/USDC:USDC long closed 2026-12-27 23:26 at -12.00. That is trade 52, 46 minutes earlier, inside the 60-minute window. No execute row followed. The old oldest-50 read would not have seen trade 52. The scheduled cycle runs a fresh process, so it loaded order_by_id=False without a bot restart.
