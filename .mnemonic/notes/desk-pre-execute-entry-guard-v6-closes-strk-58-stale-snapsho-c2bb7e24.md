@@ -9,7 +9,7 @@ tags:
   - handoff
 lifecycle: permanent
 createdAt: '2026-12-29T02:42:45.864Z'
-updatedAt: '2026-12-29T04:22:31.993Z'
+updatedAt: '2026-12-29T13:45:54.289Z'
 role: decision
 alwaysLoad: false
 project: github-com-carlsian-wq-freqtrade
@@ -20,6 +20,8 @@ relatedTo:
   - id: desk-deterministic-entry-guard-fresh-1m-snapshot-and-entry-z-eb5c7436
     type: related-to
   - id: trade-review-2026-12-28-ltc-long-57-5-715-usdc-trail-exit-kn-d2a956f8
+    type: related-to
+  - id: trade-review-2026-12-29-dym-long-59-0-1869-usdc-desk-stale-k-2f7258d6
     type: related-to
 memoryVersion: 1
 ---
