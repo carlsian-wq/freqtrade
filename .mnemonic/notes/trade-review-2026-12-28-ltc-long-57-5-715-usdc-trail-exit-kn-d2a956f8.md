@@ -9,13 +9,15 @@ tags:
   - rules-v5
 lifecycle: permanent
 createdAt: '2026-12-29T04:22:27.083Z'
-updatedAt: '2026-12-29T04:22:30.931Z'
+updatedAt: '2026-12-29T04:22:31.460Z'
 role: review
 alwaysLoad: false
 project: github-com-carlsian-wq-freqtrade
 projectName: freqtrade
 relatedTo:
   - id: trade-review-2026-12-28-strk-long-58-17-408-usdc-stop-out-on-126c4b20
+    type: related-to
+  - id: trade-review-2026-12-28-ltc-long-54-8-997-usdc-desk-stale-kn-815fa0cf
     type: related-to
 memoryVersion: 1
 ---
