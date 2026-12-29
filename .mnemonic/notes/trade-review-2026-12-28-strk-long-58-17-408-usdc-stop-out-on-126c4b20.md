@@ -13,11 +13,14 @@ tags:
   - logic-bug
 lifecycle: permanent
 createdAt: '2026-12-29T02:26:22.731Z'
-updatedAt: '2026-12-29T02:26:22.731Z'
+updatedAt: '2026-12-29T04:22:30.931Z'
 role: review
 alwaysLoad: false
 project: github-com-carlsian-wq-freqtrade
 projectName: freqtrade
+relatedTo:
+  - id: trade-review-2026-12-28-ltc-long-57-5-715-usdc-trail-exit-kn-d2a956f8
+    type: related-to
 memoryVersion: 1
 ---
 Trade #58 STRK/USDC:USDC long closed 2026-12-29 02:00:22 UTC (2026-12-28 18:00 PST). Dry run, rules v5, cycle 40d9209a54b9, fd=1. Net -17.408 USDC (-7.02% margin, -2.34% notional, 0.176% equity). Exit management followed knobs (initial stop hit), but the entry is a v5 guard gap: filled outside the planned zone from a stale snapshot.

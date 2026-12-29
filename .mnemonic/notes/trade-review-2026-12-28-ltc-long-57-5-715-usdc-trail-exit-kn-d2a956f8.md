@@ -9,11 +9,14 @@ tags:
   - rules-v5
 lifecycle: permanent
 createdAt: '2026-12-29T04:22:27.083Z'
-updatedAt: '2026-12-29T04:22:27.083Z'
+updatedAt: '2026-12-29T04:22:30.931Z'
 role: review
 alwaysLoad: false
 project: github-com-carlsian-wq-freqtrade
 projectName: freqtrade
+relatedTo:
+  - id: trade-review-2026-12-28-strk-long-58-17-408-usdc-stop-out-on-126c4b20
+    type: related-to
 memoryVersion: 1
 ---
 Trade #57 LTC/USDC:USDC long closed 2026-12-29 04:02:07 UTC (2026-12-28 20:02 PST). Dry run, rules v5 decision, cycle e615a82538e5 (parent f7eec5d46ff2), fd=1. Net +5.715 USDC (+2.31% margin, +0.46% notional, +0.058% equity, +0.419R). Followed the v5 entry guard and stop-management knobs; no logic bug, no change recommended.
