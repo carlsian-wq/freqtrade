@@ -11,7 +11,7 @@ tags:
   - journal
 lifecycle: permanent
 createdAt: '2026-12-27T15:22:16.828Z'
-updatedAt: '2026-12-27T23:42:36.000Z'
+updatedAt: '2026-12-29T02:42:54.822Z'
 role: decision
 alwaysLoad: false
 project: github-com-carlsian-wq-freqtrade
@@ -24,6 +24,8 @@ relatedTo:
   - id: desk-fixes-2026-12-27-backtest-guardrail-funding-pagination--13c6d541
     type: follows
   - id: trade-review-2026-12-27-strk-long-51-and-super-long-52-23-97-f3d90634
+    type: related-to
+  - id: desk-pre-execute-entry-guard-v6-closes-strk-58-stale-snapsho-c2bb7e24
     type: related-to
 memoryVersion: 1
 ---
