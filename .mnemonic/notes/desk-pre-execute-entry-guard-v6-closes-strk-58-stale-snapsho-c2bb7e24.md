@@ -9,11 +9,14 @@ tags:
   - handoff
 lifecycle: permanent
 createdAt: '2026-12-29T02:42:45.864Z'
-updatedAt: '2026-12-29T02:42:45.864Z'
+updatedAt: '2026-12-29T02:42:54.288Z'
 role: decision
 alwaysLoad: false
 project: github-com-carlsian-wq-freqtrade
 projectName: freqtrade
+relatedTo:
+  - id: trade-review-2026-12-28-strk-long-58-17-408-usdc-stop-out-on-126c4b20
+    type: follows
 memoryVersion: 1
 ---
 # Desk pre-execute entry guard v6
