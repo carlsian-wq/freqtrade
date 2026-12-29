@@ -13,13 +13,15 @@ tags:
   - logic-bug
 lifecycle: permanent
 createdAt: '2026-12-29T02:26:22.731Z'
-updatedAt: '2026-12-29T04:22:30.931Z'
+updatedAt: '2026-12-29T13:45:53.745Z'
 role: review
 alwaysLoad: false
 project: github-com-carlsian-wq-freqtrade
 projectName: freqtrade
 relatedTo:
   - id: trade-review-2026-12-28-ltc-long-57-5-715-usdc-trail-exit-kn-d2a956f8
+    type: related-to
+  - id: trade-review-2026-12-29-dym-long-59-0-1869-usdc-desk-stale-k-2f7258d6
     type: related-to
 memoryVersion: 1
 ---
