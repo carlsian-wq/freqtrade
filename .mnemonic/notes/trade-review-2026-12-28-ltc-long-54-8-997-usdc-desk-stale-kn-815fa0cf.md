@@ -9,7 +9,7 @@ tags:
   - rules-v5
 lifecycle: permanent
 createdAt: '2026-12-28T20:41:49.422Z'
-updatedAt: '2026-12-29T04:22:31.460Z'
+updatedAt: '2026-12-29T13:45:53.198Z'
 role: review
 alwaysLoad: false
 project: github-com-carlsian-wq-freqtrade
@@ -18,6 +18,8 @@ relatedTo:
   - id: trade-review-2026-12-27-strk-long-53-11-24-usdc-trail-exit-k-53a1ebb2
     type: related-to
   - id: trade-review-2026-12-28-ltc-long-57-5-715-usdc-trail-exit-kn-d2a956f8
+    type: related-to
+  - id: trade-review-2026-12-29-dym-long-59-0-1869-usdc-desk-stale-k-2f7258d6
     type: related-to
 memoryVersion: 1
 ---

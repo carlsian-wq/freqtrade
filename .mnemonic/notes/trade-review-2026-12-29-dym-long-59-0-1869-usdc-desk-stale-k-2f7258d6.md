@@ -9,11 +9,14 @@ tags:
   - rules-v6
 lifecycle: permanent
 createdAt: '2026-12-29T13:45:49.786Z'
-updatedAt: '2026-12-29T13:45:49.786Z'
+updatedAt: '2026-12-29T13:45:53.198Z'
 role: review
 alwaysLoad: false
 project: github-com-carlsian-wq-freqtrade
 projectName: freqtrade
+relatedTo:
+  - id: trade-review-2026-12-28-ltc-long-54-8-997-usdc-desk-stale-kn-815fa0cf
+    type: related-to
 memoryVersion: 1
 ---
 Trade #59 DYM/USDC:USDC long closed 2026-12-29 08:47:02 UTC (2026-12-29 00:47 PST). Dry run, rules v6, entry cycle 70841fa212f2 (fd=1). Net +0.18686675 USDC (+0.0199R net, +0.0637R gross, +0.0755% margin, +0.0378% notional, +0.0019% day-start equity 9911.5764). First closed rules-v6 trade. Followed the v6 pre-execute guard and stale-exit knobs; no logic bug, no change recommended.
