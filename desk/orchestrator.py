@@ -162,14 +162,15 @@ class Orchestrator:
         detail = f" ({last_error})" if last_error else ""
         raise ValueError(f"agent output has no valid JSON object{detail}: {text[:200]}")
 
-    @staticmethod
-    def _repair_json_text(text: str) -> str:
+    @classmethod
+    def _repair_json_text(cls, text: str) -> str:
         """Fix the common structural slips seen from the small desk models.
 
         Observed scout failures: a missing comma between two fields
         (`"thesis": "..." "invalidation":`) and a missing closing brace before
-        the next array object (`..., {"pair":`). Only applied after a strict
-        parse fails, and the repaired text must still decode to a dict.
+        the next array object (`..., {"pair":`). Observed technician failure:
+        an unquoted rationale string. Only applied after a strict parse fails,
+        and the repaired text must still decode to a dict.
         """
         repaired = re.sub(
             r'("(?:[^"\\]|\\.)*"|-?\d+(?:\.\d+)?(?:[eE][+-]?\d+)?|true|false|null)'
@@ -183,7 +184,54 @@ class Orchestrator:
             repaired,
         )
         repaired = re.sub(r',\s*([}\]])', r'\1', repaired)
-        return repaired
+        return cls._quote_bare_json_values(repaired)
+
+    # A key whose value does not start like JSON (quote, bracket, number,
+    # true/false/null). The 2026-12-28 ONDO short died this way: every field
+    # was valid except `"rationale": Regime is trend_down ...`.
+    _BARE_JSON_VALUE = re.compile(
+        # Whitespace after the colon must not be given back: a following
+        # quote or number would otherwise look like a bare value.
+        r'("(?:[^"\\]|\\.)*"\s*:)'
+        r'(?=\s*(?![{\["]|-?\d|true\b|false\b|null\b)\S)'
+    )
+    _BARE_VALUE_NEXT_KEY = re.compile(
+        r',\s*"[A-Za-z_][A-Za-z0-9_-]*"\s*:'
+    )
+
+    @classmethod
+    def _quote_bare_json_values(cls, text: str) -> str:
+        """Wrap an unquoted string value in JSON quotes.
+
+        The value runs until the next `"key":` or the closing brace. Internal
+        quotes and backslashes are escaped. A repair that still is not an
+        object is rejected by the caller.
+        """
+        parts: list[str] = []
+        cursor = 0
+        for match in cls._BARE_JSON_VALUE.finditer(text):
+            start = match.end()
+            if start < cursor:
+                continue
+            rest = text[start:]
+            ends = []
+            nxt = cls._BARE_VALUE_NEXT_KEY.search(rest)
+            brace = rest.find("}")
+            if nxt is not None:
+                ends.append(nxt.start())
+            if brace >= 0:
+                ends.append(brace)
+            if not ends:
+                continue
+            end = min(ends)
+            raw = rest[:end].strip()
+            if not raw:
+                continue
+            parts.append(text[cursor:start])
+            parts.append(json.dumps(raw))
+            cursor = start + end
+        parts.append(text[cursor:])
+        return "".join(parts)
 
     @classmethod
     def parse_json(cls, text: str, required: str | None = None) -> dict:
@@ -361,6 +409,163 @@ class Orchestrator:
             snap = snapshot(pair)
             problem, age = self.snapshot_problem(snap)
         return snap if isinstance(snap, dict) else {}, problem, age
+
+    @staticmethod
+    def _entry_zone_values(raw_zone) -> tuple[list[float], bool]:
+        try:
+            values = [float(value) for value in (raw_zone or [])]
+        except (TypeError, ValueError):
+            return [], False
+        valid = (
+            len(values) == 2
+            and all(math.isfinite(value) for value in values)
+            and values[0] > 0
+            and values[1] >= values[0]
+        )
+        return values, valid
+
+    @staticmethod
+    def _zone_drift(mark: float, zone_low: float, zone_high: float) -> tuple[float, str]:
+        if mark < zone_low:
+            return (zone_low - mark) / zone_low, "below"
+        if mark > zone_high:
+            return (mark - zone_high) / zone_high, "above"
+        return 0.0, "inside"
+
+    @staticmethod
+    def _target_r(
+        side: str, reference: float, stop_probe: float, target: float
+    ) -> tuple[float, float, float]:
+        risk_price = stop_probe * reference
+        reward_price = (
+            (reference - target) if side == "short" else (target - reference)
+        )
+        target_r = reward_price / risk_price if risk_price else 0.0
+        return target_r, reward_price, risk_price
+
+    def _live_entry_check(
+        self,
+        cycle_id: str,
+        pair: str,
+        side: str,
+        stop_distance: float,
+        entry_zone=None,
+        targets=None,
+    ) -> tuple[str | None, str | None, dict]:
+        """Fresh-snapshot guard immediately before forceenter.
+
+        Returns (status, reason, details). status is None when the order may be
+        sent; details then carries the live market fields for trade_context. A
+        stale/missing snapshot triggers one per-coin refresh before rejecting.
+        """
+        snap, problem, age = self._fresh_snapshot(pair, cycle_id)
+        mark = self._metric_number(snap.get("last")) if isinstance(snap, dict) else None
+        if problem:
+            return (
+                "stale_snapshot",
+                problem,
+                {
+                    "check": "before_execute",
+                    "archive_age_min": age,
+                    "max_snapshot_age_min": self.config.max_snapshot_age_min,
+                    "mark": mark,
+                },
+            )
+        age_min = float(age) if age is not None else 0.0
+        if mark is None or not math.isfinite(mark) or mark <= 0:
+            return (
+                "stale_snapshot",
+                "snapshot mark missing (fail closed)",
+                {
+                    "check": "before_execute",
+                    "archive_age_min": round(age_min, 1),
+                    "mark": mark,
+                },
+            )
+        if entry_zone is None:
+            return None, None, {"mark": mark, "archive_age_min": round(age_min, 1)}
+        zone_values, zone_valid = self._entry_zone_values(entry_zone)
+        zone = (zone_values + [0.0, 0.0])[:2]
+        zone_low, zone_high = zone
+        if not zone_valid:
+            reason = f"entry zone missing or invalid: {entry_zone!r}"
+            return (
+                "entry_zone_invalid",
+                reason,
+                {
+                    "check": "before_execute",
+                    "entry_zone": entry_zone,
+                    "mark": mark,
+                    "archive_age_min": round(age_min, 1),
+                },
+            )
+        drift, drift_direction = self._zone_drift(mark, zone_low, zone_high)
+        tolerance = float(self.config.max_entry_zone_drift)
+        if drift > tolerance:
+            reason = (
+                f"mark {mark:.6g} is {drift:.2%} {drift_direction} the entry zone "
+                f"[{zone_low:.6g}, {zone_high:.6g}] (max drift {tolerance:.2%}) "
+                "before execute"
+            )
+            return (
+                "mark_outside_entry_zone",
+                reason,
+                {
+                    "check": "before_execute",
+                    "mark": mark,
+                    "entry_zone": [zone_low, zone_high],
+                    "zone_low": zone_low,
+                    "zone_high": zone_high,
+                    "drift": round(drift, 6),
+                    "drift_direction": drift_direction,
+                    "max_entry_zone_drift": tolerance,
+                    "archive_age_min": round(age_min, 1),
+                },
+            )
+        target_values: list[float] = []
+        try:
+            raw_targets = list(targets or [])
+        except TypeError:
+            raw_targets = []
+        for value in raw_targets:
+            try:
+                number = float(value)
+            except (TypeError, ValueError):
+                continue
+            if number > 0 and math.isfinite(number):
+                target_values.append(number)
+        stop_probe = float(stop_distance or 0.0)
+        if stop_probe > 0 and target_values:
+            target_r, reward_price, risk_price = self._target_r(
+                side, mark, stop_probe, target_values[0]
+            )
+            if target_r < MIN_TARGET_R:
+                reason = (
+                    f"first target {target_values[0]:.6g} is {target_r:.2f}R from "
+                    f"live mark {mark:.6g} (reward {reward_price:.6g} vs risk "
+                    f"{risk_price:.6g}), below {MIN_TARGET_R:g}R before execute"
+                )
+                return (
+                    "target_too_close",
+                    reason,
+                    {
+                        "check": "before_execute",
+                        "target": target_values[0],
+                        "target_r": round(target_r, 4),
+                        "reward_price": reward_price,
+                        "risk_price": risk_price,
+                        "stop_distance": stop_probe,
+                        "mark": mark,
+                        "entry_zone": [zone_low, zone_high],
+                        "archive_age_min": round(age_min, 1),
+                    },
+                )
+        return None, None, {
+            "mark": mark,
+            "archive_age_min": round(age_min, 1),
+            "entry_zone": [zone_low, zone_high],
+            "zone_drift": round(drift, 6),
+        }
 
     def _stale_snapshot_skip(
         self,
@@ -577,18 +782,10 @@ class Orchestrator:
         atr = float(self._metric_number(snap.get("atr")) or 0.0)
         age_min = float(age) if age is not None else 0.0
         raw_zone = tech.get("entry_zone")
-        try:
-            zone_values = [float(value) for value in (raw_zone or [])]
-        except (TypeError, ValueError):
-            zone_values = []
+        zone_values, zone_valid = self._entry_zone_values(raw_zone)
         zone = (zone_values + [0.0, 0.0])[:2]
         zone_low, zone_high = zone
-        if (
-            len(zone_values) != 2
-            or not all(math.isfinite(value) for value in zone_values)
-            or zone_low <= 0
-            or zone_high < zone_low
-        ):
+        if not zone_valid:
             reason = f"entry zone missing or invalid: {raw_zone!r}"
             self.journal.append(
                 cycle_id=cycle_id, stage="skipped", status="entry_zone_invalid",
@@ -606,14 +803,7 @@ class Orchestrator:
             }
         zone_mid = (zone_low + zone_high) / 2
         tolerance = float(self.config.max_entry_zone_drift)
-        drift = 0.0
-        drift_direction = "inside"
-        if mark < zone_low:
-            drift = (zone_low - mark) / zone_low
-            drift_direction = "below"
-        elif mark > zone_high:
-            drift = (mark - zone_high) / zone_high
-            drift_direction = "above"
+        drift, drift_direction = self._zone_drift(mark, zone_low, zone_high)
         if drift > tolerance:
             reason = (
                 f"mark {mark:.6g} is {drift:.2%} {drift_direction} the entry zone "
@@ -685,9 +875,9 @@ class Orchestrator:
         # negative reward, not a free pass - abs() would hide it, and the fade
         # mirrors the distance so it must be caught on the raw setup too.
         if reference > 0 and stop_probe > 0 and targets:
-            risk_price = stop_probe * reference
-            reward_price = (reference - targets[0]) if side == "short" else (targets[0] - reference)
-            target_r = reward_price / risk_price if risk_price else 0.0
+            target_r, reward_price, risk_price = self._target_r(
+                side, reference, stop_probe, targets[0]
+            )
             if target_r < MIN_TARGET_R:
                 reason = (
                     f"first target {targets[0]:.6g} is {target_r:.2f}R from entry "
@@ -946,6 +1136,8 @@ class Orchestrator:
         requested_margin: float | None = None,
         cycle_id: str | None = None,
         faded: bool = False,
+        entry_zone: list[float] | None = None,
+        targets: list[float] | None = None,
     ) -> dict:
         cycle_id = cycle_id or new_cycle_id()
         equity, open_positions, open_margin = self.account_state()
@@ -1035,6 +1227,28 @@ class Orchestrator:
                 "decision": decision.as_dict(),
             }
 
+        guard_status, guard_reason, live_market = self._live_entry_check(
+            cycle_id, pair, side, stop_distance, entry_zone, targets
+        )
+        if guard_status:
+            self.journal.append(
+                cycle_id=cycle_id, stage="risk", status="blocked",
+                pair=pair, side=side,
+                payload={
+                    "reason": guard_reason,
+                    "guard_status": guard_status,
+                    "decision": decision.as_dict(),
+                    **live_market,
+                },
+            )
+            return {
+                "cycle_id": cycle_id, "submitted": False,
+                "reason": guard_reason,
+                "guard_status": guard_status,
+                "decision": decision.as_dict(),
+                "market": live_market,
+            }
+
         entry_tag = f"desk:{cycle_id}:sl={stop_distance:.4f}:fd={1 if faded else 0}"
         result = self.api.forceenter(pair, side, decision.margin, decision.leverage, entry_tag)
         self.journal.append(
@@ -1043,11 +1257,13 @@ class Orchestrator:
             payload={
                 "entry_tag": entry_tag,
                 "result": result if isinstance(result, dict) else str(result),
+                "market": live_market,
             },
         )
         return {
             "cycle_id": cycle_id, "submitted": True,
             "decision": decision.as_dict(), "result": result,
+            "market": live_market,
         }
 
     # -- automation ------------------------------------------------------
@@ -1134,7 +1350,10 @@ class Orchestrator:
         """One compact snapshot per opened trade: decision inputs joined to the trade."""
         backtest = review.get("backtest") or {}
         decision = action.get("decision") or {}
-        market = review.get("market") or {}
+        market = {
+            **(review.get("market") or {}),
+            **((action or {}).get("market") or {}),
+        }
         actual_leverage = decision.get("leverage", leverage)
         self.journal.append(
             cycle_id=cycle_id, stage="trade_context", status="submitted",
@@ -1382,6 +1601,9 @@ class Orchestrator:
                             leverage,
                             cycle_id=review.get("cycle_id"),
                             faded=bool(technician.get("faded")),
+                            entry_zone=(review.get("market") or {}).get("entry_zone")
+                            or technician.get("entry_zone"),
+                            targets=technician.get("targets"),
                         )
                     if (action or {}).get("submitted"):
                         self.journal_trade_context(

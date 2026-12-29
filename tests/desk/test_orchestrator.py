@@ -454,6 +454,257 @@ def test_execute_fails_closed_without_exchange_max(tmp_path, monkeypatch):
     assert risk_row["payload"]["exchange_max_leverage"] is None
 
 
+def test_execute_blocks_when_live_mark_moves_outside_entry_zone(tmp_path, monkeypatch):
+    monkeypatch.setattr("desk.orchestrator.DeskState.load", lambda: FakeState())
+    monkeypatch.setattr(
+        "desk.orchestrator.snapshot",
+        lambda pair: _snap(pair, last=111.0, atr=2.0, age_min=2.0),
+    )
+    journal = DecisionJournal(tmp_path / "journal.jsonl")
+    api = FakeAPI()
+    desk = Orchestrator(
+        config=DeskConfig(), journal=journal, runner=StubRunner({}), api=api
+    )
+
+    result = desk.execute(
+        "BTC/USDC:USDC",
+        "long",
+        0.02,
+        3.0,
+        cycle_id="live-drift",
+        entry_zone=[100.0, 110.0],
+        targets=[120.0],
+    )
+
+    assert result["submitted"] is False
+    assert result["guard_status"] == "mark_outside_entry_zone"
+    assert "above the entry zone" in result["reason"]
+    assert api.entered == []
+    blocked = [
+        e for e in journal.read() if e["stage"] == "risk" and e["status"] == "blocked"
+    ]
+    assert blocked[-1]["payload"]["guard_status"] == "mark_outside_entry_zone"
+    assert blocked[-1]["payload"]["check"] == "before_execute"
+    assert blocked[-1]["payload"]["mark"] == 111.0
+
+
+def test_execute_refreshes_a_stale_snapshot_once_before_forceenter(tmp_path, monkeypatch):
+    monkeypatch.setattr("desk.orchestrator.DeskState.load", lambda: FakeState())
+    state = {"reads": 0, "refreshed": False}
+    refresh_calls = []
+
+    def fake_snapshot(pair):
+        state["reads"] += 1
+        return _snap(pair, age_min=2.0 if state["refreshed"] else 15.0)
+
+    def fake_refresh(self, pairs, cycle_id=None):
+        refresh_calls.append((pairs, cycle_id))
+        state["refreshed"] = True
+        return {"returncode": 0}
+
+    monkeypatch.setattr("desk.orchestrator.snapshot", fake_snapshot)
+    monkeypatch.setattr(Orchestrator, "refresh_archive", fake_refresh)
+    journal = DecisionJournal(tmp_path / "journal.jsonl")
+    api = FakeAPI()
+    desk = Orchestrator(
+        config=DeskConfig(), journal=journal, runner=StubRunner({}), api=api
+    )
+
+    result = desk.execute(
+        "BTC/USDC:USDC",
+        "long",
+        0.02,
+        3.0,
+        cycle_id="live-refresh",
+        entry_zone=[100.0, 110.0],
+        targets=[120.0],
+    )
+
+    assert result["submitted"] is True
+    assert state["reads"] == 2
+    assert refresh_calls == [(["BTC/USDC:USDC"], "live-refresh")]
+    assert result["market"]["archive_age_min"] == 2.0
+    assert len(api.entered) == 1
+
+
+def test_execute_blocks_when_snapshot_is_still_stale_after_refresh(tmp_path, monkeypatch):
+    monkeypatch.setattr("desk.orchestrator.DeskState.load", lambda: FakeState())
+    refresh_calls = []
+
+    def fake_refresh(self, pairs, cycle_id=None):
+        refresh_calls.append((pairs, cycle_id))
+        return {"returncode": 0}
+
+    monkeypatch.setattr(Orchestrator, "refresh_archive", fake_refresh)
+    monkeypatch.setattr(
+        "desk.orchestrator.snapshot",
+        lambda pair: _snap(pair, age_min=15.0),
+    )
+    journal = DecisionJournal(tmp_path / "journal.jsonl")
+    api = FakeAPI()
+    desk = Orchestrator(
+        config=DeskConfig(), journal=journal, runner=StubRunner({}), api=api
+    )
+
+    result = desk.execute(
+        "BTC/USDC:USDC",
+        "long",
+        0.02,
+        3.0,
+        cycle_id="live-stale",
+        entry_zone=[100.0, 110.0],
+        targets=[120.0],
+    )
+
+    assert result["submitted"] is False
+    assert result["guard_status"] == "stale_snapshot"
+    assert "snapshot stale" in result["reason"]
+    assert refresh_calls == [(["BTC/USDC:USDC"], "live-stale")]
+    assert api.entered == []
+    blocked = [
+        e for e in journal.read() if e["stage"] == "risk" and e["status"] == "blocked"
+    ]
+    assert blocked[-1]["payload"]["guard_status"] == "stale_snapshot"
+    assert blocked[-1]["payload"]["check"] == "before_execute"
+    assert blocked[-1]["payload"]["archive_age_min"] == 15.0
+
+
+def test_execute_without_a_zone_still_requires_a_fresh_snapshot(tmp_path, monkeypatch):
+    monkeypatch.setattr("desk.orchestrator.DeskState.load", lambda: FakeState())
+    refresh_calls = []
+    monkeypatch.setattr(
+        Orchestrator,
+        "refresh_archive",
+        lambda self, pairs, cycle_id=None: refresh_calls.append((pairs, cycle_id))
+        or {"returncode": 0},
+    )
+    monkeypatch.setattr(
+        "desk.orchestrator.snapshot",
+        lambda pair: _snap(pair, age_min=15.0),
+    )
+    journal = DecisionJournal(tmp_path / "journal.jsonl")
+    api = FakeAPI()
+    desk = Orchestrator(
+        config=DeskConfig(), journal=journal, runner=StubRunner({}), api=api
+    )
+
+    result = desk.execute("BTC/USDC:USDC", "long", 0.02, 3.0)
+
+    assert result["submitted"] is False
+    assert result["guard_status"] == "stale_snapshot"
+    assert len(refresh_calls) == 1
+    assert api.entered == []
+
+
+def test_execute_blocks_when_live_mark_leaves_under_one_r_to_target(tmp_path, monkeypatch):
+    monkeypatch.setattr("desk.orchestrator.DeskState.load", lambda: FakeState())
+    monkeypatch.setattr(
+        "desk.orchestrator.snapshot",
+        lambda pair: _snap(pair, last=109.0, atr=2.0, age_min=2.0),
+    )
+    journal = DecisionJournal(tmp_path / "journal.jsonl")
+    api = FakeAPI()
+    desk = Orchestrator(
+        config=DeskConfig(), journal=journal, runner=StubRunner({}), api=api
+    )
+
+    result = desk.execute(
+        "BTC/USDC:USDC",
+        "long",
+        0.02,
+        3.0,
+        cycle_id="live-target",
+        entry_zone=[100.0, 110.0],
+        targets=[110.5],
+    )
+
+    assert result["submitted"] is False
+    assert result["guard_status"] == "target_too_close"
+    assert result["market"]["target_r"] < 1.0
+    assert api.entered == []
+
+
+def test_cycle_pre_execute_guard_blocks_a_mark_move_after_committee(
+    tmp_path, monkeypatch
+):
+    monkeypatch.setattr("desk.orchestrator.has_archive", lambda pair: True)
+    monkeypatch.setattr(
+        "desk.orchestrator.screen_pairs", lambda pairs: _screen_result([_CANDIDATE])
+    )
+    monkeypatch.setattr("desk.orchestrator.DeskState.load", lambda: FakeState())
+    state = {"reads": 0}
+
+    def fake_snapshot(pair):
+        state["reads"] += 1
+        if state["reads"] <= 2:
+            return _snap(pair, last=105.0, atr=2.0, age_min=2.0)
+        return _snap(pair, last=111.0, atr=2.0, age_min=1.0)
+
+    monkeypatch.setattr("desk.orchestrator.snapshot", fake_snapshot)
+    journal = DecisionJournal(tmp_path / "journal.jsonl")
+    runner = _cycle_runner(
+        '{"decision": "agree", "confidence": 0.8, "reasons": ["ok"], '
+        '"leverage": 3.0, "stop_distance": 0.02}'
+    )
+    api = FakeAPI()
+    desk = Orchestrator(
+        config=DeskConfig(), journal=journal, runner=runner, api=api
+    )
+
+    result = desk.cycle(["BTC/USDC:USDC"], submit=True)
+
+    assert state["reads"] == 3
+    assert result["agreed"] == 1
+    assert result["submitted"] == 0
+    action = result["results"][0]["action"]
+    assert action["submitted"] is False
+    assert action["guard_status"] == "mark_outside_entry_zone"
+    assert "above the entry zone" in action["reason"]
+    assert api.entered == []
+    rows = journal.read()
+    blocked = [
+        e for e in rows if e["stage"] == "risk" and e["status"] == "blocked"
+    ]
+    assert blocked[-1]["payload"]["guard_status"] == "mark_outside_entry_zone"
+    assert blocked[-1]["payload"]["check"] == "before_execute"
+    assert not [e for e in rows if e["stage"] == "trade_context"]
+
+
+def test_cycle_trade_context_uses_the_live_mark_checked_before_execute(
+    tmp_path, monkeypatch
+):
+    monkeypatch.setattr("desk.orchestrator.has_archive", lambda pair: True)
+    monkeypatch.setattr(
+        "desk.orchestrator.screen_pairs", lambda pairs: _screen_result([_CANDIDATE])
+    )
+    monkeypatch.setattr("desk.orchestrator.DeskState.load", lambda: FakeState())
+    state = {"reads": 0}
+
+    def fake_snapshot(pair):
+        state["reads"] += 1
+        if state["reads"] <= 2:
+            return _snap(pair, last=105.0, atr=2.0, age_min=2.0)
+        return _snap(pair, last=106.0, atr=2.0, age_min=1.5)
+
+    monkeypatch.setattr("desk.orchestrator.snapshot", fake_snapshot)
+    journal = DecisionJournal(tmp_path / "journal.jsonl")
+    runner = _cycle_runner(
+        '{"decision": "agree", "confidence": 0.8, "reasons": ["ok"], '
+        '"leverage": 3.0, "stop_distance": 0.02}'
+    )
+    desk = Orchestrator(
+        config=DeskConfig(), journal=journal, runner=runner, api=FakeAPI()
+    )
+
+    result = desk.cycle(["BTC/USDC:USDC"], submit=True)
+
+    assert result["submitted"] == 1
+    context = next(e for e in journal.read() if e["stage"] == "trade_context")
+    assert context["payload"]["mark"] == 106.0
+    assert context["payload"]["archive_age_min"] == 1.5
+    assert context["payload"]["zone_drift"] == 0.0
+
+
 def test_trade_context_records_decision_leverage(tmp_path):
     journal = DecisionJournal(tmp_path / "journal.jsonl")
     desk = Orchestrator(config=DeskConfig(), journal=journal, runner=StubRunner({}))
@@ -1070,6 +1321,33 @@ def test_parse_json_repairs_missing_commas_between_fields():
         "ONDO/USDC:USDC",
         "XPL/USDC:USDC",
     ]
+
+
+def test_parse_json_quotes_an_unquoted_technician_rationale():
+    text = """{
+  "pair": "ONDO/USDC:USDC",
+  "side": "short",
+  "valid": true,
+  "entry_zone": [0.1444, 0.14475],
+  "stop_distance": 0.022,
+  "targets": [0.1413, 0.1392],
+  "confidence": 0.68,
+  "rationale": Regime is trend_down with a -6.60% 24h move, so sellers defend 0.147.
+}"""
+    parsed = Orchestrator.parse_json(text, required="pair")
+    assert parsed["pair"] == "ONDO/USDC:USDC"
+    assert parsed["side"] == "short"
+    assert parsed["valid"] is True
+    assert parsed["entry_zone"] == [0.1444, 0.14475]
+    assert parsed["stop_distance"] == 0.022
+    assert parsed["targets"] == [0.1413, 0.1392]
+    assert parsed["confidence"] == 0.68
+    assert parsed["rationale"].startswith("Regime is trend_down")
+
+
+def test_parse_json_quotes_a_bare_value_before_the_next_key():
+    parsed = Orchestrator.parse_json('{"side": short, "valid": true}')
+    assert parsed == {"side": "short", "valid": True}
 
 
 def test_parse_json_repairs_missing_closing_brace_between_candidates():

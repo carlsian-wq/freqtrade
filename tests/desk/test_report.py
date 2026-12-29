@@ -191,6 +191,35 @@ def test_cycle_reviews_skips_non_review_cycles():
     assert cycle_reviews(entries) == []
 
 
+def test_cycle_reviews_keeps_a_technician_json_error():
+    entries = [
+        {
+            "ts": "2026-12-28T16:21:31+00:00",
+            "cycle_id": "ondo",
+            "stage": "technician",
+            "status": "ok",
+            "pair": "ONDO/USDC:USDC",
+            "side": "short",
+            "payload": {"output": '{ "pair": "ONDO/USDC:USDC", "rationale": not json }'},
+        },
+        {
+            "ts": "2026-12-28T16:21:31+00:00",
+            "cycle_id": "ondo",
+            "stage": "technician",
+            "status": "error",
+            "pair": "ONDO/USDC:USDC",
+            "side": "short",
+            "payload": {"error": "agent output has no valid JSON object"},
+        },
+    ]
+    reviews = cycle_reviews(entries)
+    assert len(reviews) == 1
+    brief = format_brief(reviews[0])
+    assert "ONDO/USDC:USDC  SHORT" in brief
+    assert "Decision: ERROR at the technician stage" in brief
+    assert "no valid JSON object" in brief
+
+
 def test_brief_shows_risk_rejection():
     review = {
         **_review(),

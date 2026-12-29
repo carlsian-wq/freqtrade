@@ -1,5 +1,103 @@
 # Changelog
 
+## 2026-12-28 - Handoff zip refreshed with the pre-execute entry guard and technician JSON repair
+
+**Project:** `freqtrade`
+**When:** 2026-12-28 18:44 PST
+**Summary:** Rebuilt `C:\Users\c_sia\Documents\GitHub\desk-handoff-2026-12-13.zip` in place so the handoff includes the v6 pre-execute entry guard, technician bare-string JSON repair, Desk journal error cards, journal v6 rotation notes, updated docs, and all desk tests.
+
+**Details:**
+- Same `desk-handoff/` layout, 71 entries, every entry refreshed from the working tree. No secrets, journal, archive, or trade database.
+- Changed entries include `.opencode/skills/desk-trade-analysis/SKILL.md`, `CHANGELOG.md`, `FT-OPERATIONS.html`, `FT-OPERATIONS.md`, `HANDOFF-NEW-OPERATOR.md`, `STARTUP.md`, `desk/journal.py`, `desk/orchestrator.py`, `tests/desk/test_journal.py`, and `tests/desk/test_orchestrator.py`. The technician JSON repair files (`desk/report.py`, `tests/desk/test_report.py`) were already current in the previous zip.
+
+**Verify / operate:**
+- Open the zip or run the byte comparison script: all 71 entries match the working tree and zip `testzip()` passes.
+- `.\venv\Scripts\python.exe -m pytest tests\desk -q` -> 283 passed.
+
+**Files:** `CHANGELOG.md`, `C:\Users\c_sia\Documents\GitHub\desk-handoff-2026-12-13.zip`
+
+## 2026-12-28 - Pre-execute entry guard closes the stale-snapshot / out-of-zone gap (STRK #58)
+
+**Project:** `freqtrade`
+**When:** 2026-12-28 18:38 PST
+**Summary:** Every order now rechecks a fresh 1m snapshot immediately before `forceenter` and, when executing from a cycle, rechecks entry-zone drift and first-target R against the live mark. A coin whose review aged during a long multi-coin cycle, or whose price left the zone after committee, is blocked instead of sent. Journal rules bumped to v6.
+
+**Details:**
+- Trade #58 (cycle `40d9209a54b9`, STRK long, `fd=1`, 3x, zone `[0.0544, 0.0549]`): v5 checked freshness, zone and reward once at review with mark `0.05469` (9.8 min old) at 01:04:47 UTC Dec 29. Committee returned at 01:07:56 and the fill was `0.05552`, 1.13% above the zone high; the snapshot was about 13 min old by execute and `execute()` never rechecked. The trade stopped at `0.05427` for -17.408 USDC. Long cycles (>25 minutes when several coins reach committee) make this gap more likely, so refreshing before every review or shortening the age limit would cost more and still leave a window.
+- `desk/orchestrator.py`: `execute()` accepts optional `entry_zone` and `targets` and calls `_live_entry_check()` after the risk, cooldown, already-open and submission checks and immediately before `entry_tag`/`forceenter`. It reuses `_fresh_snapshot()` (one per-pair archive refresh if stale/missing) and shares `_entry_zone_values`, `_zone_drift`, and `_target_r` with `review()`. It blocks a stale/missing snapshot, invalid zone, live-mark drift above `DESK_MAX_ENTRY_ZONE_DRIFT`, or live first-target reward below `MIN_TARGET_R`, returning `submitted: false` with `guard_status` and `market`, and journaling `risk/blocked` with `check: before_execute` plus live mark/age/zone/target fields. The Desk card shows `Execution: BLOCKED - <reason>`. A passing order records the live `market` on `execute`, and `trade_context` merges it over the older review market.
+- `cycle()` passes the reviewed entry zone and technician targets into `execute()`. Only coins actually about to execute pay for this check, so it stays cheap as cycles grow past 25 minutes; no extra refresh was added before committee and the snapshot age limit was not changed. Manual `submit` still enforces snapshot freshness.
+- Journal rules bumped to v6 (`CURRENT_RULES_VERSION = 6` in `desk/journal.py`). Rotated the active v5 rows into `user_data/desk/archive/journal_0005_v5_20261227-20261228.jsonl` (1,109 lines; active journal 0 lines); `journal check --include-archive` passes.
+- Docs updated: `FT-OPERATIONS.md` (+ regenerated `FT-OPERATIONS.html`), `STARTUP.md`, `HANDOFF-NEW-OPERATOR.md`, `.opencode/skills/desk-trade-analysis/SKILL.md`, and the v6 journal tests.
+
+**Verify / operate:**
+- `.\venv\Scripts\python.exe -m pytest tests\desk -q` -> 283 passed.
+- `.\venv\Scripts\python.exe -m desk journal check --include-archive` -> OK, 7,145 total lines (v1-v5 archives, empty active journal ready for v6).
+- The next scheduled desk cycle loads the pre-execute guard in a fresh process; no Freqtrade bot restart. A guard block appears in the journal as `stage: risk, status: blocked` with `guard_status` (for example `mark_outside_entry_zone`) and `check: before_execute`, and on the Desk journal card as `Execution: BLOCKED - ...`.
+
+**Files:** `desk/orchestrator.py`, `desk/journal.py`, `tests/desk/test_orchestrator.py`, `tests/desk/test_journal.py`, `FT-OPERATIONS.md`, `FT-OPERATIONS.html`, `STARTUP.md`, `HANDOFF-NEW-OPERATOR.md`, `.opencode/skills/desk-trade-analysis/SKILL.md`, `CHANGELOG.md`, `user_data\desk\journal.jsonl` (gitignored), `user_data\desk\archive\journal_0005_v5_20261227-20261228.jsonl` (gitignored)
+
+## 2026-12-28 - Handoff zip refreshed with the technician JSON repair
+
+**Project:** `freqtrade`
+**When:** 2026-12-28 08:33 PST
+**Summary:** Rebuilt `C:\Users\c_sia\Documents\GitHub\desk-handoff-2026-12-13.zip` in place from the current tree so it includes the technician bare-string JSON repair and the Desk journal ERROR card for a technician parse failure.
+
+**Details:**
+- Same `desk-handoff/` layout. No secrets, journal, or trade database.
+- Refreshed files include `desk/orchestrator.py`, `desk/report.py`, `tests/desk/test_orchestrator.py`, `tests/desk/test_report.py`, `FT-OPERATIONS.md`, `FT-OPERATIONS.html`, and `CHANGELOG.md`.
+
+**Verify / operate:**
+- Open the zip and confirm `desk-handoff/desk/orchestrator.py` contains `_quote_bare_json_values`.
+
+**Files:** `CHANGELOG.md`, `C:\Users\c_sia\Documents\GitHub\desk-handoff-2026-12-13.zip`
+
+## 2026-12-28 - Technician parser quotes a bare rationale string
+
+**Project:** `freqtrade`
+**When:** 2026-12-28 08:30 PST
+**Summary:** The technician JSON repair now wraps an unquoted string value in quotes. The 08:21 PST ONDO short was a complete setup except `"rationale": Regime is trend_down ...`, which is not valid JSON, so the review stopped before the fade. That exact output now parses. A reply that still is not an object stays fail-closed. This is not a rules-version bump.
+
+**Details:**
+- `desk/orchestrator.py` `_repair_json_text` already fixed a missing comma between fields and a missing `}` between objects, and only after a strict parse fails. It now also quotes a value that does not start like JSON (quote, bracket, number, true, false, or null). The bare text runs until the next `"key":` or the closing brace, and quotes inside it are escaped. The repaired text still has to decode to an object.
+- Checked against the stored ONDO output from cycle `ac9a75b13c61`: pair, side, zone `[0.1444, 0.14475]`, stop `0.022`, targets `[0.1413, 0.1392]`, confidence `0.68`, and the rationale text all come back. Already-quoted JSON is unchanged. The 08:21 review was not replayed and no order was sent.
+
+**Verify / operate:**
+- `.\venv\Scripts\python.exe -m pytest tests\desk\test_orchestrator.py tests\desk\test_report.py -q` -> 90 passed.
+- The next scheduled desk cycle loads this in a fresh process. No Freqtrade bot restart.
+
+**Files:** `desk/orchestrator.py`, `tests/desk/test_orchestrator.py`, `FT-OPERATIONS.md`, `FT-OPERATIONS.html`
+
+## 2026-12-28 - Technician JSON errors now show on the desk journal
+
+**Project:** `freqtrade`
+**When:** 2026-12-28 08:27 PST
+**Summary:** The 08:21 PST cycle's last asset, ONDO short, never appeared on the Desk journal tab. The technician returned a setup whose `rationale` was not a quoted string, the review stopped with no order, and the dashboard dropped the card because an error-only review has no parsed setup.
+
+**Details:**
+- Journal cycle `ac9a75b13c61` at 2026-12-28 16:21:31Z (08:21 PST), parent cycle `c300d3804548` (`reviewed` 6, `agreed` 0, `submitted` 0). The technician output was otherwise a valid short (`entry_zone` [0.1444, 0.14475], stop 2.2%, targets 0.1413 and 0.1392) but `rationale` started as bare text. The parser error is `Expecting value: line 9 column 16`. The desk logged `technician/error` and did not fade or submit. That fail-closed stop is correct.
+- `desk/report.py` kept a review only when it had a technician, backtest, sentiment, committee, close, or skip reason. An error row sets none of those, so the card vanished. Error reviews are now kept, and the error row's pair and side are copied onto the card. The brief reads `ONDO/USDC:USDC SHORT` and `Decision: ERROR at the technician stage`.
+
+**Verify / operate:**
+- `.\venv\Scripts\python.exe -m pytest tests\desk\test_report.py -q` -> 20 passed.
+- Refresh the dashboard on port 8510. The top Desk journal card should be the ONDO short error. No bot restart.
+
+**Files:** `desk/report.py`, `tests/desk/test_report.py`, `FT-OPERATIONS.md`, `FT-OPERATIONS.html`
+
+## 2026-12-27 - Handoff zip refreshed with the newest-closed-trades fix
+
+**Project:** `freqtrade`
+**When:** 2026-12-27 16:01 PST
+**Summary:** Rebuilt `C:\Users\c_sia\Documents\GitHub\desk-handoff-2026-12-13.zip` in place from the current tree so it includes the closed-trades table fix (newest closes, trade id, stale-client fallback) that is on `origin/develop` as `a7c04231c`.
+
+**Details:**
+- Same `desk-handoff/` layout, 71 entries, zip test passed. No secrets, journal, or trade database.
+- Refreshed files include `dashboard.py`, `desk/dashboard_view.py`, `desk/orchestrator.py`, `tests/desk/test_dashboard_view.py`, `tests/desk/test_orchestrator.py`, `FT-OPERATIONS.md`, `FT-OPERATIONS.html`, and `CHANGELOG.md`.
+
+**Verify / operate:**
+- Open the zip and confirm `desk-handoff/dashboard.py` contains `_recent_closed`.
+
+**Files:** `CHANGELOG.md`, `C:\Users\c_sia\Documents\GitHub\desk-handoff-2026-12-13.zip`
+
 ## 2026-12-27 - Closed-trades table was keeping the oldest 50
 
 **Project:** `freqtrade`

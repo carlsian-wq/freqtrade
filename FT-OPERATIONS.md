@@ -156,7 +156,7 @@ $env:DESK_TRIGGER_ENABLED = "1"
 .\venv\Scripts\python.exe -m desk backtest --setup user_data\desk\setup.json --basket 6
 
 # Full review: snapshot freshness -> technician -> book pre-check -> entry-zone
-# guard -> backtester -> sentiment -> committee
+# guard -> backtester -> sentiment -> committee -> pre-execute live guard -> execute
 # (drops before the technician when that pair is already open, so a second
 # order cannot be merged into the live trade; drops when the 1m snapshot is
 # stale/missing after one per-pair refresh, when the entry zone is invalid, or
@@ -185,7 +185,13 @@ guard caps the plan leverage at the pair's Hyperliquid exchange maximum
 risk use the capped leverage and the journal risk row records
 `requested_leverage` and `exchange_max_leverage`. If that maximum cannot be
 resolved (API down, no cached cap), the plan is rejected instead of falling
-back to 5x.
+back to 5x. Immediately before `forceenter`, `execute()` re-reads a fresh 1m
+snapshot (one per-pair refresh if stale/missing) and, for a cycle setup,
+rechecks the entry zone and first-target R against the live mark. A stale
+snapshot, invalid zone, mark outside the zone by more than
+`DESK_MAX_ENTRY_ZONE_DRIFT`, or first target under 1R blocks the order and
+writes a `risk/blocked` row with `guard_status`, `check: before_execute`, and
+the live mark/age.
 
 The decision journal stays at `user_data\desk\journal.jsonl`. When it passes
 2,500 lines, the next completed cycle archives every finished prior Pacific
@@ -196,7 +202,9 @@ change (`--reason rules`) also archives older-version rows, including rows
 from today. Rotation refuses a live `cycle.lock`, never splits a JSONL line
 or a cycle, verifies line counts and SHA-256, and keeps a one-time
 `journal.pre-rotation.bak` in the archive directory. New rows record
-`rules_version` (current generation is v5, the 2026-12-27 deterministic entry
+`rules_version` (current generation is v6, the 2026-12-28 pre-execute entry
+guard: fresh 1m snapshot, zone drift and first-target R rechecked immediately
+before `forceenter`; v5 was the 2026-12-27 deterministic review-time entry
 guard: fresh 1m snapshot or reject, mark within/near the planned entry zone,
 and mark + snapshot age in the committee prompt and `trade_context`; v4 was
 the 2026-12-27 backtest PF/Sharpe + Monte Carlo/walk-forward gate, paginated
@@ -225,11 +233,28 @@ the payload. Passing setups carry `market` (`mark`, `archive_age_min`,
 the committee journal payload, and `trade_context` (top-level fields and the
 review result). `cycle/start` records both guard knobs.
 
+Immediately before `forceenter` (after the risk guard, cooldown, already-open
+and submission checks), `execute()` runs the same check against a fresh 1m
+snapshot for the coin about to trade: stale/missing is refreshed once and then
+blocks as `stale_snapshot`; a cycle also passes the setup's `entry_zone` and
+`targets`, so the live mark must stay within `DESK_MAX_ENTRY_ZONE_DRIFT` of the
+zone and the first target must still pay at least 1R from that mark. A block
+writes `risk/blocked` with `guard_status` (`stale_snapshot`,
+`entry_zone_invalid`, `mark_outside_entry_zone` or `target_too_close`),
+`check: before_execute`, and live market fields, and the Desk journal card
+shows `Execution: BLOCKED - <reason>`. A passing execution records the live
+`market`, and `trade_context` prefers it over the older review snapshot. This
+closes the gap where a long multi-coin cycle lets the reviewed snapshot age or
+price leave the zone before committee returns (STRK #58). Only coins actually
+about to execute run this check, so its cost does not grow with cycle length.
+
 `cycle` flags: `--pairs`, `--watchlist`, `--watchlist-file`, `--refresh`
 (pull fresh candles first), `--submit` (send agreed setups through the risk
 guard), `--max-candidates` (default 6), `--json`. Without `--submit` it only
 proposes. `--submit` needs `force_entry_enable: true` in the bot config (it is
-set now; restart the bot after changing it). A cycle holds
+set now; restart the bot after changing it). Each agreed setup also passes the
+pre-execute entry guard immediately before `forceenter` (fresh 1m snapshot,
+zone drift, target R). A cycle holds
 `user_data\desk\cycle.lock` for its whole run: a second `desk cycle` started
 meanwhile exits at once with a `skipped` journal entry (a lock older than 90
 minutes counts as a crashed run and is replaced). The lock records the
@@ -327,10 +352,11 @@ equity drops that far below the day baseline), `DESK_MAX_OPEN_R` (default 8)
 and `DESK_MAX_CORRELATED_R` (default 4) for the residual-R portfolio caps,
 `DESK_LOSS_COOLDOWN_MINUTES` (default 60: no re-entry on the same pair+side
 after a losing close), `DESK_MAX_SNAPSHOT_AGE_MIN` (default 10: max age in
-minutes of the 1m snapshot used for a review before refreshing that pair once
-and rejecting if still stale), `DESK_MAX_ENTRY_ZONE_DRIFT` (default 0.005:
-max fraction the mark may sit outside the planned entry zone before the
-review is dropped), `DESK_ARCHIVE_HORIZON_MINUTES` (default 30: second
+minutes of the 1m snapshot used for a review or pre-execute check before
+refreshing that pair once and rejecting if still stale),
+`DESK_MAX_ENTRY_ZONE_DRIFT` (default 0.005: max fraction the mark may sit
+outside the planned entry zone before the review is dropped or the pre-execute
+check blocks the order), `DESK_ARCHIVE_HORIZON_MINUTES` (default 30: second
 1m-archive refresh after a desk close) and `DESK_ARCHIVE_SETTLE_SEC`
 (default 75: wait past the close so the exit minute is final before that refresh).
 
@@ -601,7 +627,14 @@ It reads the bot REST API plus the last 500 rows of
 `user_data\desk\journal.jsonl` (falling back into
 `user_data\desk\archive\` when the active file is shorter). A faded setup's
 card shows the side the desk trades, not the technician's original side, and
-a submit or cooldown block from the execution step stays on that same card.
+a submit, pre-execute guard block, or cooldown block from the execution step
+stays on that same card.
+A technician reply that is not valid JSON is repaired once before it is
+rejected: a missing comma, a missing `}` between objects, or an unquoted
+string value such as `"rationale": Regime is trend_down ...` (the 2026-12-28
+ONDO short). The repaired text still has to decode to an object. A reply
+that still is not an object is fail-closed (no fade, no order) and gets a
+Desk journal card: `ERROR at the technician stage` plus the parse error.
 It auto-refreshes
 every 30 seconds and shows times in Pacific. The Open trades table keeps the
 fixed column order `pair`, `direction`, `leverage`, `stake`, `entry`, `current`,

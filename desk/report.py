@@ -217,6 +217,10 @@ def latest_cycle(entries: list[dict]) -> dict:
                 review["decision"] = "error"
                 review["stage"] = "technician"
                 review["error"] = str(payload.get("error") or "")[:300]
+                if entry.get("pair"):
+                    review["pair"] = entry.get("pair")
+                if entry.get("side"):
+                    review["side"] = entry.get("side")
         elif stage == "fade" and entry.get("status") == "applied":
             # The headline must be the side the desk trades, not the technician's.
             faded = payload.get("faded_setup")
@@ -310,7 +314,9 @@ def cycle_reviews(entries: list[dict], limit: int = 10) -> list[dict]:
     reviews: list[dict] = []
     for cycle_id in reversed(order):
         review = latest_cycle(by_cycle[cycle_id])
-        if any(
+        # An errored technician has no parsed setup, so the card used to
+        # vanish. Keep it: the operator still needs to see why that pair stopped.
+        if review.get("decision") == "error" or any(
             key in review
             for key in ("technician", "backtest", "sentiment", "committee", "closed", "skip_reason")
         ):

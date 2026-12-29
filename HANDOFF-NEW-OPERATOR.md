@@ -49,8 +49,10 @@ the zone within 0.5% drift, side-slot cap, stop under 0.25 ATR, first target
 under 1R, mark already through the stop) -> **backtester** (deterministic
 Freqtrade backtest) -> **sentiment** (news/social score over headlines the
 desk pre-fetches) -> **committee** (agree or veto; prompt carries the mark,
-snapshot age, zone and drift) -> risk guard -> **execute** (submits through
-the Freqtrade REST API; deterministic and never retried). The technician's
+snapshot age, zone and drift) -> risk guard -> pre-execute guard (fresh 1m
+snapshot, zone drift and first-target R rechecked immediately before
+`forceenter`) -> **execute** (submits through the Freqtrade REST API;
+deterministic and never retried). The technician's
 setup is faded (side mirrored) when `DESK_FADE_SETUPS` is on, which is the
 default. The risk guard caps plan leverage at the pair's Hyperliquid exchange
 maximum before sizing (and rejects the plan if that cap cannot be resolved).
@@ -374,10 +376,12 @@ history. A row with no `rules_version` is v1; v2 rows are the 2026-12-23
 18:58:57 PST BE-lock restart through 2026-12-25, v3 rows are the 2026-12-25
 through 2026-12-27 fade skip, full-candle signal flip delay and exchange
 leverage cap, v4 rows are the 2026-12-27 backtest PF/Sharpe + Monte Carlo/
-walk-forward gate, paginated funding history and scout JSON repair, and new
-rows are v5 (deterministic entry guard: fresh 1m snapshot or reject, mark
-inside/near the entry zone, mark + snapshot age in the committee prompt and
-`trade_context`).
+walk-forward gate, paginated funding history and scout JSON repair, v5 rows
+are the 2026-12-27 review-time deterministic entry guard (fresh 1m snapshot
+or reject, mark inside/near the entry zone, mark + snapshot age in the
+committee prompt and `trade_context`), and new rows are v6 (2026-12-28
+pre-execute entry guard: fresh 1m snapshot, zone drift and first-target R
+rechecked immediately before `forceenter`).
 
 ---
 
