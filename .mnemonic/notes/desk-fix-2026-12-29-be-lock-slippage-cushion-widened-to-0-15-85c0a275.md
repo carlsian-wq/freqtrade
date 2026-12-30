@@ -10,7 +10,7 @@ tags:
   - handoff
 lifecycle: permanent
 createdAt: '2026-12-30T04:29:07.686Z'
-updatedAt: '2026-12-30T04:29:09.942Z'
+updatedAt: '2026-12-30T04:29:36.913Z'
 role: decision
 alwaysLoad: false
 project: github-com-carlsian-wq-freqtrade
@@ -48,4 +48,4 @@ Following the HYPE #60 review, `be_slippage_buffer` in `user_data/strategies/Des
 - Docs updated: `CHANGELOG.md` (2026-12-29 20:28 PST entry), `FT-OPERATIONS.md` + regenerated `FT-OPERATIONS.html`, `STARTUP.md`, `HANDOFF-NEW-OPERATOR.md`, `.opencode/skills/desk-trade-analysis/SKILL.md`.
 - Rebuilt `C:\Users\c_sia\Documents\GitHub\desk-handoff-2026-12-13.zip` in place: 71 entries, 266,405 bytes, testzip OK, every entry matches the working tree; 10 changed entries (strategy, journal code/tests, docs, skill). No secrets, journal, archive, or trade DB.
 - Commit `0e1fbf433` on develop: "desk: widen BE lock slippage cushion to 0.15% (journal v7)" (9 tracked files; DeskStrategy.py, journal and epoch cards are gitignored local files included in the zip).
-- The running freqtrade bot on port 8080 was NOT restarted; restart `.envScriptsreqtrade.exe trade -c user_dataconfig.json --strategy DeskStrategy` to load the 0.15% buffer before the next BE lock arms.
+- The running freqtrade bot on port 8080 was NOT restarted; restart `.\venv\Scripts\freqtrade.exe trade -c user_data\config.json --strategy DeskStrategy` to load the 0.15% buffer before the next BE lock arms.
