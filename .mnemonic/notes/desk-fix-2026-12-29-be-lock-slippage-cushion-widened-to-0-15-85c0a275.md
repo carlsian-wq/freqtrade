@@ -10,7 +10,7 @@ tags:
   - handoff
 lifecycle: permanent
 createdAt: '2026-12-30T04:29:07.686Z'
-updatedAt: '2026-12-30T04:29:36.913Z'
+updatedAt: '2026-12-30T14:20:52.169Z'
 role: decision
 alwaysLoad: false
 project: github-com-carlsian-wq-freqtrade
@@ -23,6 +23,8 @@ relatedTo:
   - id: desk-journal-archives-by-pacific-day-and-rules-version-v2-f3637176
     type: related-to
   - id: desk-fix-2026-12-23-be-lock-slippage-cushion-and-trail-armed-547fdc49
+    type: related-to
+  - id: trade-review-2026-12-30-trades-61-64-closed-overnight-v7-1-7-93fd8bb3
     type: related-to
 memoryVersion: 1
 ---
