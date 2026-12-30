@@ -13,7 +13,7 @@ tags:
   - rules-v6
 lifecycle: permanent
 createdAt: '2026-12-30T04:05:56.474Z'
-updatedAt: '2026-12-30T04:05:57.770Z'
+updatedAt: '2026-12-30T04:05:58.329Z'
 role: review
 alwaysLoad: false
 project: github-com-carlsian-wq-freqtrade
@@ -22,6 +22,8 @@ relatedTo:
   - id: trade-review-2026-12-29-dym-long-59-0-1869-usdc-desk-stale-k-2f7258d6
     type: related-to
   - id: trade-review-2026-12-28-ena-long-56-0-505-usdc-on-fee-be-loc-b8009842
+    type: related-to
+  - id: trade-review-2026-12-26-09-03-pst-strk-long-43-be-lock-gappe-36fc97d4
     type: related-to
 memoryVersion: 1
 ---
