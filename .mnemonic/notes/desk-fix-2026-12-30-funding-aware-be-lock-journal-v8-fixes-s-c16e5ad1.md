@@ -13,11 +13,14 @@ tags:
   - trade-review
 lifecycle: permanent
 createdAt: '2026-12-30T22:51:32.135Z'
-updatedAt: '2026-12-30T22:51:32.135Z'
+updatedAt: '2026-12-30T22:51:38.934Z'
 role: decision
 alwaysLoad: false
 project: github-com-carlsian-wq-freqtrade
 projectName: freqtrade
+relatedTo:
+  - id: desk-fix-2026-12-29-be-lock-slippage-cushion-widened-to-0-15-85c0a275
+    type: follows
 memoryVersion: 1
 ---
 # Desk fix 2026-12-30: funding-aware BE lock (journal v8), engine restarted
