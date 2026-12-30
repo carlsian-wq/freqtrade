@@ -11,7 +11,7 @@ tags:
   - be-lock
 lifecycle: permanent
 createdAt: '2026-12-30T14:20:51.014Z'
-updatedAt: '2026-12-30T14:20:52.169Z'
+updatedAt: '2026-12-30T14:20:52.759Z'
 role: review
 alwaysLoad: false
 project: github-com-carlsian-wq-freqtrade
@@ -20,6 +20,8 @@ relatedTo:
   - id: trade-review-2026-12-29-hype-long-60-0-1666-usdc-be-lock-sto-3b519896
     type: follows
   - id: desk-fix-2026-12-29-be-lock-slippage-cushion-widened-to-0-15-85c0a275
+    type: related-to
+  - id: desk-pre-execute-entry-guard-v6-closes-strk-58-stale-snapsho-c2bb7e24
     type: related-to
 memoryVersion: 1
 ---
