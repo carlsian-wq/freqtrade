@@ -7,7 +7,7 @@ tags:
   - archive
 lifecycle: permanent
 createdAt: '2026-12-24T04:22:37.037Z'
-updatedAt: '2026-12-27T15:22:18.051Z'
+updatedAt: '2026-12-30T04:29:09.370Z'
 role: decision
 alwaysLoad: false
 project: github-com-carlsian-wq-freqtrade
@@ -24,6 +24,8 @@ relatedTo:
   - id: trade-review-2026-12-27-kaito-long-50-0-1377-usdc-be-lock-ex-e84666cb
     type: related-to
   - id: desk-deterministic-entry-guard-fresh-1m-snapshot-and-entry-z-eb5c7436
+    type: related-to
+  - id: desk-fix-2026-12-29-be-lock-slippage-cushion-widened-to-0-15-85c0a275
     type: related-to
 memoryVersion: 1
 ---

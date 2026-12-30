@@ -10,7 +10,7 @@ tags:
   - handoff
 lifecycle: permanent
 createdAt: '2026-12-30T04:29:07.686Z'
-updatedAt: '2026-12-30T04:29:08.826Z'
+updatedAt: '2026-12-30T04:29:09.370Z'
 role: decision
 alwaysLoad: false
 project: github-com-carlsian-wq-freqtrade
@@ -19,6 +19,8 @@ relatedTo:
   - id: trade-review-2026-12-29-hype-long-60-0-1666-usdc-be-lock-sto-3b519896
     type: follows
   - id: desk-pre-execute-entry-guard-v6-closes-strk-58-stale-snapsho-c2bb7e24
+    type: related-to
+  - id: desk-journal-archives-by-pacific-day-and-rules-version-v2-f3637176
     type: related-to
 memoryVersion: 1
 ---
