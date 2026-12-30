@@ -13,11 +13,14 @@ tags:
   - rules-v6
 lifecycle: permanent
 createdAt: '2026-12-30T04:05:56.474Z'
-updatedAt: '2026-12-30T04:05:56.474Z'
+updatedAt: '2026-12-30T04:05:57.180Z'
 role: review
 alwaysLoad: false
 project: github-com-carlsian-wq-freqtrade
 projectName: freqtrade
+relatedTo:
+  - id: trade-review-2026-12-29-dym-long-59-0-1869-usdc-desk-stale-k-2f7258d6
+    type: related-to
 memoryVersion: 1
 ---
 Trade #60 HYPE/USDC:USDC long closed 2026-12-30 03:53:57 UTC (2026-12-29 19:53 PST). Dry run, rules v6, entry cycle 2403ff7e31c9 (fd=1). Net -0.16661331 USDC (-0.0224R net, +0.0661R gross, -0.0673% margin, -0.0224% notional, -0.0017% day-start equity 9900.07093407). Exit_reason trailing_stop_loss came from the fee-BE lock; knobs followed, no logic bug. The loss is stop-market slippage through the BE lock exceeding its 0.05% cushion.
