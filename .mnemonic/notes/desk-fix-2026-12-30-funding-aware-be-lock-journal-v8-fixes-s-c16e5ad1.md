@@ -13,7 +13,7 @@ tags:
   - trade-review
 lifecycle: permanent
 createdAt: '2026-12-30T22:51:32.135Z'
-updatedAt: '2026-12-30T22:51:39.480Z'
+updatedAt: '2026-12-30T23:07:01.817Z'
 role: decision
 alwaysLoad: false
 project: github-com-carlsian-wq-freqtrade
@@ -49,9 +49,11 @@ memoryVersion: 1
 - `journal check --include-archive` OK: 8,614 lines total (v1 3,253; v2 1,244; v3 1,514; v4 25; v5 1,109; v6 846; v7 623).
 - Epoch 001 v7 card archived to `user_data/desk/epochs/archive/epoch-001-v7.md` (status ARCHIVED). Active `user_data/desk/epochs/epoch-001.md` is **Epoch 001 v8**, opened 2026-12-30 PST with reset count n=0 and the same fixed PF/expectancy thresholds.
 - v7 sample baseline (trades #61-#67, n=7): net **-6.05 USDC**, **PF 0.620**, win rate 57.1% (4/7), avg net R **-0.079R**, max drawdown **1.394R**. UNI #68 opened under v7 and was still open at rotation; excluded from v8 count.
-- Tests: added SUPER #65 short regression, long funding-cost, funding-rebate-ignored, and funding-capped-inside-0.5R tests in `tests/desk/test_strategy.py`; updated v8 expectations and rotation test in `tests/desk/test_journal.py`. `pytest tests/desk -q` -> **288 passed**.
+- Tests: added SUPER #65 short regression, long funding-cost, funding-rebate-ignored, and funding-capped-inside-0.5R tests in `tests/desk/test_strategy.py`; updated v8 expectations and rotation test in `tests/desk/test_journal.py`. `pytest tests/desk -q` -> **288 passed** initially, then **290 passed** after the follow-up tests below.
 - Docs updated: `STARTUP.md`, `FT-OPERATIONS.md`, `FT-OPERATIONS.html`, `HANDOFF-NEW-OPERATOR.md`, `.opencode/skills/desk-trade-analysis/SKILL.md`, and `CHANGELOG.md` (2026-12-30 14:44 PST entry).
 - Rebuilt `C:\Users\c_sia\Documents\GitHub\desk-handoff-2026-12-13.zip` in place: 71 entries, `desk-handoff/` layout, all entries verified against working tree, `testzip()` clean.
+
+- Follow-up 2026-12-30 15:06 PST: a parallel desk recommended keeping the stop tightening as funding builds (never past 0.5R from entry) and saving funding paid on every breakeven stop record. Both properties were already in v8; added regression tests `test_be_lock_tightens_as_funding_builds_and_caps_at_half_r` and `test_be_lock_event_records_funding_paid_and_tighter_stop` (290 passed), clarified docs, and rebuilt the handoff zip (sha256 `42c21b6236e41548409d914a226fd25306828f6af6d06d5ceae0a745498598b8`). UNI #68 armed its v8 `be_lock` at 22:58:06 UTC with `stop: 4.93782072`, `prev_stop: 5.09175639`, `event: "be_lock"`, `funding_fees: 0.0`.
 
 ## Engine state / operating notes
 
