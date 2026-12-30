@@ -11,11 +11,14 @@ tags:
   - be-lock
 lifecycle: permanent
 createdAt: '2026-12-30T14:20:51.014Z'
-updatedAt: '2026-12-30T14:20:51.014Z'
+updatedAt: '2026-12-30T14:20:51.606Z'
 role: review
 alwaysLoad: false
 project: github-com-carlsian-wq-freqtrade
 projectName: freqtrade
+relatedTo:
+  - id: trade-review-2026-12-29-hype-long-60-0-1666-usdc-be-lock-sto-3b519896
+    type: follows
 memoryVersion: 1
 ---
 # Trade review 2026-12-30: trades #61-64 closed overnight (first v7 / Epoch 001 v7 sample)
