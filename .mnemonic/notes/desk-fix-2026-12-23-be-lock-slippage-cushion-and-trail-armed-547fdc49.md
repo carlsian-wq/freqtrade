@@ -13,7 +13,7 @@ tags:
   - fix
 lifecycle: permanent
 createdAt: '2026-12-24T02:30:51.345Z'
-updatedAt: '2026-12-27T14:32:58.136Z'
+updatedAt: '2026-12-30T04:05:58.922Z'
 role: reference
 alwaysLoad: false
 project: github-com-carlsian-wq-freqtrade
@@ -24,6 +24,8 @@ relatedTo:
   - id: trade-review-2026-12-23-pst-wld-short-16-0-577r-trail-armed--8cfcb209
     type: related-to
   - id: desk-fixes-2026-12-27-backtest-guardrail-funding-pagination--13c6d541
+    type: related-to
+  - id: trade-review-2026-12-29-hype-long-60-0-1666-usdc-be-lock-sto-3b519896
     type: related-to
 memoryVersion: 1
 ---
