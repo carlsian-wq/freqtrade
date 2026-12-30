@@ -12,11 +12,14 @@ tags:
   - epoch-001
 lifecycle: permanent
 createdAt: '2026-12-30T16:27:31.026Z'
-updatedAt: '2026-12-30T16:27:31.026Z'
+updatedAt: '2026-12-30T16:27:31.616Z'
 role: review
 alwaysLoad: false
 project: github-com-carlsian-wq-freqtrade
 projectName: freqtrade
+relatedTo:
+  - id: trade-review-2026-12-30-trades-61-64-closed-overnight-v7-1-7-93fd8bb3
+    type: follows
 memoryVersion: 1
 ---
 # Trade review 2026-12-30: XPL short #66 +23.22 USDC, trail armed at 0.7R and locked the win
