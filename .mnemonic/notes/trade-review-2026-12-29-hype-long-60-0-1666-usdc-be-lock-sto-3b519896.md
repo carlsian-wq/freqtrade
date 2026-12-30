@@ -13,7 +13,7 @@ tags:
   - rules-v6
 lifecycle: permanent
 createdAt: '2026-12-30T04:05:56.474Z'
-updatedAt: '2026-12-30T04:05:58.922Z'
+updatedAt: '2026-12-30T16:31:31.872Z'
 role: review
 alwaysLoad: false
 project: github-com-carlsian-wq-freqtrade
@@ -26,6 +26,8 @@ relatedTo:
   - id: trade-review-2026-12-26-09-03-pst-strk-long-43-be-lock-gappe-36fc97d4
     type: related-to
   - id: desk-fix-2026-12-23-be-lock-slippage-cushion-and-trail-armed-547fdc49
+    type: related-to
+  - id: standing-watch-stop-market-fill-overshoot-on-desk-exits-tigh-09b658a7
     type: related-to
 memoryVersion: 1
 ---
