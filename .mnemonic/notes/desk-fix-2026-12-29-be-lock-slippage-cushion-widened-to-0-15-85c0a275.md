@@ -10,11 +10,14 @@ tags:
   - handoff
 lifecycle: permanent
 createdAt: '2026-12-30T04:29:07.686Z'
-updatedAt: '2026-12-30T04:29:07.686Z'
+updatedAt: '2026-12-30T04:29:08.267Z'
 role: decision
 alwaysLoad: false
 project: github-com-carlsian-wq-freqtrade
 projectName: freqtrade
+relatedTo:
+  - id: trade-review-2026-12-29-hype-long-60-0-1666-usdc-be-lock-sto-3b519896
+    type: follows
 memoryVersion: 1
 ---
 # Desk fix 2026-12-29: BE lock slippage cushion 0.15%, journal v7, Epoch 001 v7
