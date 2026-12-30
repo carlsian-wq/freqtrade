@@ -9,7 +9,7 @@ tags:
   - handoff
 lifecycle: permanent
 createdAt: '2026-12-29T02:42:45.864Z'
-updatedAt: '2026-12-29T13:45:54.289Z'
+updatedAt: '2026-12-30T04:29:08.826Z'
 role: decision
 alwaysLoad: false
 project: github-com-carlsian-wq-freqtrade
@@ -22,6 +22,8 @@ relatedTo:
   - id: trade-review-2026-12-28-ltc-long-57-5-715-usdc-trail-exit-kn-d2a956f8
     type: related-to
   - id: trade-review-2026-12-29-dym-long-59-0-1869-usdc-desk-stale-k-2f7258d6
+    type: related-to
+  - id: desk-fix-2026-12-29-be-lock-slippage-cushion-widened-to-0-15-85c0a275
     type: related-to
 memoryVersion: 1
 ---
