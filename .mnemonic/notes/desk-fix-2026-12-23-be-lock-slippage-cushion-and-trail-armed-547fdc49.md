@@ -13,7 +13,7 @@ tags:
   - fix
 lifecycle: permanent
 createdAt: '2026-12-24T02:30:51.345Z'
-updatedAt: '2026-12-30T04:05:58.922Z'
+updatedAt: '2026-12-30T04:29:09.942Z'
 role: reference
 alwaysLoad: false
 project: github-com-carlsian-wq-freqtrade
@@ -26,6 +26,8 @@ relatedTo:
   - id: desk-fixes-2026-12-27-backtest-guardrail-funding-pagination--13c6d541
     type: related-to
   - id: trade-review-2026-12-29-hype-long-60-0-1666-usdc-be-lock-sto-3b519896
+    type: related-to
+  - id: desk-fix-2026-12-29-be-lock-slippage-cushion-widened-to-0-15-85c0a275
     type: related-to
 memoryVersion: 1
 ---
