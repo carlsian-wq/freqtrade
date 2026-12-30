@@ -13,11 +13,14 @@ tags:
   - rules-v5
 lifecycle: permanent
 createdAt: '2026-12-28T21:03:17.583Z'
-updatedAt: '2026-12-28T21:03:17.583Z'
+updatedAt: '2026-12-30T04:05:57.770Z'
 role: review
 alwaysLoad: false
 project: github-com-carlsian-wq-freqtrade
 projectName: freqtrade
+relatedTo:
+  - id: trade-review-2026-12-29-hype-long-60-0-1666-usdc-be-lock-sto-3b519896
+    type: related-to
 memoryVersion: 1
 ---
 Trade #56 ENA/USDC:USDC long closed at 2026-12-28 20:53:28 UTC (12:53 PST). Dry run, rules v5, cycle d9a2ef985ac0, fd=1. Net +0.505 USDC (+0.204% on margin). Followed the v5 knobs; the exit_reason label is wrong.
