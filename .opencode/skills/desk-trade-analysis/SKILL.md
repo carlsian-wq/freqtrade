@@ -30,7 +30,10 @@ operator request authorizes a change.
    the 2026-12-28 pre-execute entry guard (the same freshness, zone-drift and
    first-target-R checks rerun immediately before `forceenter`; a block is
    `risk/blocked` with `guard_status`, `check: before_execute` and live
-   market fields, and `trade_context` records the live pre-execute mark).
+   market fields, and `trade_context` records the live pre-execute mark);
+   v7 is the 2026-12-29 BE-lock slippage cushion widened from 0.05% to 0.15%
+   (the 0.5R lock is `entry * (1 +/- (0.09% fee + 0.15% cushion))`; Epoch 001
+   v7 started 2026-12-29 with the count reset after this knob change).
    Fields:
    `cycle/start` (knobs in force), `scan`, `technician`, `fade/applied`,
    `skipped` (guard reason: `stale_snapshot`, `entry_zone_invalid`,
@@ -83,7 +86,8 @@ long vs short split, and an exit-reason table (`stop_loss`, `exit_signal`,
 `desk_tp_7R`, `desk_stale`, `desk_max_hold`, `desk_signal_flip`,
 `desk_ltf_reversion`, `desk_max_loss`, `force_exit`) with count, net, peak R and
 hold time. Split the window at every strategy/config change (epoch record) -
-do not mix eras.
+do not mix eras. The active card is `user_data/desk/epochs/epoch-001.md`;
+superseded cards are under `user_data/desk/epochs/archive/`.
 
 ## Questions per trade
 
@@ -98,8 +102,9 @@ do not mix eras.
   zone drift and first-target R immediately before `forceenter`, so a post-v6
   fill far from the zone points to slippage, not an aged review snapshot).
 - Which exit fired, and were its preconditions met? BE lock only after peak
-  >= 0.5R; trail only after peak >= 0.7R and never looser than the prior
-  stop; TP only at R >= 7.0; stale only >= 90 min with peak < 0.25R;
+  >= 0.5R (the lock is `entry * (1 +/- (0.09% fee + cushion))`: 0.15% cushion
+  on v7+, 0.05% on v2-v6); trail only after peak >= 0.7R and never looser
+  than the prior stop; TP only at R >= 7.0; stale only >= 90 min with peak < 0.25R;
   max-hold only >= 48h with peak < 0.5R; scale-out only at R >= 1.0, once;
   signal flip only on a completed post-entry 5m candle and never for a faded
   `fd=1` trade.

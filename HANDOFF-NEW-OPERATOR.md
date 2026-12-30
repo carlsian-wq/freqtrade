@@ -379,9 +379,11 @@ leverage cap, v4 rows are the 2026-12-27 backtest PF/Sharpe + Monte Carlo/
 walk-forward gate, paginated funding history and scout JSON repair, v5 rows
 are the 2026-12-27 review-time deterministic entry guard (fresh 1m snapshot
 or reject, mark inside/near the entry zone, mark + snapshot age in the
-committee prompt and `trade_context`), and new rows are v6 (2026-12-28
-pre-execute entry guard: fresh 1m snapshot, zone drift and first-target R
-rechecked immediately before `forceenter`).
+committee prompt and `trade_context`), v6 rows are the 2026-12-28 pre-execute
+entry guard (fresh 1m snapshot, zone drift and first-target R rechecked
+immediately before `forceenter`), and new rows are v7 (2026-12-29 BE-lock
+slippage cushion widened from 0.05% to 0.15% after HYPE #60; the Epoch 001 v7
+card reset the count).
 
 ---
 

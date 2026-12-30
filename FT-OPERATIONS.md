@@ -202,7 +202,9 @@ change (`--reason rules`) also archives older-version rows, including rows
 from today. Rotation refuses a live `cycle.lock`, never splits a JSONL line
 or a cycle, verifies line counts and SHA-256, and keeps a one-time
 `journal.pre-rotation.bak` in the archive directory. New rows record
-`rules_version` (current generation is v6, the 2026-12-28 pre-execute entry
+`rules_version` (current generation is v7, the 2026-12-29 BE-lock slippage
+cushion widened from 0.05% to 0.15% after HYPE #60: the 0.5R lock uses
+round-trip fees 0.09% + 0.15% cushion; v6 was the 2026-12-28 pre-execute entry
 guard: fresh 1m snapshot, zone drift and first-target R rechecked immediately
 before `forceenter`; v5 was the 2026-12-27 deterministic review-time entry
 guard: fresh 1m snapshot or reject, mark within/near the planned entry zone,
@@ -213,7 +215,10 @@ fade skip + full-candle signal flip delay and per-pair exchange maximum
 leverage cap; v2 started at the 2026-12-23 18:58:57 PST BE-lock restart); a
 row with no version counts as v1. `journal rotate --dry-run`
 prints the plan without writing. `journal check --include-archive` validates
-the active file plus archive sequence and date continuity.
+the active file plus archive sequence and date continuity. The active epoch
+card is `user_data\desk\epochs\epoch-001.md` (Epoch 001 v7, opened 2026-12-29
+PST with the count reset after the BE-lock knob change); superseded cards are
+archived under `user_data\desk\epochs\archive\`.
 
 Entry guard (`desk/orchestrator.py`, defaults in `desk/config.py`): before the
 technician and again after the technician/fade/slot checks, the review reads

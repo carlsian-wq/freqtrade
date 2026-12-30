@@ -1,5 +1,29 @@
 # Changelog
 
+## 2026-12-29 - BE lock slippage cushion widened to 0.15%, journal v7 and Epoch 001 v7
+
+**Project:** `freqtrade`
+**When:** 2026-12-29 20:28 PST
+**Summary:** Following the HYPE #60 review, widened `DeskStrategy.be_slippage_buffer` from 0.05% (`0.0005`) to 0.15% (`0.0015`), bumped journal rules to v7, archived all 846 v6 journal rows into `journal_0006_v6_20261228-20261229.jsonl`, archived the Epoch 001 v6 card, opened Epoch 001 v7 with a reset count, and rebuilt the handoff zip.
+
+**Details:**
+- HYPE #60 (v6, cycle `2403ff7e31c9`, fd=1) armed its 0.5R BE lock at 65.1050196 (entry 65.014 x 1.0014 = 0.09% fees + 0.05% cushion) and the stop-market exit filled 65.057, 0.0738% through the lock, for net -0.1666 USDC. The 0.15% cushion makes the v7 lock `entry * (1 +/- 0.0024)` (0.09% fees + 0.15% cushion), so the same 0.0738% overshoot stays above fee parity; the 0.5R excursion cap (`be_lock_r * stop - 1e-5`) is unchanged.
+- `desk/journal.py`: `CURRENT_RULES_VERSION = 7` with a v7 note (BE lock cushion 0.05% -> 0.15%, HYPE #60 follow-up). Tests updated for the new lock price and v7 rotation; added a HYPE #60 overshoot regression test. `pytest tests/desk -q` -> 284 passed.
+- Journal rotation at 2026-12-29 20:27 PST archived 846 v6 rows (2026-12-28..2026-12-29 Pacific) to `user_data/desk/archive/journal_0006_v6_20261228-20261229.jsonl` (1,020,423 bytes, sha256 `88538e4bad49d4b81efd84e0c5bd701790dcd7167588bc80bf8b80490d887721`); active journal is 0 lines and the next cycle writes v7 rows. `journal check --include-archive` OK: 7,991 lines total (v1 3,253; v2 1,244; v3 1,514; v4 25; v5 1,109; v6 846).
+- Epoch 001 v6 card archived to `user_data/desk/epochs/archive/epoch-001-v6.md` with status ARCHIVED; new `user_data/desk/epochs/epoch-001.md` is Epoch 001 v7 (opened 2026-12-29 PST, count reset to n=0 after the knob change, same fixed PF/expectancy thresholds; the v6 sample closed at n=59 valid round trips since 2026-12-19: net -99.73 USDC, PF 0.736, win rate 52.5%, avg net R +0.109R).
+- Docs updated: `STARTUP.md`, `FT-OPERATIONS.md` (+ regenerated `FT-OPERATIONS.html`), `HANDOFF-NEW-OPERATOR.md`, and `.opencode/skills/desk-trade-analysis/SKILL.md` (v7 version notes and BE cushion check).
+- Rebuilt `C:\Users\c_sia\Documents\GitHub\desk-handoff-2026-12-13.zip` in place (same `desk-handoff/` layout, 71 entries, every entry refreshed from the working tree, no secrets/journal/archive/trade DB) so it carries the updated strategy, journal code/tests, docs and skill.
+- The running `freqtrade.exe trade ... --strategy DeskStrategy` bot (port 8080) was not restarted by this change; restart it to load the new strategy cushion before the next BE lock arms.
+
+**Verify / operate:**
+- `.\venv\Scripts\python.exe -m pytest tests\desk -q` -> 284 passed.
+- `.\venv\Scripts\python.exe -m desk journal check --include-archive` -> OK (7,991 lines; 6 archives).
+- `.\venv\Scripts\python.exe -m desk journal rotate --reason rules --dry-run` -> "no rows older than rules version v7".
+- Restart the desk bot (`.\venv\Scripts\freqtrade.exe trade -c user_data\config.json --strategy DeskStrategy`) to load `be_slippage_buffer = 0.0015`; new v7 trades take a BE lock at `entry * (1 +/- 0.0024)`. Open `http://localhost:8510` and confirm the journal shows v7 rows; `user_data\desk\epochs\epoch-001.md` is the active card.
+- Open the handoff zip and verify all 71 entries match the working tree; zip `testzip()` passes.
+
+**Files:** `user_data\strategies\DeskStrategy.py` (gitignored), `desk/journal.py`, `tests/desk/test_strategy.py`, `tests/desk/test_journal.py`, `FT-OPERATIONS.md`, `FT-OPERATIONS.html`, `STARTUP.md`, `HANDOFF-NEW-OPERATOR.md`, `.opencode/skills/desk-trade-analysis/SKILL.md`, `CHANGELOG.md`, `user_data\desk\epochs\epoch-001.md` (gitignored), `user_data\desk\epochs\archive\epoch-001-v6.md` (gitignored), `user_data\desk\archive\journal_0006_v6_20261228-20261229.jsonl` (gitignored), `C:\Users\c_sia\Documents\GitHub\desk-handoff-2026-12-13.zip`
+
 ## 2026-12-28 - Handoff zip refreshed with the pre-execute entry guard and technician JSON repair
 
 **Project:** `freqtrade`

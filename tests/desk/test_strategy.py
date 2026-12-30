@@ -112,13 +112,23 @@ def test_leverage_capped(strategy):
 def test_breakeven_lock_at_half_r(strategy):
     trade = _trade(max_rate=101.2, min_rate=100.0)
     stop = strategy.managed_stop_price(trade, 101.2, 0.02)
-    assert stop == pytest.approx(100.0 * (1 + 0.0009 + 0.0005))
+    assert stop == pytest.approx(100.0 * (1 + 0.0009 + 0.0015))
 
 
 def test_breakeven_lock_short_with_slippage_buffer(strategy):
     trade = _trade(is_short=True, max_rate=100.0, min_rate=98.8)
     stop = strategy.managed_stop_price(trade, 98.8, 0.02)
-    assert stop == pytest.approx(100.0 * (1 - 0.0009 - 0.0005))
+    assert stop == pytest.approx(100.0 * (1 - 0.0009 - 0.0015))
+
+
+def test_be_lock_absorbs_hype_60_stop_overshoot(strategy):
+    entry = 65.014
+    trade = _trade(open_rate=entry, stop="0.01", max_rate=65.372, min_rate=64.708)
+    stop = strategy.managed_stop_price(trade, 65.351, 0.01)
+    assert stop == pytest.approx(entry * (1 + 0.0009 + 0.0015))
+    # HYPE #60 filled 0.0738% below its old 0.05% cushion stop and closed
+    # negative; the 0.15% cushion keeps the same overshoot above fee parity.
+    assert stop * (1 - 0.000738) > entry * (1 + 0.0009)
 
 
 def test_breakeven_buffer_capped_inside_half_r(strategy):
@@ -141,7 +151,7 @@ def test_be_lock_absorbs_normal_stop_slippage(strategy):
         max_rate=entry,
     )
     stop = strategy.managed_stop_price(trade, 0.024966, stop_dist)
-    assert stop == pytest.approx(entry * (1 - 0.0009 - 0.0005))
+    assert stop == pytest.approx(entry * (1 - 0.0009 - 0.0015))
     # The observed 0.038% stop-market overshoot still fills below fee parity.
     assert stop * 1.00038 < entry * (1 - 0.0009)
 
