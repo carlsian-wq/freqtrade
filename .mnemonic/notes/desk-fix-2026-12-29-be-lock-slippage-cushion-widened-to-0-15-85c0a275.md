@@ -10,7 +10,7 @@ tags:
   - handoff
 lifecycle: permanent
 createdAt: '2026-12-30T04:29:07.686Z'
-updatedAt: '2026-12-30T16:27:32.144Z'
+updatedAt: '2026-12-30T16:31:31.342Z'
 role: decision
 alwaysLoad: false
 project: github-com-carlsian-wq-freqtrade
@@ -27,6 +27,8 @@ relatedTo:
   - id: trade-review-2026-12-30-trades-61-64-closed-overnight-v7-1-7-93fd8bb3
     type: related-to
   - id: trade-review-2026-12-30-xpl-short-66-23-22-usdc-0-710r-net-t-aabd3485
+    type: related-to
+  - id: standing-watch-stop-market-fill-overshoot-on-desk-exits-tigh-09b658a7
     type: related-to
 memoryVersion: 1
 ---

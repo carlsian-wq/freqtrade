@@ -10,13 +10,15 @@ tags:
   - be-lock
 lifecycle: permanent
 createdAt: '2026-12-30T16:31:30.207Z'
-updatedAt: '2026-12-30T16:31:30.786Z'
+updatedAt: '2026-12-30T16:31:31.342Z'
 role: decision
 alwaysLoad: false
 project: github-com-carlsian-wq-freqtrade
 projectName: freqtrade
 relatedTo:
   - id: trade-review-2026-12-30-xpl-short-66-23-22-usdc-0-710r-net-t-aabd3485
+    type: related-to
+  - id: desk-fix-2026-12-29-be-lock-slippage-cushion-widened-to-0-15-85c0a275
     type: related-to
 memoryVersion: 1
 ---
