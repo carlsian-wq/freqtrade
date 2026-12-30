@@ -13,11 +13,14 @@ tags:
   - epoch-001
 lifecycle: permanent
 createdAt: '2026-12-30T22:23:44.913Z'
-updatedAt: '2026-12-30T22:23:44.913Z'
+updatedAt: '2026-12-30T22:23:46.682Z'
 role: review
 alwaysLoad: false
 project: github-com-carlsian-wq-freqtrade
 projectName: freqtrade
+relatedTo:
+  - id: trade-review-2026-12-30-xpl-short-66-23-22-usdc-0-710r-net-t-aabd3485
+    type: follows
 memoryVersion: 1
 ---
 # Trade review 2026-12-30: ZEC short #67 -29.23 USDC, first desk_max_loss, knobs followed
