@@ -7,7 +7,7 @@ tags:
   - archive
 lifecycle: permanent
 createdAt: '2026-12-24T04:22:37.037Z'
-updatedAt: '2026-12-30T04:29:09.370Z'
+updatedAt: '2026-12-30T22:51:39.480Z'
 role: decision
 alwaysLoad: false
 project: github-com-carlsian-wq-freqtrade
@@ -26,6 +26,8 @@ relatedTo:
   - id: desk-deterministic-entry-guard-fresh-1m-snapshot-and-entry-z-eb5c7436
     type: related-to
   - id: desk-fix-2026-12-29-be-lock-slippage-cushion-widened-to-0-15-85c0a275
+    type: related-to
+  - id: desk-fix-2026-12-30-funding-aware-be-lock-journal-v8-fixes-s-c16e5ad1
     type: related-to
 memoryVersion: 1
 ---
