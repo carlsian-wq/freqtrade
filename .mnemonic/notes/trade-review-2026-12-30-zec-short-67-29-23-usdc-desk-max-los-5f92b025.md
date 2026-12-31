@@ -13,7 +13,7 @@ tags:
   - epoch-001
 lifecycle: permanent
 createdAt: '2026-12-30T22:23:44.913Z'
-updatedAt: '2026-12-30T22:23:48.259Z'
+updatedAt: '2026-12-31T17:44:05.954Z'
 role: review
 alwaysLoad: false
 project: github-com-carlsian-wq-freqtrade
@@ -24,6 +24,8 @@ relatedTo:
   - id: standing-watch-stop-market-fill-overshoot-on-desk-exits-tigh-09b658a7
     type: related-to
   - id: desk-fix-2026-12-29-be-lock-slippage-cushion-widened-to-0-15-85c0a275
+    type: related-to
+  - id: standing-watch-desk-max-loss-exit-priority-and-committee-evi-6e96cb88
     type: related-to
 memoryVersion: 1
 ---
