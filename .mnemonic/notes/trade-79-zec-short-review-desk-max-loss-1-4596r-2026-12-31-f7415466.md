@@ -9,7 +9,7 @@ tags:
   - epoch-001
 lifecycle: permanent
 createdAt: '2026-12-31T17:33:25.371Z'
-updatedAt: '2026-12-31T17:33:35.876Z'
+updatedAt: '2026-12-31T17:44:05.427Z'
 role: review
 alwaysLoad: false
 project: github-com-carlsian-wq-freqtrade
@@ -20,6 +20,8 @@ relatedTo:
   - id: trade-review-2026-12-31-hype-short-77-19-64-usdc-0-590r-trai-c7efa434
     type: related-to
   - id: desk-fix-2026-12-30-freshness-guard-closes-uni-68-stale-snap-ae59f010
+    type: related-to
+  - id: standing-watch-desk-max-loss-exit-priority-and-committee-evi-6e96cb88
     type: related-to
 memoryVersion: 1
 ---

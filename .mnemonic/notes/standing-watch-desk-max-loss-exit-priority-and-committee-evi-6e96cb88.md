@@ -12,11 +12,14 @@ tags:
   - walk-forward
 lifecycle: permanent
 createdAt: '2026-12-31T17:44:00.010Z'
-updatedAt: '2026-12-31T17:44:00.010Z'
+updatedAt: '2026-12-31T17:44:05.427Z'
 role: decision
 alwaysLoad: false
 project: github-com-carlsian-wq-freqtrade
 projectName: freqtrade
+relatedTo:
+  - id: trade-79-zec-short-review-desk-max-loss-1-4596r-2026-12-31-f7415466
+    type: related-to
 memoryVersion: 1
 ---
 # Standing watch: desk_max_loss exit priority and committee evidence errors
