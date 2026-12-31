@@ -11,11 +11,14 @@ tags:
   - rules-v8
 lifecycle: permanent
 createdAt: '2026-12-31T13:55:19.556Z'
-updatedAt: '2026-12-31T13:55:19.556Z'
+updatedAt: '2026-12-31T13:55:23.687Z'
 role: review
 alwaysLoad: false
 project: github-com-carlsian-wq-freqtrade
 projectName: freqtrade
+relatedTo:
+  - id: trade-review-2026-12-30-eth-short-72-7-8341-usdc-desk-stale--8f6124b2
+    type: related-to
 memoryVersion: 1
 ---
 # Overnight desk review #72-#76 (2026-12-31 UTC)
