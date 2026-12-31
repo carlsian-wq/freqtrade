@@ -15,11 +15,14 @@ tags:
   - epoch-001
 lifecycle: permanent
 createdAt: '2026-12-31T00:45:00.851Z'
-updatedAt: '2026-12-31T00:45:00.851Z'
+updatedAt: '2026-12-31T00:45:01.536Z'
 role: review
 alwaysLoad: false
 project: github-com-carlsian-wq-freqtrade
 projectName: freqtrade
+relatedTo:
+  - id: trade-review-2026-12-30-zec-short-67-29-23-usdc-desk-max-los-5f92b025
+    type: follows
 memoryVersion: 1
 ---
 # Trade review 2026-12-30: trades #68-71 closed; v8 sample n=3 all stop_loss; UNI #68 stale-snapshot guard gap
