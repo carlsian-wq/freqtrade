@@ -9,11 +9,14 @@ tags:
   - epoch-001
 lifecycle: permanent
 createdAt: '2026-12-31T17:33:25.371Z'
-updatedAt: '2026-12-31T17:33:25.371Z'
+updatedAt: '2026-12-31T17:33:34.767Z'
 role: review
 alwaysLoad: false
 project: github-com-carlsian-wq-freqtrade
 projectName: freqtrade
+relatedTo:
+  - id: trade-review-2026-12-31-pump-short-78-28-07-usdc-0-569r-trai-00f651c6
+    type: related-to
 memoryVersion: 1
 ---
 # Trade #79 ZEC short review - desk_max_loss -1.4596R
