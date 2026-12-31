@@ -10,7 +10,7 @@ tags:
   - be-lock
 lifecycle: permanent
 createdAt: '2026-12-30T16:31:30.207Z'
-updatedAt: '2026-12-30T22:23:47.682Z'
+updatedAt: '2026-12-31T17:44:06.532Z'
 role: decision
 alwaysLoad: false
 project: github-com-carlsian-wq-freqtrade
@@ -23,6 +23,8 @@ relatedTo:
   - id: trade-review-2026-12-29-hype-long-60-0-1666-usdc-be-lock-sto-3b519896
     type: related-to
   - id: trade-review-2026-12-30-zec-short-67-29-23-usdc-desk-max-los-5f92b025
+    type: related-to
+  - id: standing-watch-desk-max-loss-exit-priority-and-committee-evi-6e96cb88
     type: related-to
 memoryVersion: 1
 ---
