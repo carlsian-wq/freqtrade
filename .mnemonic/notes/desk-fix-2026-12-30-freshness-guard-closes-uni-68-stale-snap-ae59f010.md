@@ -13,7 +13,7 @@ tags:
   - epoch-001
 lifecycle: permanent
 createdAt: '2026-12-31T01:55:50.566Z'
-updatedAt: '2026-12-31T02:44:26.832Z'
+updatedAt: '2026-12-31T13:55:24.260Z'
 role: decision
 alwaysLoad: false
 project: github-com-carlsian-wq-freqtrade
@@ -24,6 +24,8 @@ relatedTo:
   - id: desk-fix-2026-12-30-funding-aware-be-lock-journal-v8-fixes-s-c16e5ad1
     type: related-to
   - id: trade-review-2026-12-30-eth-short-72-7-8341-usdc-desk-stale--8f6124b2
+    type: related-to
+  - id: trade-review-2026-12-31-overnight-72-76-43-59-usdc-v8-origin-b6fe7714
     type: related-to
 memoryVersion: 1
 ---
