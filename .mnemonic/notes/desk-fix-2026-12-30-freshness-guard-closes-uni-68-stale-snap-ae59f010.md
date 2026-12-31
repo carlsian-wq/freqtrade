@@ -13,7 +13,7 @@ tags:
   - epoch-001
 lifecycle: permanent
 createdAt: '2026-12-31T01:55:50.566Z'
-updatedAt: '2026-12-31T01:55:51.171Z'
+updatedAt: '2026-12-31T01:55:51.747Z'
 role: decision
 alwaysLoad: false
 project: github-com-carlsian-wq-freqtrade
@@ -21,6 +21,8 @@ projectName: freqtrade
 relatedTo:
   - id: trade-review-2026-12-30-trades-68-71-closed-v8-n-3-all-stop--c4ed9775
     type: derives-from
+  - id: desk-fix-2026-12-30-funding-aware-be-lock-journal-v8-fixes-s-c16e5ad1
+    type: related-to
 memoryVersion: 1
 ---
 # Desk fix 2026-12-30: freshness guard closes UNI #68 stale-snapshot gap (journal v9)

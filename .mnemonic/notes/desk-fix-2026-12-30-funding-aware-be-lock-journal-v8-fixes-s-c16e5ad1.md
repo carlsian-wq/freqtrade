@@ -13,7 +13,7 @@ tags:
   - trade-review
 lifecycle: permanent
 createdAt: '2026-12-30T22:51:32.135Z'
-updatedAt: '2026-12-31T00:45:02.129Z'
+updatedAt: '2026-12-31T01:55:51.747Z'
 role: decision
 alwaysLoad: false
 project: github-com-carlsian-wq-freqtrade
@@ -24,6 +24,8 @@ relatedTo:
   - id: desk-journal-archives-by-pacific-day-and-rules-version-v2-f3637176
     type: related-to
   - id: trade-review-2026-12-30-trades-68-71-closed-v8-n-3-all-stop--c4ed9775
+    type: related-to
+  - id: desk-fix-2026-12-30-freshness-guard-closes-uni-68-stale-snap-ae59f010
     type: related-to
 memoryVersion: 1
 ---
