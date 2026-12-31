@@ -11,11 +11,14 @@ tags:
   - rules-v8
 lifecycle: permanent
 createdAt: '2026-12-31T02:44:20.455Z'
-updatedAt: '2026-12-31T02:44:20.455Z'
+updatedAt: '2026-12-31T02:44:26.832Z'
 role: review
 alwaysLoad: false
 project: github-com-carlsian-wq-freqtrade
 projectName: freqtrade
+relatedTo:
+  - id: desk-fix-2026-12-30-freshness-guard-closes-uni-68-stale-snap-ae59f010
+    type: related-to
 memoryVersion: 1
 ---
 # Trade review 2026-12-30 ETH short #72: -7.8341 USDC desk_stale, v8-origin, knobs followed
