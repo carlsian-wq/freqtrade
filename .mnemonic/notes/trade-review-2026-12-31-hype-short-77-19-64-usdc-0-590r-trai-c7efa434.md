@@ -11,13 +11,15 @@ tags:
   - epoch-001
 lifecycle: permanent
 createdAt: '2026-12-31T16:28:05.096Z'
-updatedAt: '2026-12-31T16:28:08.629Z'
+updatedAt: '2026-12-31T16:28:09.191Z'
 role: review
 alwaysLoad: false
 project: github-com-carlsian-wq-freqtrade
 projectName: freqtrade
 relatedTo:
   - id: trade-review-2026-12-31-pump-short-78-28-07-usdc-0-569r-trai-00f651c6
+    type: related-to
+  - id: trade-review-2026-12-31-overnight-72-76-43-59-usdc-v8-origin-b6fe7714
     type: related-to
 memoryVersion: 1
 ---
