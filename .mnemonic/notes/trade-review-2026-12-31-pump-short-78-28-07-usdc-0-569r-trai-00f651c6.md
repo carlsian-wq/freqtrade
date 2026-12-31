@@ -11,11 +11,14 @@ tags:
   - epoch-001
 lifecycle: permanent
 createdAt: '2026-12-31T14:40:57.702Z'
-updatedAt: '2026-12-31T14:40:57.702Z'
+updatedAt: '2026-12-31T14:41:00.990Z'
 role: review
 alwaysLoad: false
 project: github-com-carlsian-wq-freqtrade
 projectName: freqtrade
+relatedTo:
+  - id: trade-review-2026-12-31-overnight-72-76-43-59-usdc-v8-origin-b6fe7714
+    type: related-to
 memoryVersion: 1
 ---
 # Trade #78 review (2026-12-31 UTC)

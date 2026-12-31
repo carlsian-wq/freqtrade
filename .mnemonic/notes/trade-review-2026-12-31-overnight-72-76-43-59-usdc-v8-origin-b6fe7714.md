@@ -11,7 +11,7 @@ tags:
   - rules-v8
 lifecycle: permanent
 createdAt: '2026-12-31T13:55:19.556Z'
-updatedAt: '2026-12-31T13:55:24.260Z'
+updatedAt: '2026-12-31T14:41:00.990Z'
 role: review
 alwaysLoad: false
 project: github-com-carlsian-wq-freqtrade
@@ -20,6 +20,8 @@ relatedTo:
   - id: trade-review-2026-12-30-eth-short-72-7-8341-usdc-desk-stale--8f6124b2
     type: related-to
   - id: desk-fix-2026-12-30-freshness-guard-closes-uni-68-stale-snap-ae59f010
+    type: related-to
+  - id: trade-review-2026-12-31-pump-short-78-28-07-usdc-0-569r-trai-00f651c6
     type: related-to
 memoryVersion: 1
 ---
