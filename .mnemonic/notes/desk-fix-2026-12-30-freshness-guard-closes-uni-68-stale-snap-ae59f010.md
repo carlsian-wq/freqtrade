@@ -13,7 +13,7 @@ tags:
   - epoch-001
 lifecycle: permanent
 createdAt: '2026-12-31T01:55:50.566Z'
-updatedAt: '2026-12-31T13:55:24.260Z'
+updatedAt: '2026-12-31T14:41:01.565Z'
 role: decision
 alwaysLoad: false
 project: github-com-carlsian-wq-freqtrade
@@ -26,6 +26,8 @@ relatedTo:
   - id: trade-review-2026-12-30-eth-short-72-7-8341-usdc-desk-stale--8f6124b2
     type: related-to
   - id: trade-review-2026-12-31-overnight-72-76-43-59-usdc-v8-origin-b6fe7714
+    type: related-to
+  - id: trade-review-2026-12-31-pump-short-78-28-07-usdc-0-569r-trai-00f651c6
     type: related-to
 memoryVersion: 1
 ---
