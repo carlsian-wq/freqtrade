@@ -15,7 +15,7 @@ tags:
   - epoch-001
 lifecycle: permanent
 createdAt: '2026-12-31T00:45:00.851Z'
-updatedAt: '2026-12-31T00:45:02.129Z'
+updatedAt: '2026-12-31T00:45:02.735Z'
 role: review
 alwaysLoad: false
 project: github-com-carlsian-wq-freqtrade
@@ -24,6 +24,8 @@ relatedTo:
   - id: trade-review-2026-12-30-zec-short-67-29-23-usdc-desk-max-los-5f92b025
     type: follows
   - id: desk-fix-2026-12-30-funding-aware-be-lock-journal-v8-fixes-s-c16e5ad1
+    type: related-to
+  - id: desk-pre-execute-entry-guard-v6-closes-strk-58-stale-snapsho-c2bb7e24
     type: related-to
 memoryVersion: 1
 ---
