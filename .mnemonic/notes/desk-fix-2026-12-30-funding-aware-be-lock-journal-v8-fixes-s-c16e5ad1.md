@@ -13,7 +13,7 @@ tags:
   - trade-review
 lifecycle: permanent
 createdAt: '2026-12-30T22:51:32.135Z'
-updatedAt: '2026-12-30T23:07:01.817Z'
+updatedAt: '2026-12-31T00:45:02.129Z'
 role: decision
 alwaysLoad: false
 project: github-com-carlsian-wq-freqtrade
@@ -22,6 +22,8 @@ relatedTo:
   - id: desk-fix-2026-12-29-be-lock-slippage-cushion-widened-to-0-15-85c0a275
     type: follows
   - id: desk-journal-archives-by-pacific-day-and-rules-version-v2-f3637176
+    type: related-to
+  - id: trade-review-2026-12-30-trades-68-71-closed-v8-n-3-all-stop--c4ed9775
     type: related-to
 memoryVersion: 1
 ---
