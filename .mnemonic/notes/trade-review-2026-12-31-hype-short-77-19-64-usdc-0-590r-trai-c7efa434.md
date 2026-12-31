@@ -11,7 +11,7 @@ tags:
   - epoch-001
 lifecycle: permanent
 createdAt: '2026-12-31T16:28:05.096Z'
-updatedAt: '2026-12-31T16:28:09.749Z'
+updatedAt: '2026-12-31T17:33:35.333Z'
 role: review
 alwaysLoad: false
 project: github-com-carlsian-wq-freqtrade
@@ -22,6 +22,8 @@ relatedTo:
   - id: trade-review-2026-12-31-overnight-72-76-43-59-usdc-v8-origin-b6fe7714
     type: related-to
   - id: desk-fix-2026-12-30-freshness-guard-closes-uni-68-stale-snap-ae59f010
+    type: related-to
+  - id: trade-79-zec-short-review-desk-max-loss-1-4596r-2026-12-31-f7415466
     type: related-to
 memoryVersion: 1
 ---
