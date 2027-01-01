@@ -11,7 +11,7 @@ tags:
   - epoch-001
 lifecycle: permanent
 createdAt: '2026-12-31T14:40:57.702Z'
-updatedAt: '2026-12-31T17:33:34.767Z'
+updatedAt: '2027-01-01T17:28:30.896Z'
 role: review
 alwaysLoad: false
 project: github-com-carlsian-wq-freqtrade
@@ -24,6 +24,8 @@ relatedTo:
   - id: trade-review-2026-12-31-hype-short-77-19-64-usdc-0-590r-trai-c7efa434
     type: related-to
   - id: trade-79-zec-short-review-desk-max-loss-1-4596r-2026-12-31-f7415466
+    type: related-to
+  - id: trades-80-81-pump-short-review-trailing-stop-loss-stop-loss--337e4f0e
     type: related-to
 memoryVersion: 1
 ---
