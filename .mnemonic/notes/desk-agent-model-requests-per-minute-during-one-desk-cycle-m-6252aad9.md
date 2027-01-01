@@ -12,11 +12,14 @@ tags:
   - opencode-db
 lifecycle: permanent
 createdAt: '2027-01-01T23:33:08.084Z'
-updatedAt: '2027-01-01T23:33:08.084Z'
+updatedAt: '2027-01-01T23:33:08.687Z'
 role: summary
 alwaysLoad: false
 project: github-com-carlsian-wq-freqtrade
 projectName: freqtrade
+relatedTo:
+  - id: desk-agent-model-roster-rules-limits-providers-and-model-typ-123fa397
+    type: related-to
 memoryVersion: 1
 ---
 # Desk agent model requests per minute during one desk cycle (measured 2027-01-01)
