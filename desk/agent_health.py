@@ -115,7 +115,7 @@ def load_preferences(roster_path: Path = ROSTER_PATH) -> dict[str, list[str]]:
     return {k: [m for m in v if m] for k, v in (data.get("agents") or {}).items()}
 
 
-# Profile assignments for `agent-check --subscribed|--openfree|--nvidia|--mixmodel`.
+# Profile assignments for `agent-check --subscribed|--openfree|--nvidia|--google|--mixmodel`.
 # "mixmodel" restores each roster's first preference instead of a fixed map.
 PROFILES: dict[str, dict[str, str]] = {
     "subscribed": {
@@ -141,6 +141,21 @@ PROFILES: dict[str, dict[str, str]] = {
         "desk-sentiment": "nvidia/nvidia/nemotron-3-nano-omni-30b-a3b-reasoning",
         "desk-committee": "nvidia/nvidia/nemotron-3.5-super-vl-120b-a12b",
         "desk-executor": "nvidia/nvidia/nemotron-3-nano-omni-30b-a3b-reasoning",
+    },
+    # Google free-tier profile. Daily volume is ~422 desk requests plus ~30
+    # agent-health probes per distinct model, so the 5 RPM / 20 RPD Gemini
+    # Flash models cannot be primaries (probes alone would exhaust them) and
+    # Gemma 4 26B is limited by its 16K TPM (scout prompts are ~14K tokens).
+    # Split the load across the two 15 RPM / 250K TPM / 500 RPD Flash-Lite
+    # models: 3.5 for the proven technician/sentiment/committee/executor roles,
+    # 3.1 for scout and the tool-verified backtester.
+    "google": {
+        "desk-scout": "google/gemini-3.1-flash-lite",
+        "desk-technician": "google/gemini-3.5-flash-lite#high",
+        "desk-backtester": "google/gemini-3.1-flash-lite",
+        "desk-sentiment": "google/gemini-3.5-flash-lite#high",
+        "desk-committee": "google/gemini-3.5-flash-lite#high",
+        "desk-executor": "google/gemini-3.5-flash-lite#high",
     },
 }
 

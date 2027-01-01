@@ -237,6 +237,11 @@ def build_parser() -> argparse.ArgumentParser:
         action="store_true",
         help="assign every desk agent an NVIDIA NIM free model",
     )
+    profiles.add_argument(
+        "--google",
+        action="store_true",
+        help="assign every desk agent a Google free-tier model",
+    )
 
     trig = sub.add_parser(
         "trigger",
@@ -404,6 +409,7 @@ def main(argv: list[str] | None = None) -> int:
             "subscribed" if args.subscribed
             else "openfree" if args.openfree
             else "nvidia" if args.nvidia
+            else "google" if args.google
             else "mixmodel" if args.mixmodel
             else None
         )

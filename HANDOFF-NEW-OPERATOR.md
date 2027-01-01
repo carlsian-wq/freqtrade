@@ -185,6 +185,7 @@ live in `desk/agent_models.json`. Whole-roster profiles are one command:
 ```powershell
 .\venv\Scripts\python.exe -m desk agent-check --openfree     # free OpenCode pool
 .\venv\Scripts\python.exe -m desk agent-check --nvidia      # NVIDIA NIM free tier
+.\venv\Scripts\python.exe -m desk agent-check --google      # Google free tier
 .\venv\Scripts\python.exe -m desk agent-check --subscribed  # Grok Build subscription
 .\venv\Scripts\python.exe -m desk agent-check --mixmodel    # first roster preference
 # add --apply to write; without it, it only reports

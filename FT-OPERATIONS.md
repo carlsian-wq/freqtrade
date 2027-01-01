@@ -146,6 +146,7 @@ $env:DESK_TRIGGER_ENABLED = "1"
 .\venv\Scripts\python.exe -m desk agent-check --subscribed --apply
 .\venv\Scripts\python.exe -m desk agent-check --openfree --apply
 .\venv\Scripts\python.exe -m desk agent-check --nvidia --apply
+.\venv\Scripts\python.exe -m desk agent-check --google --apply
 .\venv\Scripts\python.exe -m desk agent-check --mixmodel --apply
 
 # Deterministic backtest of a setup: converts the 1m archive to Freqtrade
@@ -418,17 +419,25 @@ backtester/committee slots and every roster fallback. `--nvidia` and
 preference, none of which was SubQ. The `--nvidia` profile assigns scout on
 laguna, technician and committee on nemotron-3.5-super-vl-120b-a12b,
 backtester on nemotron-3.5-lightning, and sentiment and executor on
-nemotron-3-nano-omni. Free-first lineup (`--mixmodel`): scout on laguna,
-backtester on nemotron-3.5-lightning, technician, committee and sentiment on
-Gemini 3.5 Flash-Lite, and executor on nemotron-3-nano-omni
-(Google free tier - Flash-Lite is ~5 RPM and 20-500 RPD shared per project, RPD
-resets at midnight Pacific, and free-tier prompts are used for training);
-Gemma 4 26B is a scout backup (14,400 RPD tier). Catalog-listed but unusable
-from this install: glm-5.3-flash and step-5-preview (timeouts at 120s and
-180s), gemma-4-31b-it, nemotron-3.5-bolt-e4b, kimi-k3.1-pro. The OpenCode
-free pool (per-model daily caps, resets ~00:00 UTC) and metered Cloudflare
-Workers AI are late fallbacks, and Grok Build (operator subscription) is the
-final fallback on every roster.
+nemotron-3-nano-omni. The `--google` profile assigns scout and backtester on
+Gemini 3.1 Flash-Lite, and technician, sentiment, committee and executor on
+Gemini 3.5 Flash-Lite (`#high`). Free-first lineup (`--mixmodel`): scout on
+laguna, backtester on nemotron-3.5-lightning, technician, committee and
+sentiment on Gemini 3.5 Flash-Lite, and executor on nemotron-3-nano-omni.
+Google free-tier limits: Gemini 3.5 / 3.1 Flash-Lite 15 RPM, 250K TPM, 500
+RPD each; Gemini Flash family 5 RPM, 250K TPM, 20 RPD; Gemma 4 26B 30 RPM,
+16K TPM, 14,400 RPD. RPD resets at midnight Pacific and free-tier prompts are
+used for training. The `--google` split keeps each Flash-Lite model around
+45-51% of its 500 RPD (~225-257 requests/day including the per-cycle
+`agent-check` probes); the 20 RPD Gemini Flash models cannot be primaries
+because the ~30 scheduled probes per day exceed their daily cap, and Gemma
+4 26B is too tight on TPM for the ~14K-token scout and sentiment prompts (and
+showed long reasoning turns on technician/committee). Catalog-listed but
+unusable from this install: glm-5.3-flash and step-5-preview (timeouts at
+120s and 180s), gemma-4-31b-it, nemotron-3.5-bolt-e4b, kimi-k3.1-pro. The
+OpenCode free pool (per-model daily caps, resets ~00:00 UTC) and metered
+Cloudflare Workers AI are late fallbacks, and Grok Build (operator
+subscription) is the final fallback on every roster.
 
 When a model is retired or renamed in OpenCode, the agent call fails and the
 review vetoes (fail-closed) - check `user_data\desk\journal.jsonl` for the

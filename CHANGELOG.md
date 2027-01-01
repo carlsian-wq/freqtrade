@@ -1,5 +1,27 @@
 # Changelog
 
+## 2027-01-01 - agent-check --google profile assigned from Google free-tier limits
+
+**Project:** `freqtrade`
+**When:** 2027-01-01 15:42 PST
+**Summary:** Added `desk agent-check --google`, assigning every desk agent a Google free-tier Flash-Lite model sized against the attached Google rate-limit table and the measured per-cycle request rates. The profile splits load across the two 500 RPD Flash-Lite models; live `.opencode/agents/desk-*.md` files stay on the current NVIDIA assignments until `--google --apply` is run.
+
+**Details:**
+- Measured desk demand from the 2027-01-01 cycle sample: ~14.07 model requests/cycle, ~30 completed cycles/day -> ~422 desk calls/day, plus the scheduled pre-cycle `agent-check` probes once per distinct current model per cycle (~30 probes/day/model). Mean cycle 11.74 min.
+- Assignments in `PROFILES["google"]`: `desk-scout` and `desk-backtester` -> `google/gemini-3.1-flash-lite`; `desk-technician`, `desk-sentiment`, `desk-committee` and `desk-executor` -> `google/gemini-3.5-flash-lite#high`. Both Flash-Lite models are 15 RPM / 250K TPM / 500 RPD in the CSV.
+- Load check: 3.5 Flash-Lite ~225 RPD (169 technician + 13 sentiment + 13 committee + 0 executor + 30 probes = 45% of 500); 3.1 Flash-Lite ~257 RPD (38 scout + 189 backtester + 30 probes = 51%). Peak observed bursts are <=6 requests/min and well under 15 RPM; prompts stay well under 250K TPM.
+- Rejected from primary: Gemini 3.8 / 3.6 / 3 Flash, Gemini 4 Hydrogen, Gemini Helium and Gemini 2.5 Flash Lite are 5-10 RPM / 20 RPD, and the 30/day probes alone would exhaust them (also below technician/backtester daily volume). Gemma 4 26B has 30 RPM / 14,400 RPD but only 16K TPM: scout inputs are ~13.9K tokens, sentiment ~14.9K, committee up to 16.4K and backtester tool loops up to ~32K; Gemma tool support is not used by the desk and it showed 120-360s reasoning turns on technician/committee. Gemma 4 31B also timed out at 120s previously. Gemini 4 Neon, 4 Carbon, 3.1 Pro and Deep Research rows have 0 free-tier RPM/TPM/RPD.
+- Verified in the Google provider connection: `google/gemini-3.5-flash-lite#high` probe ok 4.3s, `google/gemini-3.1-flash-lite` ok 1.1s, `google/gemma-4-26b-a4b-it` ok 1.4s; both Flash-Lite models also completed a shell-tool + JSON smoke call (3.1 in 2.1s, 3.5 in 5.1s).
+- `desk agent-check --google` dry run reports 6 changes and does not write; `--google` joins the mutually exclusive `--subscribed/--openfree/--nvidia/--mixmodel` group. `--apply` would write the six agent files and journal the profile.
+- Docs updated: `FT-OPERATIONS.md` (+ regenerated `FT-OPERATIONS.html`), `STARTUP.md`, `HANDOFF-NEW-OPERATOR.md`. Tests: 294 passed in `pytest tests/desk -q`.
+
+**Verify / operate:**
+- `.\venv\Scripts\python.exe -m desk agent-check --google` -> 6 changed dry run with the assignments above.
+- `.\venv\Scripts\python.exe -m desk agent-check --google --apply` switches the live agents to Google; `--nvidia --apply` switches back.
+- After applying, the next cycles' journal rows and OpenCode sessions should show `google/gemini-3.1-flash-lite` (scout/backtester) and `google/gemini-3.5-flash-lite#high` (technician/sentiment/committee/executor).
+
+**Files:** `desk/agent_health.py`, `desk/__main__.py`, `tests/desk/test_agent_health.py`, `FT-OPERATIONS.md`, `FT-OPERATIONS.html`, `STARTUP.md`, `HANDOFF-NEW-OPERATOR.md`, `CHANGELOG.md`
+
 ## 2027-01-01 - desk-trade-analysis skill always ends reviews with a Recommendation summary
 
 **Project:** `freqtrade`

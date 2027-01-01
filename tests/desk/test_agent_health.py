@@ -267,3 +267,39 @@ def test_apply_profile_nvidia_uses_nvidia_models_only(tmp_path):
     assert PROFILES["nvidia"]["desk-executor"] == (
         "nvidia/nvidia/nemotron-3-nano-omni-30b-a3b-reasoning"
     )
+
+
+def test_apply_profile_google_uses_google_models_only(tmp_path):
+    agents = tmp_path / "agents"
+    agents.mkdir()
+    for name in (
+        "desk-scout",
+        "desk-technician",
+        "desk-backtester",
+        "desk-sentiment",
+        "desk-committee",
+        "desk-executor",
+    ):
+        make_agent(agents, name, "old/model")
+    roster = make_roster(tmp_path / "roster.json", {})
+
+    apply_profile("google", agents_dir=agents, roster_path=roster, apply=True)
+
+    assert all(
+        read_model(path).startswith("google/")
+        for path in agents.glob("desk-*.md")
+    )
+    assert PROFILES["google"]["desk-scout"] == "google/gemini-3.1-flash-lite"
+    assert PROFILES["google"]["desk-technician"] == (
+        "google/gemini-3.5-flash-lite#high"
+    )
+    assert PROFILES["google"]["desk-backtester"] == "google/gemini-3.1-flash-lite"
+    assert PROFILES["google"]["desk-sentiment"] == (
+        "google/gemini-3.5-flash-lite#high"
+    )
+    assert PROFILES["google"]["desk-committee"] == (
+        "google/gemini-3.5-flash-lite#high"
+    )
+    assert PROFILES["google"]["desk-executor"] == (
+        "google/gemini-3.5-flash-lite#high"
+    )
