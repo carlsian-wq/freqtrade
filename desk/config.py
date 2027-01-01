@@ -79,10 +79,11 @@ class DeskConfig:
     max_correlated_r: float = 4.0
     loss_cooldown_minutes: int = 60
     min_backtest_trades: int = 30
-    # Entry guard: a stale 1m snapshot is refreshed for the coin once, then
-    # rejected; the market mark must also sit inside the planned entry zone or
-    # within this fraction of its nearest edge.
-    max_snapshot_age_min: float = 10.0
+    # Entry guard: a stale 1m snapshot (age above this many minutes since the
+    # last closed bar) is refreshed for the coin once, then rejected; the
+    # market mark must also sit inside the planned entry zone or within this
+    # fraction of its nearest edge.
+    max_snapshot_age_min: float = 2.0
     max_entry_zone_drift: float = 0.005
     submit_orders: bool = True
 
@@ -107,7 +108,7 @@ class DeskConfig:
             max_open_r=_env_float("DESK_MAX_OPEN_R", 8.0),
             max_correlated_r=_env_float("DESK_MAX_CORRELATED_R", 4.0),
             loss_cooldown_minutes=_env_int("DESK_LOSS_COOLDOWN_MINUTES", 60),
-            max_snapshot_age_min=_env_float("DESK_MAX_SNAPSHOT_AGE_MIN", 10.0),
+            max_snapshot_age_min=_env_float("DESK_MAX_SNAPSHOT_AGE_MIN", 2.0),
             max_entry_zone_drift=_env_float("DESK_MAX_ENTRY_ZONE_DRIFT", 0.005),
             submit_orders=_env_bool("DESK_SUBMIT_ORDERS", True),
         )

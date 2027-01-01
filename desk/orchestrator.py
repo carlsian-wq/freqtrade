@@ -1354,16 +1354,22 @@ class Orchestrator:
             **(review.get("market") or {}),
             **((action or {}).get("market") or {}),
         }
+        result = action.get("result") if isinstance(action, dict) else None
+        result = result if isinstance(result, dict) else {}
+        open_rate = self._metric_number(result.get("open_rate"))
+        if open_rate is None or not math.isfinite(open_rate) or open_rate <= 0:
+            open_rate = None
         actual_leverage = decision.get("leverage", leverage)
         self.journal.append(
             cycle_id=cycle_id, stage="trade_context", status="submitted",
             pair=pair, side=side,
             payload={
-                "trade_id": (action.get("result") or {}).get("trade_id"),
+                "trade_id": result.get("trade_id"),
                 "stop": stop,
                 "leverage": actual_leverage,
                 "mark": market.get("mark"),
                 "archive_age_min": market.get("archive_age_min"),
+                "open_rate": open_rate,
                 "entry_zone": market.get("entry_zone"),
                 "zone_drift": market.get("zone_drift"),
                 "technician": {

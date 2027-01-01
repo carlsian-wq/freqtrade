@@ -35,6 +35,8 @@ def _trade(
     min_rate=None,
     open_date_utc=None,
     fade=False,
+    funding_fees=None,
+    amount=None,
 ):
     if stop:
         tag = f"desk:abc:sl={stop}" + (":fd=1" if fade else "")
@@ -49,6 +51,8 @@ def _trade(
         max_rate=max_rate,
         min_rate=min_rate,
         open_date_utc=open_date_utc,
+        funding_fees=funding_fees,
+        amount=amount,
     )
 
 
@@ -119,6 +123,103 @@ def test_breakeven_lock_short_with_slippage_buffer(strategy):
     trade = _trade(is_short=True, max_rate=100.0, min_rate=98.8)
     stop = strategy.managed_stop_price(trade, 98.8, 0.02)
     assert stop == pytest.approx(100.0 * (1 - 0.0009 - 0.0015))
+
+
+def test_be_lock_short_includes_accrued_funding_super_65(strategy):
+    entry = 0.1012
+    stop_dist = 0.0570
+    amount = 7340.0
+    funding = -2.6966045213813823
+    trade = _trade(
+        open_rate=entry,
+        is_short=True,
+        stop=str(stop_dist),
+        max_rate=entry,
+        min_rate=0.097949,
+        funding_fees=funding,
+        amount=amount,
+    )
+    stop = strategy.managed_stop_price(trade, 0.10077, stop_dist)
+    expected = entry - entry * (0.0009 + 0.0015) - (-funding / amount)
+    assert stop == pytest.approx(expected)
+    # At this stop the fee-only lock no longer covers funding; the added
+    # distance must restore fee+funding parity plus the 0.15% cushion.
+    gross = (entry - stop) * amount
+    fees = entry * (0.0009) * amount
+    assert gross - fees + funding == pytest.approx(entry * 0.0015 * amount)
+
+
+def test_be_lock_long_includes_accrued_funding_cost(strategy):
+    entry = 100.0
+    amount = 100.0
+    funding = -10.0
+    trade = _trade(
+        open_rate=entry,
+        is_short=False,
+        stop="0.02",
+        max_rate=101.2,
+        min_rate=100.0,
+        funding_fees=funding,
+        amount=amount,
+    )
+    stop = strategy.managed_stop_price(trade, 101.2, 0.02)
+    expected = entry + entry * (0.0009 + 0.0015) + (-funding / amount)
+    assert stop == pytest.approx(expected)
+
+
+def test_be_lock_funding_rebate_does_not_loosen(strategy):
+    base = _trade(is_short=True, max_rate=100.0, min_rate=98.8)
+    rebate = _trade(
+        is_short=True,
+        max_rate=100.0,
+        min_rate=98.8,
+        funding_fees=5.0,
+        amount=100.0,
+    )
+    base_stop = strategy.managed_stop_price(base, 98.8, 0.02)
+    rebate_stop = strategy.managed_stop_price(rebate, 98.8, 0.02)
+    assert rebate_stop == pytest.approx(base_stop)
+
+
+def test_be_lock_funding_capped_inside_half_r(strategy):
+    trade = _trade(
+        stop="0.002",
+        max_rate=100.11,
+        min_rate=100.0,
+        funding_fees=-100.0,
+        amount=10.0,
+    )
+    stop = strategy.managed_stop_price(trade, 100.11, 0.002)
+    assert stop == pytest.approx(100.0 * (1 + 0.001 - 1e-5))
+
+
+def test_be_lock_tightens_as_funding_builds_and_caps_at_half_r(strategy):
+    entry = 100.0
+    stop_dist = 0.02
+    amount = 100.0
+    fee_cushion = entry * (0.0009 + 0.0015)
+    max_distance = (0.5 * stop_dist - 1e-5) * entry
+    stops = []
+    for funding_cost in (0.0, 10.0, 20.0, 30.0, 80.0, 200.0):
+        trade = _trade(
+            open_rate=entry,
+            is_short=True,
+            stop=str(stop_dist),
+            max_rate=entry,
+            min_rate=entry * (1 - 0.5 * stop_dist),
+            funding_fees=-funding_cost,
+            amount=amount,
+        )
+        stop = strategy.managed_stop_price(trade, 98.8, stop_dist)
+        expected_distance = min(fee_cushion + funding_cost / amount, max_distance)
+        assert stop == pytest.approx(entry - expected_distance)
+        # Never more than 0.5R into profit from entry.
+        assert stop >= entry - max_distance - 1e-12
+        stops.append(stop)
+    assert stops == sorted(stops, reverse=True)
+    assert stops[-2] < stops[-3]
+    assert stops[-2] == pytest.approx(stops[-1])
+    assert stops[-1] == pytest.approx(entry - max_distance)
 
 
 def test_be_lock_absorbs_hype_60_stop_overshoot(strategy):
@@ -194,6 +295,7 @@ def test_stop_event_log_records_only_changes(strategy_cls, strategy, tmp_path, m
         min_rate=100.0,
         pair="BTC/USDC:USDC",
         id=1,
+        funding_fees=0.0,
     )
 
     strategy.custom_stoploss("BTC/USDC:USDC", trade, None, 101.4, 0.1, False)
@@ -208,6 +310,38 @@ def test_stop_event_log_records_only_changes(strategy_cls, strategy, tmp_path, m
     assert row["peak_r"] == pytest.approx(0.8)
     assert row["event"] == "trail"
     assert row["mae_r"] == 0.0
+
+
+def test_be_lock_event_records_funding_paid_and_tighter_stop(
+    strategy_cls, strategy, tmp_path, monkeypatch
+):
+    log = tmp_path / "stop_events.jsonl"
+    monkeypatch.setattr(strategy_cls, "stop_log", log)
+    strategy_cls._last_logged_stop = {}
+    trade = SimpleNamespace(
+        open_rate=100.0,
+        is_short=False,
+        enter_tag="desk:abc:sl=0.02",
+        leverage=5.0,
+        max_rate=101.2,
+        min_rate=100.0,
+        pair="BTC/USDC:USDC",
+        id=12,
+        funding_fees=0.0,
+        amount=100.0,
+    )
+
+    strategy.custom_stoploss("BTC/USDC:USDC", trade, None, 101.2, 0.1, False)
+    trade.funding_fees = -10.0
+    strategy.custom_stoploss("BTC/USDC:USDC", trade, None, 101.2, 0.1, False)
+
+    rows = [json.loads(line) for line in log.read_text(encoding="utf-8").splitlines()]
+    assert len(rows) == 2
+    assert [row["event"] for row in rows] == ["be_lock", "be_lock"]
+    assert rows[0]["funding_fees"] == 0.0
+    assert rows[1]["funding_fees"] == -10.0
+    assert rows[1]["stop"] == pytest.approx(rows[0]["stop"] + 0.1)
+    assert rows[1]["prev_stop"] == pytest.approx(rows[0]["stop"])
 
 
 def _held_trade(held_minutes, peak_r, is_short=False):

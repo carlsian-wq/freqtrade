@@ -33,16 +33,30 @@ operator request authorizes a change.
    market fields, and `trade_context` records the live pre-execute mark);
    v7 is the 2026-12-29 BE-lock slippage cushion widened from 0.05% to 0.15%
    (the 0.5R lock is `entry * (1 +/- (0.09% fee + 0.15% cushion))`; Epoch 001
-   v7 started 2026-12-29 with the count reset after this knob change).
+   v7 started 2026-12-29 with the count reset after this knob change); v8 is
+   the 2026-12-30 funding-aware BE lock (SUPER #65 follow-up: accrued funding
+   cost per unit is added to the 0.5R lock distance, rebates ignored; the lock
+   tightens on each update as funding builds and is capped at 0.5R past entry;
+   every stop_events row records `funding_fees`; Epoch 001 v8 started
+   2026-12-30 with the count reset after this stop-logic change); v9 is the
+   2026-12-30 freshness guard fix (UNI #68 follow-up: `archive_age_min` is
+   measured from the last closed 1m bar (`open_time + 1m`),
+   `DESK_MAX_SNAPSHOT_AGE_MIN` default lowered from 10 to 2 minutes so stale
+   snapshots trigger one per-coin refresh before technician/execute and are
+   rejected if still stale, and `trade_context` records the fill `open_rate`
+   next to the live pre-execute `mark`; Epoch 001 v9 started 2026-12-30 with
+   the count reset after this guard change).
    Fields:
    `cycle/start` (knobs in force), `scan`, `technician`, `fade/applied`,
    `skipped` (guard reason: `stale_snapshot`, `entry_zone_invalid`,
    `mark_outside_entry_zone`, `side_slots_full`, `stop_too_tight`, ...),
    `backtest`, `sentiment`, `committee` (decision + account snapshot +
    market), `risk` (sizing plus `blocked` cooldown, already-open or
-   pre-execute guard rows with `guard_status`), `execute`, `trade_context`
+   pre-execute guard rows with `guard_status`), `execute` (fill result beside
+   the live pre-execute `market`), `trade_context`
    (per-trade decision snapshot, including the live pre-execute `mark`,
-   `archive_age_min`, `entry_zone`, `zone_drift` on v6+; older rows carry the
+   `archive_age_min`, `entry_zone`, `zone_drift` on v6+; on v9+ also the fill
+   `open_rate` beside the live mark; older rows carry the
    review snapshot), `close` (exit reason, profit, funding), `agent_health`.
    Split the scorecard at a rules-version change the same way you split an
    epoch.
@@ -92,18 +106,26 @@ superseded cards are under `user_data/desk/epochs/archive/`.
 ## Questions per trade
 
 - What did the desk know at entry? Read `trade_context`: technician side and
-  fade flag, mark, snapshot age, entry zone and zone drift (v5+), backtest
+  fade flag, mark, snapshot age, entry zone and zone drift (v5+; v9+ also
+  fill `open_rate` beside the live mark), backtest
   trades/expectancy/PF/WF/MC, sentiment score, committee confidence and
   reasons, risk margin and risk amount.
 - Did the executed trade match the plan? Side, stop distance, leverage,
   margin vs the risk decision, and fill versus the planned entry zone (a
   pre-v5 fill far outside the zone or taken from a stale archive snapshot is
   the KAITO #50 pattern; v5 drops those before entry; v6 rechecks freshness,
-  zone drift and first-target R immediately before `forceenter`, so a post-v6
+  zone drift and first-target R immediately before `forceenter`; v9 measures
+  snapshot age from the last closed bar, lowers the default limit from 10 to
+  2 minutes with a per-coin refresh before technician/execute, and records
+  the fill `open_rate` next to the live mark, so a post-v9
   fill far from the zone points to slippage, not an aged review snapshot).
 - Which exit fired, and were its preconditions met? BE lock only after peak
-  >= 0.5R (the lock is `entry * (1 +/- (0.09% fee + cushion))`: 0.15% cushion
-  on v7+, 0.05% on v2-v6); trail only after peak >= 0.7R and never looser
+  >= 0.5R (the lock is `entry * (1 +/- (0.09% fee + cushion))` plus accrued
+  funding cost per unit on v8+: `-funding_fees / amount` when funding is a
+  cost, tightening as funding builds and capped at 0.5R past entry; 0.15%
+  cushion on v7+, 0.05% on v2-v6); every stop_events row records
+  `funding_fees`; trail only
+  after peak >= 0.7R and never looser
   than the prior stop; TP only at R >= 7.0; stale only >= 90 min with peak < 0.25R;
   max-hold only >= 48h with peak < 0.5R; scale-out only at R >= 1.0, once;
   signal flip only on a completed post-entry 5m candle and never for a faded
@@ -116,6 +138,12 @@ superseded cards are under `user_data/desk/epochs/archive/`.
 ## Red flags
 
 - BE/trail exit not at the price the rule implies, or a stop that LOOSENED.
+- BE lock exit net negative after fees and accrued funding on v8+ (pre-v8
+  funding-blind locks are the SUPER #65 pattern: lock armed at 0.5R but
+  hourly funding cost ate the cushion).
+- Stale snapshot beyond `DESK_MAX_SNAPSHOT_AGE_MIN` or a fill `open_rate` far
+  from the live `mark` / entry zone on v9+ (UNI #68 pattern: an aged 4.90
+  snapshot was used by technician/committee/guard while the fill was 4.9497).
 - Scale-out more than once, or the post-scale stop below breakeven.
 - TP exit while the trail was tighter; hard-stop fill on the tick a stop
   ratcheted.
@@ -134,8 +162,14 @@ Window and sources, headline metrics, exit-reason table, per-trade detail for
 the anomalies only, counterfactual section with horizon and missing data, then
 the anomaly pass: name the trade id, say whether it looks like a logic bug or a
 strategy that lost money while following its knobs, and recommend - do not
-apply. End with the epoch record (window, count, PF, win rate, decision). With
+apply. Then the epoch record (window, count, PF, win rate, decision). With
 fewer than ~30 closed trades everything is descriptive only.
+
+Always end the response with a final `Recommendation:` summary line, even when
+nothing needs to change - for example
+`Recommendation: no change after Trade #83 analysis`. It comes after the epoch
+record, states whether any knob, config, strategy or process change is
+recommended, and never applies a change.
 
 After every analysis, remember it: store the report's durable content with the
 memory MCP (`remember`, project scope, `cwd` = the desk repo, tags such as

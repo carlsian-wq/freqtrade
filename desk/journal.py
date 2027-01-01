@@ -30,7 +30,7 @@ from zoneinfo import ZoneInfo
 PACIFIC = ZoneInfo("America/Los_Angeles")
 # Rules generation. Bump for entry/exit/stop/risk logic, decision rules or a
 # major bug fix; historical rows without a version count as v1.
-CURRENT_RULES_VERSION = 7
+CURRENT_RULES_VERSION = 9
 RULES_VERSION_NOTES = {
     2: "BE lock slippage cushion + Trail armed label fix (2026-12-23 18:58:57 PST restart)",
     3: "Fade skip + full-candle signal flip delay + exchange max leverage cap (2026-12-25)",
@@ -50,6 +50,17 @@ RULES_VERSION_NOTES = {
     7: (
         "BE lock slippage cushion widened from 0.05% to 0.15% "
         "(2026-12-29, HYPE #60 stop-overshoot follow-up)"
+    ),
+    8: (
+        "BE lock includes accrued funding cost per unit, capped inside the "
+        "0.5R excursion (2026-12-30, SUPER #65 follow-up)"
+    ),
+    9: (
+        "Freshness gap closed: 1m snapshot age is measured from the last "
+        "closed bar, default max age lowered from 10 to 2 minutes with a "
+        "per-coin refresh before technician/execute, and trade_context "
+        "records the pre-execute mark next to fill open_rate "
+        "(2026-12-30, UNI #68 follow-up)"
     ),
 }
 ARCHIVE_THRESHOLD_LINES = 2500

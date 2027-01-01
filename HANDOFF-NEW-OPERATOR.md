@@ -42,8 +42,9 @@ An AI-assisted crypto perpetuals trading desk on top of
   closed trades and the decision journal.
 
 Agent pipeline per candidate pair: **scout** (thesis) -> snapshot freshness
-check (1m archive age <= 10m, or refresh that pair once and reject if still
-stale) -> **technician** (entry/stop/targets) -> deterministic pre-entry
+check (1m archive age since the last closed bar <= 2m, or refresh that pair
+once and reject if still stale) -> **technician** (entry/stop/targets) ->
+deterministic pre-entry
 guards (fresh post-technician snapshot, valid entry zone, mark inside/near
 the zone within 0.5% drift, side-slot cap, stop under 0.25 ATR, first target
 under 1R, mark already through the stop) -> **backtester** (deterministic
@@ -51,7 +52,9 @@ Freqtrade backtest) -> **sentiment** (news/social score over headlines the
 desk pre-fetches) -> **committee** (agree or veto; prompt carries the mark,
 snapshot age, zone and drift) -> risk guard -> pre-execute guard (fresh 1m
 snapshot, zone drift and first-target R rechecked immediately before
-`forceenter`) -> **execute** (submits through the Freqtrade REST API;
+`forceenter`; the execute row keeps the live mark beside the fill result and
+`trade_context` records the live pre-execute mark next to the fill
+`open_rate`) -> **execute** (submits through the Freqtrade REST API;
 deterministic and never retried). The technician's
 setup is faded (side mirrored) when `DESK_FADE_SETUPS` is on, which is the
 default. The risk guard caps plan leverage at the pair's Hyperliquid exchange
@@ -230,7 +233,7 @@ Optional `DESK_*` environment overrides (defaults work on a standard install):
 | `DESK_MAX_OPEN_R` / `DESK_MAX_CORRELATED_R` | Residual-R portfolio caps (default 8 / 4) |
 | `DESK_LOSS_COOLDOWN_MINUTES` | No re-entry on a pair+side after a losing close (default 60) |
 | `DESK_MIN_BACKTEST_TRADES` | Committee sample bar (default 30) |
-| `DESK_MAX_SNAPSHOT_AGE_MIN` | Max 1m snapshot age for a review before refresh/reject (default 10) |
+| `DESK_MAX_SNAPSHOT_AGE_MIN` | Max 1m snapshot age since the last closed bar for a review or pre-execute check before refresh/reject (default 2) |
 | `DESK_MAX_ENTRY_ZONE_DRIFT` | Max fraction the mark may sit outside the planned entry zone (default 0.005) |
 | `DESK_SUBMIT_ORDERS` | Force allowing/blocking order submission |
 | `DESK_ARCHIVE_HORIZON_MINUTES` | Second 1m refresh after a desk close (default 30) |
@@ -381,9 +384,16 @@ are the 2026-12-27 review-time deterministic entry guard (fresh 1m snapshot
 or reject, mark inside/near the entry zone, mark + snapshot age in the
 committee prompt and `trade_context`), v6 rows are the 2026-12-28 pre-execute
 entry guard (fresh 1m snapshot, zone drift and first-target R rechecked
-immediately before `forceenter`), and new rows are v7 (2026-12-29 BE-lock
-slippage cushion widened from 0.05% to 0.15% after HYPE #60; the Epoch 001 v7
-card reset the count).
+immediately before `forceenter`), v7 rows are the 2026-12-29 BE-lock
+slippage cushion widened from 0.05% to 0.15% after HYPE #60, v8 rows are the
+2026-12-30 funding-aware BE lock after SUPER #65 (accrued funding cost per
+unit added to the 0.5R lock, tightening on each update as funding builds and
+capped at 0.5R past entry; every stop_events row records `funding_fees`; the
+Epoch 001 v8 card reset the count), and new rows are v9 (2026-12-30 freshness
+guard fix after UNI #68: 1m snapshot age measured from the last closed bar,
+max age default lowered from 10 to 2 minutes, one per-coin refresh before
+technician/execute, `trade_context` records the live mark next to fill
+`open_rate`; the Epoch 001 v9 card reset the count).
 
 ---
 

@@ -1,5 +1,109 @@
 # Changelog
 
+## 2027-01-01 - desk-trade-analysis skill always ends reviews with a Recommendation summary
+
+**Project:** `freqtrade`
+**When:** 2027-01-01 14:21 PST
+**Summary:** Updated the `.opencode/skills/desk-trade-analysis/SKILL.md` Output section so every closed-trade review response ends with a final `Recommendation:` summary line, even when the recommendation is only "no change after Trade #NN analysis". Applies to the `desk-trades` command and any session following the skill; report-only behavior is unchanged.
+
+**Details:**
+- The Output section previously ended at the epoch record and put per-anomaly "recommend - do not apply" guidance inside the anomaly pass, with no single closing recommendation summary.
+- Added an explicit final-line requirement after the epoch record: `Recommendation: ...` states whether any knob, config, strategy or process change is recommended, and never applies a change. Example: `Recommendation: no change after Trade #83 analysis`.
+- No code, config, strategy, journal, state or bot-restart changes; the skill remains report-only and its memory MCP `remember` write remains the only write it performs.
+
+**Verify / operate:**
+- Run the `desk-trades` command (or load `desk-trade-analysis`) on the next closed trade; the report should end with the epoch record followed by `Recommendation: ...`.
+- Confirm `.opencode/skills/desk-trade-analysis/SKILL.md` Output section includes the "Always end the response with a final `Recommendation:` summary line" rule.
+
+**Files:** `.opencode/skills/desk-trade-analysis/SKILL.md`, `CHANGELOG.md`
+
+## 2026-12-30 - NVIDIA NIM nemotron-3.5-super-vl outage was transient; restored to technician and committee
+
+**Project:** `freqtrade`
+**When:** 2026-12-30 18:10 PST
+**Summary:** The 21:01 UTC scheduled `agent_health` check swapped `desk-committee` and `desk-technician` from `nvidia/nvidia/nemotron-3.5-super-vl-120b-a12b` to `google/gemini-3.5-flash-lite#high` after NVIDIA NIM returned `Specified function ... is not found` twice for that model. Three fresh probes at 02:06-02:10 UTC all returned `ok` (1.8-3.6s), the model is back in the NIM `/v1/models` catalog, and a direct chat completion returned HTTP 200, so the outage was temporary. Restored the two agent files with `desk agent-check --nvidia --apply`; no replacement NVIDIA model was needed.
+
+**Details:**
+- Failure window: the last successful super-vl calls were the 20:16/20:19 UTC technician/committee (journal_0007 v7); the 21:01:26 UTC `agent_health` row recorded two failed probes for `nvidia/nvidia/nemotron-3.5-super-vl-120b-a12b` with `Function id 'b300b2c8-f52e-40c2-aa0c-6a55fd5e50e1' version 'null': Specified function in account '...' is not found`. Other NVIDIA models (laguna, lightning, nano-omni) probed `ok` at the same time, so the outage was model-specific on the NIM side.
+- The `--nvidia` profile map in `desk/agent_health.py` never changed (still nemotron for technician/committee); the swap rewrote `.opencode/agents/desk-technician.md` and `.opencode/agents/desk-committee.md` because `AgentHealth` probes each agent's current model and replaces an offline one with the first online roster preference (Gemini Flash-Lite).
+- Recheck at 2026-12-30 18:08 PST: `probe_model('nvidia/nvidia/nemotron-3.5-super-vl-120b-a12b')` 3/3 `ok` (1.8s, 1.9s, 3.6s); `GET /v1/models` lists the model; direct `/v1/chat/completions` returned HTTP 200 (reasoning tokens consumed the 16-token cap so content was empty).
+- `desk agent-check --nvidia --apply`: 2 changed (`desk-committee`, `desk-technician` -> `nvidia/nvidia/nemotron-3.5-super-vl-120b-a12b`), journaled as `agent_health` profile nvidia. Follow-up `desk agent-check`: 6 checked, 0 swapped, 0 offline. The 02:10 UTC scheduled cycle then started with the restored models.
+- Docs: `FT-OPERATIONS.md` roster table refreshed to the live `--nvidia` assignments and `--nvidia`/`--mixmodel` lineup wording clarified; `FT-OPERATIONS.html` rebuilt; `STARTUP.md` model table updated; handoff zip rebuilt.
+
+**Verify / operate:**
+- `.\venv\Scripts\python.exe -m desk agent-check` -> 6 checked, 0 swapped, 0 offline.
+- Next technician/committee journal rows should show `model: nvidia/nvidia/nemotron-3.5-super-vl-120b-a12b`.
+- If NIM fails this model hard again, agent-check auto-swaps the two roles to Gemini Flash-Lite until restored; run `desk agent-check --nvidia --apply` once the model answers again.
+
+**Files:** `.opencode/agents/desk-technician.md`, `.opencode/agents/desk-committee.md`, `desk/agent_health.py` (unchanged, profile confirmed), `FT-OPERATIONS.md`, `FT-OPERATIONS.html`, `STARTUP.md`, `CHANGELOG.md`, `C:\Users\c_sia\Documents\GitHub\desk-handoff-2026-12-13.zip`
+
+## 2026-12-30 - Freshness guard closes UNI #68 stale-snapshot gap (journal v9; live mark beside fill open_rate)
+
+**Project:** `freqtrade`
+**When:** 2026-12-30 17:55 PST
+**Summary:** The UNI #68 post-mortem showed a 9.3-minute-old 1m snapshot (mark 4.9000) slipping under the old 10-minute limit while the fill was 4.9497, 1.01% above the planned zone. Snapshot age is now measured from the last closed 1m bar (`open_time + 1m`), the default `max_snapshot_age_min` is lowered from 10 to 2 minutes, each coin is refreshed once per stale check before technician, after technician and before execute (and rejected fail-closed if still stale), and `trade_context` records the fill `open_rate` beside the live pre-execute `mark` (the execute row already keeps the live `market` beside the fill `result`). Journal rules bumped to v9, v8 rows and the Epoch 001 v8 card archived, and Epoch 001 v9 opened with a reset count.
+
+**Details:**
+- Root cause (#68, cycle `eafd9db32238`): cycle refresh ran 22:12:02 UTC with last stored bar 22:10 (close 4.9000); the 22:11 bar spiked high 4.9657 / close 4.9463, but technician/committee/pre-execute guard all used mark 4.9000 with `archive_age_min` 9.3. `max_snapshot_age_min=10.0` let it pass without a refresh and the fill was 4.9497 vs zone [4.85, 4.90].
+- `desk/market.py`: new `archive_age_min(last_open, now=None)` returns minutes since the last stored 1m bar closed (`open_time + 1 minute`, UTC, floored at 0); `snapshot()` uses it so a freshly refreshed archive (which drops the forming minute) is ~0-1 minute old rather than crossing the 2-minute limit at a minute boundary.
+- `desk/config.py`: `max_snapshot_age_min` default and `DESK_MAX_SNAPSHOT_AGE_MIN` fallback lowered from 10.0 to 2.0. Existing `_fresh_snapshot()` path in `desk/orchestrator.py` refreshes the coin once via `refresh_archive([pair], cycle_id)` on any `snapshot_problem()`, re-reads, and fails closed before technician, after technician, and immediately before `forceenter`; blocks journal `skipped/stale_snapshot` (review) or `risk/blocked` with `guard_status` and `check: before_execute` (execute). No live-ticker source was added: bot `pair_candles` was stale/empty during probing, so the 1m archive refresh remains the reliable path.
+- `desk/orchestrator.py`: `journal_trade_context()` validates and records `open_rate` from the fill result beside live `mark`, `archive_age_min`, `entry_zone`, and `zone_drift`; `execute()` already writes live `market` next to fill `result`.
+- `desk/journal.py`: `CURRENT_RULES_VERSION = 9` with a v9 note. Tests updated/added: `tests/desk/test_market.py` (bar-close age: UNI #68 22:10 bar at 22:19:18 is 8.3m, fresh at 22:11:10 is 10s, never negative), `tests/desk/test_orchestrator.py` (2.0 default config + cycle/start, 9.3m UNI #68 snapshot triggers one refresh and veto under 2m, stale payload limit 2.0, committee prompt max 2m, trade_context/execute record live mark + fill `open_rate`), `tests/desk/test_journal.py` (v9 append/rotation), `tests/desk/test_report.py` (stale example 2m). `.\venv\Scripts\python.exe -m pytest tests\desk -q` -> 293 passed.
+- Journal rotation at 2026-12-30 17:53 PST archived 153 v8 rows to `user_data\desk\archive\journal_0008_v8_20261230-20261230.jsonl` (157,856 bytes, sha256 `1DEB2BE5FDF4556F8EBA09D223B0FA6EE126C5B0F3EAEEBDA7E7B882E7633C5B`); active journal is 0 lines and the next cycle writes v9 rows. `journal check --include-archive`: OK, 8,767 lines total (v1 3,253; v2 1,244; v3 1,514; v4 25; v5 1,109; v6 846; v7 623; v8 153).
+- Epoch 001 v8 card archived to `user_data\desk\epochs\archive\epoch-001-v8.md`: v8 sample closed at n=3 (#69-#71), net -65.89 USDC, PF 0.000, win rate 0.0%, avg net R -1.061R, max DD 3.184R; #72 (ETH short) and #73 (ENA short) opened under v8 and were still open at rotation, so they are v8-origin and excluded from v9. New `user_data\desk\epochs\epoch-001.md` is Epoch 001 v9 (opened 2026-12-30 PST, count reset n=0, same fixed PF/expectancy thresholds).
+- Docs updated: `STARTUP.md`, `FT-OPERATIONS.md` (+ rebuilt `FT-OPERATIONS.html`), `HANDOFF-NEW-OPERATOR.md`, `.opencode/skills/desk-trade-analysis/SKILL.md`; handoff zip rebuilt in place.
+- No bot restart needed: the guard runs in the external desk brain (`python -m desk ...`) which reloads code each cycle; the running dry-run Freqtrade bot on port 8080 was not restarted. Open v8 trades #72/#73 keep the v8 funding-aware BE lock (already loaded).
+
+**Verify / operate:**
+- `.\venv\Scripts\python.exe -m pytest tests\desk -q` -> 293 passed.
+- `.\venv\Scripts\python.exe -m desk journal check --include-archive` -> OK (8,767 lines; 8 archives; active 0).
+- Next desk cycle/start shows `max_snapshot_age_min: 2.0` and writes `rules_version: 9`; stale snapshots journal `skipped/stale_snapshot` (review) or `risk/blocked` (execute) after one per-coin refresh; execute/trade_context rows carry live `mark` and fill `open_rate`.
+- Open handoff zip and verify all 71 entries match the working tree; zip `testzip()` passes.
+
+**Files:** `desk/market.py`, `desk/config.py`, `desk/orchestrator.py`, `desk/journal.py`, `tests/desk/test_market.py`, `tests/desk/test_orchestrator.py`, `tests/desk/test_journal.py`, `tests/desk/test_report.py`, `STARTUP.md`, `FT-OPERATIONS.md`, `FT-OPERATIONS.html`, `HANDOFF-NEW-OPERATOR.md`, `.opencode/skills/desk-trade-analysis/SKILL.md`, `CHANGELOG.md`, `user_data\desk\epochs\epoch-001.md` (gitignored), `user_data\desk\epochs\archive\epoch-001-v8.md` (gitignored), `user_data\desk\archive\journal_0008_v8_20261230-20261230.jsonl` (gitignored), `C:\Users\c_sia\Documents\GitHub\desk-handoff-2026-12-13.zip`
+
+## 2026-12-30 - Funding-aware BE lock follow-up: verified progressive tightening, 0.5R cap and funding in every stop record
+
+**Project:** `freqtrade`
+**When:** 2026-12-30 15:06 PST
+**Summary:** The parallel desk recommended two funding-aware BE lock properties: keep tightening the stop on each update as funding accrues without ever sitting more than 0.5R past entry, and save how much funding the position had paid on every breakeven stop record. Both were already part of the v8 implementation; added explicit regression tests for progressive tightening, the 0.5R cap, and `funding_fees` on `be_lock` stop events, and clarified the docs. No trading-behavior change, so the restarted engine needs no further reload.
+
+**Details:**
+- `user_data/strategies/DeskStrategy.py`: `be_lock_price()` already recomputes `-funding_fees / amount` on every `managed_stop_price()` call (tightening short stops lower and long stops higher as funding cost accumulates) and caps the total distance at `(be_lock_r * stop - 1e-5) * entry`, 0.5R past entry. `log_stop_event()` already writes `funding_fees` on every stop row. Only docstrings were clarified.
+- `tests/desk/test_strategy.py`: added `test_be_lock_tightens_as_funding_builds_and_caps_at_half_r` (funding cost 0 -> 200 USDC, stop ratchets from 99.76 down to the 99.001 cap) and `test_be_lock_event_records_funding_paid_and_tighter_stop` (two `be_lock` rows with `funding_fees` 0.0 then -10.0 and the stop tightening by 0.10). Full suite: `.\venv\Scripts\python.exe -m pytest tests\desk -q` -> 290 passed.
+- Live confirmation: UNI #68 armed its `be_lock` at 22:58:06 UTC after the restart; the recorded row has `stop: 4.93782072`, `prev_stop: 5.09175639`, `event: "be_lock"`, `funding_fees: 0.0`.
+- Docs clarified with the tightening/cap and per-record `funding_fees` wording: `STARTUP.md`, `FT-OPERATIONS.md`, `FT-OPERATIONS.html`, `HANDOFF-NEW-OPERATOR.md`, `.opencode/skills/desk-trade-analysis/SKILL.md`. Rebuilt `C:\Users\c_sia\Documents\GitHub\desk-handoff-2026-12-13.zip` in place and verified all 71 entries.
+
+**Verify / operate:**
+- `.\venv\Scripts\python.exe -m pytest tests\desk -q` -> 290 passed.
+- Check a v8 `be_lock` row in `user_data\desk\stop_events.jsonl` has a `funding_fees` value; as funding accrues the `stop` should tighten toward but never beyond 0.5R past entry.
+
+**Files:** `tests/desk/test_strategy.py`, `user_data\strategies\DeskStrategy.py` (gitignored, docstrings), `STARTUP.md`, `FT-OPERATIONS.md`, `FT-OPERATIONS.html`, `HANDOFF-NEW-OPERATOR.md`, `.opencode/skills/desk-trade-analysis/SKILL.md`, `CHANGELOG.md`, `C:\Users\c_sia\Documents\GitHub\desk-handoff-2026-12-13.zip`
+
+## 2026-12-30 - Funding-aware BE lock (journal v8) closes SUPER #65 negative fee_be_lock exit
+
+**Project:** `freqtrade`
+**When:** 2026-12-30 14:44 PST
+**Summary:** Trade #65 (SUPER/USDC:USDC short) armed its 0.5R `fee_be_lock` at 0.10095712 but closed at 0.10099 for -1.8230 USDC because 8.5 hours of funding cost -2.6966 USDC exceeded the fee+slippage cushion. `DeskStrategy.be_lock_price()` now adds accrued funding cost per unit to the lock distance, journal rules bumped to v8, v7 journal rows and the v7 epoch card archived, and Epoch 001 v8 opened with a reset count.
+
+**Details:**
+- Trade #65 (cycle `5a8a1956bde3`, fd=1) opened 2026-12-30 13:30:15 UTC at 0.1012 for 7,340 SUPER (3x, tag `sl=0.0570`). Peak was 0.5636R (min_rate 0.097949), never reaching the 0.7R trail; `be_lock` armed at 21:12:05 UTC at 0.10095712 = entry * (1 - (0.09% round-trip fee + 0.15% cushion)). At that moment accrued funding was already about -2.53 USDC; by close funding_fees was -2.6966045213813823 USDC across nine hourly negative-rate settlements (the short paid). The stop triggered 22:38:47 UTC at requested 0.10095, filled 0.10099 (0.0396% stop overshoot, inside the 0.15% cushion), and closed for -1.82303809 USDC (-0.0431 net R, +0.0364 gross R). At the old stop price 0.10095 the net after fees and funding would have been about -1.53 USDC; the cushion covered stop slippage but not funding.
+- `user_data/strategies/DeskStrategy.py`: added `funding_distance(trade)` returning `-funding_fees / amount` only when cumulative `funding_fees` is negative (a cost) and amount > 0; a funding rebate never loosens the lock. `be_lock_price(entry, stop, is_short, funding_per_unit)` adds that price distance to `(round_trip_fee + be_slippage_buffer) * entry` and caps the total distance at `(be_lock_r * stop - 1e-5) * entry`; `managed_stop_price()` passes it for both sides. On #65 the funding-aware lock would have been 0.10061250 at arm time (funding -2.5295) and 0.10058974 at the final -2.6966 funding, keeping about +1.11 USDC (the 0.15% cushion) at the stop before slippage instead of -1.53. New `stop_events.jsonl` rows also record `funding_fees`.
+- `desk/journal.py`: `CURRENT_RULES_VERSION = 8` with a v8 note. Tests updated/added in `tests/desk/test_strategy.py` (SUPER #65 short regression, long funding cost, funding rebate ignored, funding capped inside 0.5R) and `tests/desk/test_journal.py` (v8 append/rotation). `.\venv\Scripts\python.exe -m pytest tests\desk -q` -> 288 passed.
+- Journal rotation at 2026-12-30 14:43 PST archived 623 v7 rows (2026-12-29..2026-12-30 Pacific) to `user_data/desk/archive/journal_0007_v7_20261229-20261230.jsonl` (669,322 bytes, sha256 `9e6d9a1337b596f6266b452c5a2dd0b1ff8b16c3eb3cf1420bd87bd6849a985f`); active journal is 0 lines and the next cycle writes v8 rows. `journal check --include-archive` OK: 8,614 lines total (v1 3,253; v2 1,244; v3 1,514; v4 25; v5 1,109; v6 846; v7 623).
+- Epoch 001 v7 card archived to `user_data/desk/epochs/archive/epoch-001-v7.md`: v7 sample closed at n = 7 (trades #61-#67), net -6.05 USDC, PF 0.620, win rate 57.1% (4/7), avg net R -0.079R, max drawdown 1.394R; UNI #68 opened under v7 and was still open at rotation. New `user_data/desk/epochs/epoch-001.md` is Epoch 001 v8 (opened 2026-12-30 PST, count reset n=0, same fixed PF/expectancy thresholds).
+- Docs updated: `STARTUP.md`, `FT-OPERATIONS.md` (+ `FT-OPERATIONS.html`), `HANDOFF-NEW-OPERATOR.md`, and `.opencode/skills/desk-trade-analysis/SKILL.md` (v8 version notes, funding-aware lock formula, red flag). Rebuilt `C:\Users\c_sia\Documents\GitHub\desk-handoff-2026-12-13.zip` in place (same `desk-handoff/` layout, 71 entries, every entry refreshed from the working tree, no secrets/journal/archive/trade DB).
+- The running `freqtrade.exe trade ... --strategy DeskStrategy` bot (port 8080) was not restarted; trade #65 closed at 22:38:47 UTC before this change. Restart it to load the v8 strategy before the next 0.5R BE lock arms; open UNI #68 had peak ~0.46R at check, so its initial stop is unchanged on restart.
+
+**Verify / operate:**
+- `.\venv\Scripts\python.exe -m pytest tests\desk -q` -> 288 passed.
+- `.\venv\Scripts\python.exe -m desk journal check --include-archive` -> OK (8,614 lines; 7 archives).
+- `.\venv\Scripts\python.exe -m desk journal rotate --reason rules --dry-run` -> "No rotation: journal is empty".
+- Restart the desk bot (`.\venv\Scripts\freqtrade.exe trade -c user_data\config.json --strategy DeskStrategy`) to load `funding_distance()` and the funding-aware `be_lock_price()`. New v8 `be_lock` stops include accrued funding; new `user_data\desk\stop_events.jsonl` rows record `funding_fees`. Open `http://localhost:8510`; closed trade #65 should show exit reason "BE lock (trailing_stop_loss)" and -1.82 USDC.
+- Open the handoff zip and verify all 71 entries match the working tree; zip `testzip()` passes.
+
+**Files:** `user_data\strategies\DeskStrategy.py` (gitignored), `desk/journal.py`, `tests/desk/test_strategy.py`, `tests/desk/test_journal.py`, `STARTUP.md`, `FT-OPERATIONS.md`, `FT-OPERATIONS.html`, `HANDOFF-NEW-OPERATOR.md`, `.opencode/skills/desk-trade-analysis/SKILL.md`, `CHANGELOG.md`, `user_data\desk\epochs\epoch-001.md` (gitignored), `user_data\desk\epochs\archive\epoch-001-v7.md` (gitignored), `user_data\desk\archive\journal_0007_v7_20261229-20261230.jsonl` (gitignored), `C:\Users\c_sia\Documents\GitHub\desk-handoff-2026-12-13.zip`
+
 ## 2026-12-29 - BE lock slippage cushion widened to 0.15%, journal v7 and Epoch 001 v7
 
 **Project:** `freqtrade`

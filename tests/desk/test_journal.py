@@ -70,7 +70,7 @@ def test_append_and_read_roundtrip(tmp_path):
     assert entries[0]["stage"] == "scan"
     assert entries[1]["pair"] == "BTC/USDC:USDC"
     assert entries[1]["payload"] == {"decision": "agree"}
-    assert entries[1]["rules_version"] == CURRENT_RULES_VERSION == 7
+    assert entries[1]["rules_version"] == CURRENT_RULES_VERSION == 9
 
     last = journal.read(limit=1)
     assert len(last) == 1
@@ -78,22 +78,22 @@ def test_append_and_read_roundtrip(tmp_path):
     assert not journal.lock_path.exists()
 
 
-def test_rules_rotation_to_v7_archives_v6_rows_and_keeps_v7(tmp_path):
+def test_rules_rotation_to_v9_archives_v8_rows_and_keeps_v9(tmp_path):
     path = tmp_path / "journal.jsonl"
-    now = datetime(2026, 12, 30, 4, 30, tzinfo=timezone.utc)  # Dec 29 20:30 PST
+    now = datetime(2026, 12, 31, 3, 0, tzinfo=timezone.utc)  # Dec 30 19:00 PST
     _write_lines(
         path,
         [
-            _entry("2026-12-29T16:00:00+00:00", "v6-a", version=6),
-            _entry("2026-12-29T16:01:00+00:00", "v6-b", version=6),
-            _entry("2026-12-30T04:30:00+00:00", "v7-a", version=7),
+            _entry("2026-12-30T16:00:00+00:00", "v8-a", version=8),
+            _entry("2026-12-30T16:01:00+00:00", "v8-b", version=8),
+            _entry("2026-12-31T02:30:00+00:00", "v9-a", version=9),
         ],
     )
     journal = DecisionJournal(path)
     result = journal.rotate(reason="rules", now=now)
     assert result["rotated"] is True
-    assert result["archives"][0]["name"] == "journal_0001_v6_20261229-20261229.jsonl"
-    assert [e["cycle_id"] for e in journal.read()] == ["v7-a"]
+    assert result["archives"][0]["name"] == "journal_0001_v8_20261230-20261230.jsonl"
+    assert [e["cycle_id"] for e in journal.read()] == ["v9-a"]
     assert journal.check(include_archive=True)["ok"] is True
 
 

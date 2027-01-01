@@ -37,7 +37,7 @@ Command reference for everything runnable: `FT-OPERATIONS.md`.
 
 - `user_data/strategies/DeskStrategy.py`: inert signal layer. It produces no entries or exits; the external brain forces trades over REST. Leverage is capped at 5x and each pair's exchange maximum, and a -10% guard stoploss protects against liquidation.
 - `desk_signal_flip` is skipped for faded entries (`fd=1`) and needs a completed 5m candle opened at or after entry; it fails closed without usable entry/time timestamps.
-- Managed stops: at 0.5R peak the stop locks breakeven + round-trip fees (0.09%) + a 0.15% slippage cushion (capped inside the 0.5R excursion on very tight stops); at 0.7R it trails by max(0.45% of peak, 1x ATR). Stop changes append to `user_data/desk/stop_events.jsonl`.
+- Managed stops: at 0.5R peak the stop locks breakeven + round-trip fees (0.09%) + a 0.15% slippage cushion + accrued funding cost per unit (`funding_fees`; rebates ignored). The lock tightens on each update as more funding accrues but never sits more than 0.5R past entry (and stays inside the excursion on very tight stops); at 0.7R it trails by max(0.45% of peak, 1x ATR). Every stop change appends to `user_data/desk/stop_events.jsonl` with accrued `funding_fees` (v8+).
 - List: `.\venv\Scripts\freqtrade.exe list-strategies -c user_data/config.json`
 
 ## Candle archive
@@ -60,8 +60,8 @@ Command reference for everything runnable: `FT-OPERATIONS.md`.
 
 - Package: `desk/` (CLI `python -m desk <command>`).
 - Commands: `ping`, `scan`, `cycle`, `schedule`, `backtest`, `review --pair --side`, `report`, `submit --pair --side --stop --leverage [--margin] [--dry-run]`, `journal`, `journal archives`, `journal check --include-archive`, `journal rotate [--dry-run] [--reason threshold|rules] [--force]`, `archive-watch [--once]`, `status`.
-- Journal: `user_data/desk/journal.jsonl` (gitignored). Completed Pacific days past the 2,500-line threshold, and older rules versions, rotate into `user_data/desk/archive/journal_NNNN_vX_YYYYMMDD-YYYYMMDD.jsonl`. Missing `rules_version` counts as v1; new rows are v7 since the 2026-12-29 BE-lock slippage cushion widening (0.05% -> 0.15%, HYPE #60 follow-up; v6 was the 2026-12-28 pre-execute entry guard; v5 was the 2026-12-27 review-time deterministic entry guard; v4 was the 2026-12-27 backtest-guardrail / funding / scout-JSON fix; v3 was the 2026-12-25 fade-skip / exchange-leverage fix; v2 was the 2026-12-23 BE-lock restart). The active epoch card is `user_data/desk/epochs/epoch-001.md` (Epoch 001 v7, count reset 2026-12-29 after the knob change); superseded cards live in `user_data/desk/epochs/archive/`. Recent reads span archives automatically.
-- Entry guard: before and after the technician, the review checks the pair's 1m snapshot (`archive_age_min <= DESK_MAX_SNAPSHOT_AGE_MIN`, default 10) with one per-pair archive refresh if stale/missing, then rejects a missing/invalid `entry_zone` or a mark more than `DESK_MAX_ENTRY_ZONE_DRIFT` (default 0.5%) outside the zone. Passing setups carry mark/age/zone/drift into the committee prompt and `trade_context`. Immediately before `forceenter`, `execute()` repeats the stale-snapshot check with one refresh and, for a cycle setup, the zone-drift and first-target-R checks against the live mark; a block is journaled as `risk/blocked` with `guard_status` and `check: before_execute`.
+- Journal: `user_data/desk/journal.jsonl` (gitignored). Completed Pacific days past the 2,500-line threshold, and older rules versions, rotate into `user_data/desk/archive/journal_NNNN_vX_YYYYMMDD-YYYYMMDD.jsonl`. Missing `rules_version` counts as v1; new rows are v9 since the 2026-12-30 freshness guard fix (snapshot `archive_age_min` measured from the last closed 1m bar, `DESK_MAX_SNAPSHOT_AGE_MIN` default lowered 10 -> 2 minutes with a per-coin refresh before technician/execute, `trade_context` records the live pre-execute mark next to fill `open_rate`, UNI #68 follow-up; v8 was the 2026-12-30 funding-aware BE lock, accrued funding cost added to the 0.5R lock, SUPER #65 follow-up; v7 was the 2026-12-29 BE-lock slippage cushion widening 0.05% -> 0.15%, HYPE #60 follow-up; v6 was the 2026-12-28 pre-execute entry guard; v5 was the 2026-12-27 review-time deterministic entry guard; v4 was the 2026-12-27 backtest-guardrail / funding / scout-JSON fix; v3 was the 2026-12-25 fade-skip / exchange-leverage fix; v2 was the 2026-12-23 BE-lock restart). The active epoch card is `user_data/desk/epochs/epoch-001.md` (Epoch 001 v9, count reset 2026-12-30 after the freshness guard change); superseded cards live in `user_data/desk/epochs/archive/`. Recent reads span archives automatically.
+- Entry guard: before and after the technician, the review checks the pair's 1m snapshot (`archive_age_min <= DESK_MAX_SNAPSHOT_AGE_MIN`, default 2 minutes since the last closed 1m bar) with one per-pair archive refresh if stale/missing, then rejects a missing/invalid `entry_zone` or a mark more than `DESK_MAX_ENTRY_ZONE_DRIFT` (default 0.5%) outside the zone. Passing setups carry mark/age/zone/drift into the committee prompt and `trade_context`. Immediately before `forceenter`, `execute()` repeats the stale-snapshot check with one refresh and, for a cycle setup, the zone-drift and first-target-R checks against the live mark; a block is journaled as `risk/blocked` with `guard_status` and `check: before_execute`. The execute row keeps the live `market` mark beside the fill `result`, and `trade_context` records the live pre-execute mark next to the fill `open_rate` (v9+).
 - Dashboard: `dashboard.py` on port 8510 (`streamlit run dashboard.py --server.port 8510`).
 - Agent health: `python -m desk agent-check [--apply]` probes the models in `desk/agent_models.json` and swaps offline ones; scheduled cycles run it first (`--ensure-agents`).
 - Agent retries: analysis stages fall back to the next model in `desk/agent_models.json` on a timeout or error (180s per attempt, max 3); the executor never retries.
@@ -73,13 +73,13 @@ Command reference for everything runnable: `FT-OPERATIONS.md`.
 - Risk guard: 5x leverage (capped at each pair's exchange maximum; rejected if the cap cannot be resolved), 10% of equity as total margin (split over 4 slots), 4 positions (max 2 per side), 2.5% risk per trade.
 - Agent definitions: `.opencode/agents/desk-*.md`.
 
-| Agent | Role | Free model |
-|-------|------|------------|
+| Agent | Role | Free model (current `--nvidia` assignment) |
+|-------|------|--------------------------------------------|
 | `desk-scout` | market scan and ranking | Laguna XS 2.1 (nvidia) |
-| `desk-technician` | setup, entry, stop, targets | Gemma 4 26B A4B (google) |
+| `desk-technician` | setup, entry, stop, targets | Nemotron 3.5 Super VL 120B A12B (nvidia) |
 | `desk-backtester` | strategy encode and backtest | Nemotron 3.5 Lightning 30B (nvidia) |
-| `desk-sentiment` | news and social score | Gemini 3.5 Flash-Lite #high |
-| `desk-committee` | agree or veto | Gemma 4 26B A4B (google) |
+| `desk-sentiment` | news and social score | Nemotron 3 Nano Omni (nvidia) |
+| `desk-committee` | agree or veto | Nemotron 3.5 Super VL 120B A12B (nvidia) |
 | `desk-executor` | submit the approved plan | Nemotron 3 Nano Omni (nvidia) |
 
 ## Next steps

@@ -1012,9 +1012,18 @@ change (<code>--reason rules</code>) also archives older-version rows, including
 from today. Rotation refuses a live <code>cycle.lock</code>, never splits a JSONL line
 or a cycle, verifies line counts and SHA-256, and keeps a one-time
 <code>journal.pre-rotation.bak</code> in the archive directory. New rows record
-<code>rules_version</code> (current generation is v7, the 2026-12-29 BE-lock slippage
-cushion widened from 0.05% to 0.15% after HYPE #60: the 0.5R lock uses
-round-trip fees 0.09% + 0.15% cushion; v6 was the 2026-12-28 pre-execute entry
+<code>rules_version</code> (current generation is v9, the 2026-12-30 freshness guard
+fix after UNI #68: 1m snapshot age is measured from the last closed bar
+(<code>open_time + 1 minute</code>), <code>DESK_MAX_SNAPSHOT_AGE_MIN</code> default lowered from 10
+to 2 minutes with one per-coin refresh before technician/execute when stale,
+and <code>trade_context</code> records the live pre-execute mark next to the fill
+<code>open_rate</code>; v8 was the 2026-12-30 funding-aware BE lock after SUPER #65: the
+0.5R lock adds accrued funding cost per unit (<code>-funding_fees / amount</code> when
+funding is a cost; rebates ignored) to the round-trip fees 0.09% + 0.15%
+cushion, tightening on each update while capped at 0.5R past entry, and each
+stop_events row records <code>funding_fees</code>; v7
+was the 2026-12-29 BE-lock slippage cushion widened from 0.05% to 0.15% after
+HYPE #60; v6 was the 2026-12-28 pre-execute entry
 guard: fresh 1m snapshot, zone drift and first-target R rechecked immediately
 before <code>forceenter</code>; v5 was the 2026-12-27 deterministic review-time entry
 guard: fresh 1m snapshot or reject, mark within/near the planned entry zone,
@@ -1026,14 +1035,15 @@ leverage cap; v2 started at the 2026-12-23 18:58:57 PST BE-lock restart); a
 row with no version counts as v1. <code>journal rotate --dry-run</code>
 prints the plan without writing. <code>journal check --include-archive</code> validates
 the active file plus archive sequence and date continuity. The active epoch
-card is <code>user_data\desk\epochs\epoch-001.md</code> (Epoch 001 v7, opened 2026-12-29
-PST with the count reset after the BE-lock knob change); superseded cards are
-archived under <code>user_data\desk\epochs\archive\</code>.</p>
+card is <code>user_data\desk\epochs\epoch-001.md</code> (Epoch 001 v9, opened 2026-12-30
+PST with the count reset after the freshness guard change); superseded
+cards are archived under <code>user_data\desk\epochs\archive\</code>.</p>
 <p>Entry guard (<code>desk/orchestrator.py</code>, defaults in <code>desk/config.py</code>): before the
 technician and again after the technician/fade/slot checks, the review reads
 the pair's 1m snapshot. A missing/error snapshot, missing <code>age_min</code>, or
-<code>archive_age_min</code> above <code>DESK_MAX_SNAPSHOT_AGE_MIN</code> (default 10 minutes) is
-first retried with one per-pair <code>hl_1m_archive.py</code> refresh; if it is still
+<code>archive_age_min</code> above <code>DESK_MAX_SNAPSHOT_AGE_MIN</code> (default 2 minutes since
+the last closed 1m bar) is first retried with one per-pair
+<code>hl_1m_archive.py</code> refresh; if it is still
 unusable the review is dropped at <code>pre_entry</code> and journaled as
 <code>skipped/stale_snapshot</code> (check <code>before_technician</code> or <code>after_technician</code>
 with the age and mark). After the technician, <code>entry_zone</code> must be a valid
@@ -1045,7 +1055,9 @@ of the nearest zone edge; a larger gap drops the review as
 the payload. Passing setups carry <code>market</code> (<code>mark</code>, <code>archive_age_min</code>,
 <code>entry_zone</code>, <code>zone_drift</code>) into the committee prompt's <code>Market check:</code> line,
 the committee journal payload, and <code>trade_context</code> (top-level fields and the
-review result). <code>cycle/start</code> records both guard knobs.</p>
+review result). <code>cycle/start</code> records both guard knobs. The execute row keeps
+the live <code>market</code> beside the fill <code>result</code>, and <code>trade_context</code> records the
+live pre-execute <code>mark</code> next to the fill <code>open_rate</code> (v9+).</p>
 <p>Immediately before <code>forceenter</code> (after the risk guard, cooldown, already-open
 and submission checks), <code>execute()</code> runs the same check against a fresh 1m
 snapshot for the coin about to trade: stale/missing is refreshed once and then
@@ -1056,9 +1068,11 @@ writes <code>risk/blocked</code> with <code>guard_status</code> (<code>stale_sna
 <code>entry_zone_invalid</code>, <code>mark_outside_entry_zone</code> or <code>target_too_close</code>),
 <code>check: before_execute</code>, and live market fields, and the Desk journal card
 shows <code>Execution: BLOCKED - &lt;reason&gt;</code>. A passing execution records the live
-<code>market</code>, and <code>trade_context</code> prefers it over the older review snapshot. This
-closes the gap where a long multi-coin cycle lets the reviewed snapshot age or
-price leave the zone before committee returns (STRK #58). Only coins actually
+<code>market</code> beside the fill result, and <code>trade_context</code> prefers it over the older
+review snapshot and includes the fill <code>open_rate</code>. This closes the gap where a
+long multi-coin cycle lets the reviewed snapshot age or price leave the zone
+before committee returns (STRK #58), and the older-snapshot gap closed by the
+2-minute bar-close age limit (UNI #68). Only coins actually
 about to execute run this check, so its cost does not grow with cycle length.</p>
 <p><code>cycle</code> flags: <code>--pairs</code>, <code>--watchlist</code>, <code>--watchlist-file</code>, <code>--refresh</code>
 (pull fresh candles first), <code>--submit</code> (send agreed setups through the risk
@@ -1159,9 +1173,10 @@ been anti-predictive; set 0 to trade the technician's direction as-is),
 equity drops that far below the day baseline), <code>DESK_MAX_OPEN_R</code> (default 8)
 and <code>DESK_MAX_CORRELATED_R</code> (default 4) for the residual-R portfolio caps,
 <code>DESK_LOSS_COOLDOWN_MINUTES</code> (default 60: no re-entry on the same pair+side
-after a losing close), <code>DESK_MAX_SNAPSHOT_AGE_MIN</code> (default 10: max age in
-minutes of the 1m snapshot used for a review or pre-execute check before
-refreshing that pair once and rejecting if still stale),
+after a losing close), <code>DESK_MAX_SNAPSHOT_AGE_MIN</code> (default 2: max age in
+minutes since the last closed 1m bar (<code>open_time + 1m</code>) of the snapshot used
+for a review or pre-execute check before refreshing that pair once and
+rejecting if still stale),
 <code>DESK_MAX_ENTRY_ZONE_DRIFT</code> (default 0.005: max fraction the mark may sit
 outside the planned entry zone before the review is dropped or the pre-execute
 check blocks the order), <code>DESK_ARCHIVE_HORIZON_MINUTES</code> (default 30: second
@@ -1182,7 +1197,7 @@ line to stderr and titles its session <code>desk &lt;stage&gt; &lt;pair&gt;</cod
 shows progress and its sessions stay visible in the OpenCode sidebar unless
 <code>DESK_ARCHIVE_SESSIONS</code> is on.</p>
 <h3>Desk agent roster (model assignments)</h3>
-<p>Last verified 2026-12-24.</p>
+<p>Last verified 2026-12-30 (NVIDIA profile after NIM restored <code>nemotron-3.5-super-vl-120b-a12b</code>).</p>
 <table>
 <thead>
 <tr>
@@ -1202,7 +1217,7 @@ shows progress and its sessions stay visible in the OpenCode sidebar unless
 <tr>
 <td><code>desk-technician</code></td>
 <td>entry zone, stop, targets</td>
-<td><code>google/gemma-4-26b-a4b-it</code></td>
+<td><code>nvidia/nvidia/nemotron-3.5-super-vl-120b-a12b</code></td>
 <td><code>.opencode/agents/desk-technician.md</code></td>
 </tr>
 <tr>
@@ -1214,13 +1229,13 @@ shows progress and its sessions stay visible in the OpenCode sidebar unless
 <tr>
 <td><code>desk-sentiment</code></td>
 <td>news + social score (the desk pre-fetches RSS headlines; browser tools only as fallback)</td>
-<td><code>google/gemini-3.5-flash-lite#high</code></td>
+<td><code>nvidia/nvidia/nemotron-3-nano-omni-30b-a3b-reasoning</code></td>
 <td><code>.opencode/agents/desk-sentiment.md</code></td>
 </tr>
 <tr>
 <td><code>desk-committee</code></td>
 <td>agree or veto the setup</td>
-<td><code>google/gemma-4-26b-a4b-it</code></td>
+<td><code>nvidia/nvidia/nemotron-3.5-super-vl-120b-a12b</code></td>
 <td><code>.opencode/agents/desk-committee.md</code></td>
 </tr>
 <tr>
@@ -1237,10 +1252,13 @@ NIM). SubQ Savant 1.4 Free was retired on 2026-12-23; DeepSeek V4.1 Flash
 1214 Free (<code>opencode/deepseek-v4.1-flash-free#high</code>) takes its <code>--openfree</code>
 backtester/committee slots and every roster fallback. <code>--nvidia</code> and
 <code>--subscribed</code> never used SubQ; <code>--mixmodel</code> restores each roster's first
-preference, none of which was SubQ. Free-first lineup: scout on laguna,
-backtester on nemotron-3.5-lightning, technician and committee on Gemini 3 Flash, sentiment
-on Flash-Lite and executor on nemotron-3-nano-omni
-(Google free tier - Flash is ~5 RPM and 20-500 RPD shared per project, RPD
+preference, none of which was SubQ. The <code>--nvidia</code> profile assigns scout on
+laguna, technician and committee on nemotron-3.5-super-vl-120b-a12b,
+backtester on nemotron-3.5-lightning, and sentiment and executor on
+nemotron-3-nano-omni. Free-first lineup (<code>--mixmodel</code>): scout on laguna,
+backtester on nemotron-3.5-lightning, technician, committee and sentiment on
+Gemini 3.5 Flash-Lite, and executor on nemotron-3-nano-omni
+(Google free tier - Flash-Lite is ~5 RPM and 20-500 RPD shared per project, RPD
 resets at midnight Pacific, and free-tier prompts are used for training);
 Gemma 4 26B is a scout backup (14,400 RPD tier). Catalog-listed but unusable
 from this install: glm-5.3-flash and step-5-preview (timeouts at 120s and

@@ -367,7 +367,7 @@ def test_brief_explains_entry_guard_skips():
             "pair": "KAITO/USDC:USDC",
             "side": "long",
             "payload": {
-                "reason": "snapshot stale: archive_age 19.0m exceeds 10m limit",
+                "reason": "snapshot stale: archive_age 19.0m exceeds 2m limit",
                 "archive_age_min": 19.0,
             },
         },

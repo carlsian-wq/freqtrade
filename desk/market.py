@@ -35,6 +35,21 @@ def load_1m(pair: str) -> pd.DataFrame:
     return frame.sort_values("open_time").reset_index(drop=True)
 
 
+def archive_age_min(last_open, now=None) -> float:
+    """Minutes since the last stored 1m bar closed (open_time + 1 minute)."""
+    last_close = pd.Timestamp(last_open) + pd.Timedelta(minutes=1)
+    if last_close.tzinfo is None:
+        last_close = last_close.tz_localize("UTC")
+    else:
+        last_close = last_close.tz_convert("UTC")
+    moment = pd.Timestamp(now) if now is not None else pd.Timestamp.now(tz="UTC")
+    if moment.tzinfo is None:
+        moment = moment.tz_localize("UTC")
+    else:
+        moment = moment.tz_convert("UTC")
+    return max(0.0, (moment - last_close).total_seconds() / 60.0)
+
+
 def snapshot(pair: str, hours: int = 24) -> dict:
     frame = load_1m(pair)
     if frame.empty:
@@ -50,7 +65,7 @@ def snapshot(pair: str, hours: int = 24) -> dict:
     high = float(window["high"].max())
     low = float(window["low"].min())
     volume = float(window["volume"].sum())
-    age_min = (pd.Timestamp.now(tz="UTC") - last_ts).total_seconds() / 60.0
+    age_min = archive_age_min(last_ts)
 
     hourly = (
         window.set_index("open_time")

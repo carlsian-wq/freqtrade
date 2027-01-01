@@ -154,7 +154,7 @@ def test_cycle_reviews_and_vetoes(tmp_path, monkeypatch):
     assert result["results"][0]["action"] is None
     starts = [e for e in journal.read() if e["stage"] == "cycle" and e["status"] == "start"]
     assert starts and starts[0]["payload"]["fade_setups"] is True
-    assert starts[0]["payload"]["max_snapshot_age_min"] == 10.0
+    assert starts[0]["payload"]["max_snapshot_age_min"] == 2.0
     assert starts[0]["payload"]["max_entry_zone_drift"] == 0.005
 
 
@@ -305,9 +305,10 @@ def test_parse_json_rejects_text_without_object():
 class FakeAPI:
     """Minimal FreqtradeAPI stand-in for execute() tests."""
 
-    def __init__(self, trades: list[dict] | None = None):
+    def __init__(self, trades: list[dict] | None = None, fill_rate: float | None = None):
         self.entered: list[dict] = []
         self._trades = trades or []
+        self.fill_rate = fill_rate
 
     def balance(self):
         return {"total": 10000.0}
@@ -322,7 +323,10 @@ class FakeAPI:
         self.entered.append(
             {"pair": pair, "side": side, "stake": stake_amount, "leverage": leverage, "tag": entry_tag}
         )
-        return {"trade_id": 42}
+        result = {"trade_id": 42}
+        if self.fill_rate is not None:
+            result["open_rate"] = self.fill_rate
+        return result
 
 
 class FakeState:
@@ -693,16 +697,21 @@ def test_cycle_trade_context_uses_the_live_mark_checked_before_execute(
         '"leverage": 3.0, "stop_distance": 0.02}'
     )
     desk = Orchestrator(
-        config=DeskConfig(), journal=journal, runner=runner, api=FakeAPI()
+        config=DeskConfig(), journal=journal, runner=runner, api=FakeAPI(fill_rate=106.25)
     )
 
     result = desk.cycle(["BTC/USDC:USDC"], submit=True)
 
     assert result["submitted"] == 1
-    context = next(e for e in journal.read() if e["stage"] == "trade_context")
+    rows = journal.read()
+    context = next(e for e in rows if e["stage"] == "trade_context")
     assert context["payload"]["mark"] == 106.0
     assert context["payload"]["archive_age_min"] == 1.5
+    assert context["payload"]["open_rate"] == 106.25
     assert context["payload"]["zone_drift"] == 0.0
+    executed = next(e for e in rows if e["stage"] == "execute")
+    assert executed["payload"]["market"]["mark"] == 106.0
+    assert executed["payload"]["result"]["open_rate"] == 106.25
 
 
 def test_trade_context_records_decision_leverage(tmp_path):
@@ -1554,7 +1563,40 @@ def test_review_rejects_stale_snapshot_after_refresh(tmp_path, monkeypatch):
     payload = skipped[0]["payload"]
     assert payload["check"] == "before_technician"
     assert payload["archive_age_min"] == 25.0
-    assert payload["max_snapshot_age_min"] == 10.0
+    assert payload["max_snapshot_age_min"] == 2.0
+
+
+def test_review_rejects_uni68_nine_minute_snapshot_under_two_minute_default(
+    tmp_path, monkeypatch
+):
+    """UNI #68 snapshot was 9.3m old and slipped under the old 10m default."""
+    monkeypatch.setattr(Orchestrator, "_model_chain", lambda self, agent: ["model/only"])
+    refresh_calls = []
+    monkeypatch.setattr(
+        Orchestrator,
+        "refresh_archive",
+        lambda self, pairs, cycle_id=None: refresh_calls.append((pairs, cycle_id))
+        or {"returncode": 0},
+    )
+    monkeypatch.setattr(
+        "desk.orchestrator.snapshot",
+        lambda pair: _snap(pair, age_min=9.3),
+    )
+    journal = DecisionJournal(tmp_path / "journal.jsonl")
+    runner = _fade_runner()
+    desk = Orchestrator(config=DeskConfig(), journal=journal, runner=runner)
+
+    result = desk.review("UNI/USDC:USDC", "short", cycle_id="uni68")
+
+    assert result["decision"] == "veto"
+    assert result["stage"] == "pre_entry"
+    assert "archive_age 9.3m exceeds 2m limit" in result["drop_reason"]
+    assert runner.calls == []
+    assert refresh_calls == [(["UNI/USDC:USDC"], "uni68")]
+    skipped = [e for e in journal.read() if e["stage"] == "skipped"]
+    assert skipped and skipped[0]["status"] == "stale_snapshot"
+    assert skipped[0]["payload"]["check"] == "before_technician"
+    assert skipped[0]["payload"]["max_snapshot_age_min"] == 2.0
 
 
 def test_review_refreshes_stale_snapshot_once_then_continues(tmp_path, monkeypatch):
@@ -1743,7 +1785,7 @@ def test_review_committee_prompt_and_journal_carry_market_context(tmp_path, monk
     monkeypatch.setattr(Orchestrator, "_model_chain", lambda self, agent: ["model/only"])
     monkeypatch.setattr(
         "desk.orchestrator.snapshot",
-        lambda pair: _snap(pair, last=105.0, atr=2.0, age_min=3.5),
+        lambda pair: _snap(pair, last=105.0, atr=2.0, age_min=1.5),
     )
     journal = DecisionJournal(tmp_path / "journal.jsonl")
     runner = _fade_runner()
@@ -1752,12 +1794,12 @@ def test_review_committee_prompt_and_journal_carry_market_context(tmp_path, monk
     result = desk.review("BTC/USDC:USDC", "long")
 
     prompt = runner.prompts[3]
-    assert "Market check: mark=105, snapshot_age=3.5m (max 10m)" in prompt
+    assert "Market check: mark=105, snapshot_age=1.5m (max 2m)" in prompt
     assert "entry_zone=[100, 110]" in prompt
     assert "zone_drift=0.00% (max 0.50%)" in prompt
     expected = {
         "mark": 105.0,
-        "archive_age_min": 3.5,
+        "archive_age_min": 1.5,
         "entry_zone": [100.0, 110.0],
         "zone_drift": 0.0,
     }
@@ -1777,7 +1819,7 @@ def test_trade_context_carries_market_context(tmp_path):
         "committee": {"decision": "agree", "leverage": 3.0},
         "market": {
             "mark": 105.0,
-            "archive_age_min": 3.5,
+            "archive_age_min": 1.5,
             "entry_zone": [100.0, 110.0],
             "zone_drift": 0.0,
         },
@@ -1788,16 +1830,26 @@ def test_trade_context_carries_market_context(tmp_path):
         "BTC/USDC:USDC",
         "long",
         review,
-        {"decision": {"approved": True, "leverage": 3.0}, "result": {"trade_id": 51}},
+        {
+            "decision": {"approved": True, "leverage": 3.0},
+            "result": {"trade_id": 51, "open_rate": 105.25},
+        },
         0.02,
         3.0,
     )
 
     row = next(e for e in journal.read() if e["stage"] == "trade_context")
     assert row["payload"]["mark"] == 105.0
-    assert row["payload"]["archive_age_min"] == 3.5
+    assert row["payload"]["archive_age_min"] == 1.5
+    assert row["payload"]["open_rate"] == 105.25
     assert row["payload"]["entry_zone"] == [100.0, 110.0]
     assert row["payload"]["zone_drift"] == 0.0
+
+
+def test_config_default_snapshot_age_is_two_minutes(monkeypatch):
+    monkeypatch.delenv("DESK_MAX_SNAPSHOT_AGE_MIN", raising=False)
+    assert DeskConfig().max_snapshot_age_min == 2.0
+    assert DeskConfig.from_env().max_snapshot_age_min == 2.0
 
 
 def test_config_reads_entry_guard_env(monkeypatch):

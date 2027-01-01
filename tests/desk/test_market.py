@@ -2,7 +2,21 @@
 
 from __future__ import annotations
 
-from desk.market import format_snapshot
+import pandas as pd
+import pytest
+
+from desk.market import archive_age_min, format_snapshot
+
+
+def test_archive_age_min_measures_since_last_closed_bar():
+    last_open = pd.Timestamp("2026-12-30 22:10:00", tz="UTC")
+    now = pd.Timestamp("2026-12-30 22:19:18", tz="UTC")
+    # The 22:10 bar is final at 22:11, so it is 8.3 minutes old at 22:19:18.
+    assert archive_age_min(last_open, now) == pytest.approx(8.3, abs=1e-6)
+    fresh = pd.Timestamp("2026-12-30 22:11:10", tz="UTC")
+    assert archive_age_min(last_open, fresh) == pytest.approx(1 / 6, abs=1e-6)
+    # Clock skew before the bar's close never yields a negative age.
+    assert archive_age_min(last_open, pd.Timestamp("2026-12-30 22:10:30", tz="UTC")) == 0.0
 
 
 def test_format_snapshot_renders_header_and_bars():
