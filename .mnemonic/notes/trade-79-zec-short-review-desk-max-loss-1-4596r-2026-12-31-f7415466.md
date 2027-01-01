@@ -9,7 +9,7 @@ tags:
   - epoch-001
 lifecycle: permanent
 createdAt: '2026-12-31T17:33:25.371Z'
-updatedAt: '2027-01-01T19:20:14.612Z'
+updatedAt: '2027-01-01T19:32:26.949Z'
 role: review
 alwaysLoad: false
 project: github-com-carlsian-wq-freqtrade
@@ -26,6 +26,8 @@ relatedTo:
   - id: trades-80-81-pump-short-review-trailing-stop-loss-stop-loss--337e4f0e
     type: related-to
   - id: trade-82-near-short-review-trailing-stop-loss-11-33-usdc-v9--a92f33d6
+    type: related-to
+  - id: trade-83-pump-short-review-be-lock-1-82-usdc-v9-n-10-2027-01-f295d502
     type: related-to
 memoryVersion: 1
 ---

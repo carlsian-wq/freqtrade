@@ -11,7 +11,7 @@ tags:
   - committee
 lifecycle: permanent
 createdAt: '2027-01-01T19:32:25.232Z'
-updatedAt: '2027-01-01T19:32:26.403Z'
+updatedAt: '2027-01-01T19:32:26.949Z'
 role: review
 alwaysLoad: false
 project: github-com-carlsian-wq-freqtrade
@@ -20,6 +20,8 @@ relatedTo:
   - id: trade-82-near-short-review-trailing-stop-loss-11-33-usdc-v9--a92f33d6
     type: related-to
   - id: trades-80-81-pump-short-review-trailing-stop-loss-stop-loss--337e4f0e
+    type: related-to
+  - id: trade-79-zec-short-review-desk-max-loss-1-4596r-2026-12-31-f7415466
     type: related-to
 memoryVersion: 1
 ---
