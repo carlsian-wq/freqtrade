@@ -12,13 +12,15 @@ tags:
   - opencode-db
 lifecycle: permanent
 createdAt: '2027-01-01T23:33:08.084Z'
-updatedAt: '2027-01-01T23:33:08.687Z'
+updatedAt: '2027-01-01T23:33:09.276Z'
 role: summary
 alwaysLoad: false
 project: github-com-carlsian-wq-freqtrade
 projectName: freqtrade
 relatedTo:
   - id: desk-agent-model-roster-rules-limits-providers-and-model-typ-123fa397
+    type: related-to
+  - id: desk-session-2027-01-01-desk-trade-analysis-skill-always-end-587e73c2
     type: related-to
 memoryVersion: 1
 ---
