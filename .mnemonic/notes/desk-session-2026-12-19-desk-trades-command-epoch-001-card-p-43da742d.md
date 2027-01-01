@@ -11,7 +11,7 @@ tags:
   - skills
 lifecycle: permanent
 createdAt: '2026-12-20T04:37:55.338Z'
-updatedAt: '2026-12-24T03:09:51.607Z'
+updatedAt: '2027-01-01T22:25:34.146Z'
 alwaysLoad: false
 project: github-com-carlsian-wq-freqtrade
 projectName: freqtrade
@@ -21,6 +21,8 @@ relatedTo:
   - id: desk-agent-timeout-overlap-shared-opencode-service-keeps-gen-78fe9359
     type: related-to
   - id: trade-review-2026-12-23-pst-wld-short-16-0-577r-trail-armed--8cfcb209
+    type: related-to
+  - id: desk-session-2027-01-01-desk-trade-analysis-skill-always-end-587e73c2
     type: related-to
 memoryVersion: 1
 ---
