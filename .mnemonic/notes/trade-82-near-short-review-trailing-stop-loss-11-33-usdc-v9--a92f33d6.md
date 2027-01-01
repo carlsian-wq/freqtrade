@@ -13,7 +13,7 @@ tags:
   - committee
 lifecycle: permanent
 createdAt: '2027-01-01T19:20:13.444Z'
-updatedAt: '2027-01-01T19:20:16.301Z'
+updatedAt: '2027-01-01T19:32:25.844Z'
 role: review
 alwaysLoad: false
 project: github-com-carlsian-wq-freqtrade
@@ -26,6 +26,8 @@ relatedTo:
   - id: standing-watch-desk-max-loss-exit-priority-and-committee-evi-6e96cb88
     type: related-to
   - id: standing-watch-stop-market-fill-overshoot-on-desk-exits-tigh-09b658a7
+    type: related-to
+  - id: trade-83-pump-short-review-be-lock-1-82-usdc-v9-n-10-2027-01-f295d502
     type: related-to
 memoryVersion: 1
 ---
