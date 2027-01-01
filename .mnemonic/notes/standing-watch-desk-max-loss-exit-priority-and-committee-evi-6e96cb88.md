@@ -12,7 +12,7 @@ tags:
   - walk-forward
 lifecycle: permanent
 createdAt: '2026-12-31T17:44:00.010Z'
-updatedAt: '2026-12-31T17:44:06.532Z'
+updatedAt: '2027-01-01T17:28:29.790Z'
 role: decision
 alwaysLoad: false
 project: github-com-carlsian-wq-freqtrade
@@ -23,6 +23,8 @@ relatedTo:
   - id: trade-review-2026-12-30-zec-short-67-29-23-usdc-desk-max-los-5f92b025
     type: related-to
   - id: standing-watch-stop-market-fill-overshoot-on-desk-exits-tigh-09b658a7
+    type: related-to
+  - id: trades-80-81-pump-short-review-trailing-stop-loss-stop-loss--337e4f0e
     type: related-to
 memoryVersion: 1
 ---
