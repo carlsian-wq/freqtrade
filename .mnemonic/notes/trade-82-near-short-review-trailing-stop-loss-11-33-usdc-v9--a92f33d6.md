@@ -13,11 +13,14 @@ tags:
   - committee
 lifecycle: permanent
 createdAt: '2027-01-01T19:20:13.444Z'
-updatedAt: '2027-01-01T19:20:13.444Z'
+updatedAt: '2027-01-01T19:20:14.053Z'
 role: review
 alwaysLoad: false
 project: github-com-carlsian-wq-freqtrade
 projectName: freqtrade
+relatedTo:
+  - id: trades-80-81-pump-short-review-trailing-stop-loss-stop-loss--337e4f0e
+    type: related-to
 memoryVersion: 1
 ---
 # Trade #82 NEAR short review - trailing_stop_loss +11.33 USDC, v9 n=9 (report only)
