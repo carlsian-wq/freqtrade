@@ -10,7 +10,7 @@ tags:
   - be-lock
 lifecycle: permanent
 createdAt: '2026-12-30T16:31:30.207Z'
-updatedAt: '2026-12-31T17:44:06.532Z'
+updatedAt: '2027-01-01T17:28:30.333Z'
 role: decision
 alwaysLoad: false
 project: github-com-carlsian-wq-freqtrade
@@ -25,6 +25,8 @@ relatedTo:
   - id: trade-review-2026-12-30-zec-short-67-29-23-usdc-desk-max-los-5f92b025
     type: related-to
   - id: standing-watch-desk-max-loss-exit-priority-and-committee-evi-6e96cb88
+    type: related-to
+  - id: trades-80-81-pump-short-review-trailing-stop-loss-stop-loss--337e4f0e
     type: related-to
 memoryVersion: 1
 ---
