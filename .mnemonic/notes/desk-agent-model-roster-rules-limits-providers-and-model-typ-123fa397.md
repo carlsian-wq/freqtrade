@@ -8,7 +8,7 @@ tags:
   - roster
 lifecycle: permanent
 createdAt: '2026-12-19T16:07:54.420Z'
-updatedAt: '2027-01-01T23:33:08.687Z'
+updatedAt: '2027-01-01T23:48:42.449Z'
 alwaysLoad: false
 project: github-com-carlsian-wq-freqtrade
 projectName: freqtrade
@@ -22,6 +22,8 @@ relatedTo:
   - id: scout-scan-must-pass-laguna-or-opencode-uses-the-kimi-defaul-08139cb7
     type: related-to
   - id: desk-agent-model-requests-per-minute-during-one-desk-cycle-m-6252aad9
+    type: related-to
+  - id: desk-agent-check-google-profile-assignments-and-rate-limit-f-b156efec
     type: related-to
 memoryVersion: 1
 ---
