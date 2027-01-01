@@ -12,11 +12,14 @@ tags:
   - epoch-001
 lifecycle: permanent
 createdAt: '2027-01-01T22:25:32.951Z'
-updatedAt: '2027-01-01T22:25:32.951Z'
+updatedAt: '2027-01-01T22:25:33.586Z'
 role: decision
 alwaysLoad: false
 project: github-com-carlsian-wq-freqtrade
 projectName: freqtrade
+relatedTo:
+  - id: trade-83-pump-short-review-be-lock-1-82-usdc-v9-n-10-2027-01-f295d502
+    type: related-to
 memoryVersion: 1
 ---
 # Desk session 2027-01-01: trade-review skill always ends with a Recommendation summary
