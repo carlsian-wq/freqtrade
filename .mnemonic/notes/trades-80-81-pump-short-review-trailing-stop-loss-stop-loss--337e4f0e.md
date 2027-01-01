@@ -14,11 +14,14 @@ tags:
   - committee
 lifecycle: permanent
 createdAt: '2027-01-01T17:28:25.414Z'
-updatedAt: '2027-01-01T17:28:25.414Z'
+updatedAt: '2027-01-01T17:28:29.198Z'
 role: review
 alwaysLoad: false
 project: github-com-carlsian-wq-freqtrade
 projectName: freqtrade
+relatedTo:
+  - id: trade-79-zec-short-review-desk-max-loss-1-4596r-2026-12-31-f7415466
+    type: related-to
 memoryVersion: 1
 ---
 # Trades #80-#81 PUMP short review - trailing_stop_loss + stop_loss, net +1.79 USDC, v9 n=8
