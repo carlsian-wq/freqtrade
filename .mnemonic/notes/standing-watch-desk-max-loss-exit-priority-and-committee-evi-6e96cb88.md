@@ -12,7 +12,7 @@ tags:
   - walk-forward
 lifecycle: permanent
 createdAt: '2026-12-31T17:44:00.010Z'
-updatedAt: '2027-01-01T17:28:29.790Z'
+updatedAt: '2027-01-01T19:20:15.488Z'
 role: decision
 alwaysLoad: false
 project: github-com-carlsian-wq-freqtrade
@@ -25,6 +25,8 @@ relatedTo:
   - id: standing-watch-stop-market-fill-overshoot-on-desk-exits-tigh-09b658a7
     type: related-to
   - id: trades-80-81-pump-short-review-trailing-stop-loss-stop-loss--337e4f0e
+    type: related-to
+  - id: trade-82-near-short-review-trailing-stop-loss-11-33-usdc-v9--a92f33d6
     type: related-to
 memoryVersion: 1
 ---
