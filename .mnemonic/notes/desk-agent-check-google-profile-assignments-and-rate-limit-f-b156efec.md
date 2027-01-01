@@ -11,11 +11,14 @@ tags:
   - profile
 lifecycle: permanent
 createdAt: '2027-01-01T23:48:41.298Z'
-updatedAt: '2027-01-01T23:48:41.298Z'
+updatedAt: '2027-01-01T23:48:41.892Z'
 role: decision
 alwaysLoad: false
 project: github-com-carlsian-wq-freqtrade
 projectName: freqtrade
+relatedTo:
+  - id: desk-agent-model-requests-per-minute-during-one-desk-cycle-m-6252aad9
+    type: related-to
 memoryVersion: 1
 ---
 # Desk agent-check --google profile assignments and rate-limit fit
