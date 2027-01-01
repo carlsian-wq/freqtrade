@@ -13,13 +13,15 @@ tags:
   - committee
 lifecycle: permanent
 createdAt: '2027-01-01T19:20:13.444Z'
-updatedAt: '2027-01-01T19:20:14.053Z'
+updatedAt: '2027-01-01T19:20:14.612Z'
 role: review
 alwaysLoad: false
 project: github-com-carlsian-wq-freqtrade
 projectName: freqtrade
 relatedTo:
   - id: trades-80-81-pump-short-review-trailing-stop-loss-stop-loss--337e4f0e
+    type: related-to
+  - id: trade-79-zec-short-review-desk-max-loss-1-4596r-2026-12-31-f7415466
     type: related-to
 memoryVersion: 1
 ---
