@@ -11,7 +11,7 @@ tags:
   - journal
 lifecycle: permanent
 createdAt: '2026-12-27T15:22:16.828Z'
-updatedAt: '2026-12-29T02:42:54.822Z'
+updatedAt: '2027-01-02T02:33:12.449Z'
 role: decision
 alwaysLoad: false
 project: github-com-carlsian-wq-freqtrade
@@ -26,6 +26,8 @@ relatedTo:
   - id: trade-review-2026-12-27-strk-long-51-and-super-long-52-23-97-f3d90634
     type: related-to
   - id: desk-pre-execute-entry-guard-v6-closes-strk-58-stale-snapsho-c2bb7e24
+    type: related-to
+  - id: desk-fix-2027-01-01-manual-cycle-setup-briefs-show-pair-side-81004e6c
     type: related-to
 memoryVersion: 1
 ---

@@ -11,7 +11,7 @@ tags:
   - format-brief
 lifecycle: permanent
 createdAt: '2027-01-02T02:32:56.551Z'
-updatedAt: '2027-01-02T02:33:11.906Z'
+updatedAt: '2027-01-02T02:33:12.449Z'
 role: decision
 alwaysLoad: false
 project: github-com-carlsian-wq-freqtrade
@@ -20,6 +20,8 @@ relatedTo:
   - id: desk-fix-2027-01-01-technician-1r-first-target-25-key-backte-16b9f339
     type: related-to
   - id: journal-dashboard-shows-skipped-at-pre-fade-for-the-already--42273529
+    type: related-to
+  - id: desk-deterministic-entry-guard-fresh-1m-snapshot-and-entry-z-eb5c7436
     type: related-to
 memoryVersion: 1
 ---
