@@ -46,6 +46,72 @@ MIN_TARGET_R = 1.0
 MIN_PROFIT_FACTOR = 1.0
 MIN_SHARPE = 0.0
 MIN_MONTE_CARLO_PROB_POSITIVE = 0.6
+# `desk backtest` always prints the 22 base fields plus basket/walk_forward/
+# monte_carlo, and on a typical run with trades also trades_per_pair,
+# primary_share and primary (25 keys). The backtester agent must copy the
+# object through verbatim; a trimmed reply fails closed as an error instead of
+# feeding missing metadata to the report, committee or trade_context.
+BACKTEST_ALWAYS_KEYS = (
+    "pair",
+    "side",
+    "timeframe",
+    "strategy",
+    "trades",
+    "win_rate",
+    "profit_factor",
+    "expectancy",
+    "max_drawdown",
+    "sharpe",
+    "avg_duration_min",
+    "profit_total",
+    "profit_total_abs",
+    "low_sample",
+    "strategy_file",
+    "history",
+    "bars",
+    "funding",
+    "notes",
+    "basket",
+    "walk_forward",
+    "monte_carlo",
+)
+BACKTEST_TRADE_KEYS = ("trades_per_pair", "primary_share", "primary")
+BACKTEST_REQUIRED_KEYS = BACKTEST_ALWAYS_KEYS + BACKTEST_TRADE_KEYS
+BACKTEST_NUMERIC_KEYS = (
+    "trades",
+    "win_rate",
+    "profit_factor",
+    "expectancy",
+    "max_drawdown",
+    "sharpe",
+    "avg_duration_min",
+    "profit_total",
+    "profit_total_abs",
+    "bars",
+)
+BACKTEST_STRING_KEYS = (
+    "timeframe",
+    "strategy",
+    "strategy_file",
+    "history",
+    "funding",
+    "notes",
+)
+BACKTEST_PRIMARY_KEYS = ("trades", "win_rate", "expectancy")
+BACKTEST_WALK_FORWARD_KEYS = (
+    "windows",
+    "consistency",
+    "avg_expectancy",
+    "verdict",
+)
+BACKTEST_MONTE_CARLO_FULL_KEYS = (
+    "seed",
+    "prob_positive",
+    "prob_ruin",
+    "ruin_drawdown",
+    "total_return",
+    "max_drawdown",
+)
 # A cycle can take half an hour; a lock older than this is from a crashed run.
 CYCLE_LOCK_STALE_SEC = 90 * 60
 
@@ -312,6 +378,142 @@ class Orchestrator:
             elif str(monte_carlo.get("verdict") or "").strip().lower() == "fragile":
                 reasons.append("Monte Carlo verdict is fragile")
         return "; ".join(reasons) if reasons else None
+
+    @classmethod
+    def backtest_contract_problem(
+        cls, backtest: dict, *, pair: str, side: str
+    ) -> str | None:
+        """Reject a backtester reply that dropped fields or changed identity."""
+        trades = cls._metric_number(backtest.get("trades"))
+        if trades is not None and trades > 0:
+            required = list(BACKTEST_REQUIRED_KEYS)
+        else:
+            # Zero-trade runs may omit the per-pair fields; copy what printed.
+            required = [key for key in BACKTEST_REQUIRED_KEYS if key not in BACKTEST_TRADE_KEYS]
+        missing = [key for key in required if key not in backtest]
+        if missing:
+            return "backtest output missing fields: " + ", ".join(missing)
+        for key in ("pair", "side"):
+            value = backtest.get(key)
+            if not isinstance(value, str) or not value.strip():
+                return f"backtest field {key!r} is not a non-empty string"
+        if str(backtest.get("pair")).upper() != pair.upper():
+            return f"backtest pair {backtest.get('pair')!r} does not match {pair!r}"
+        if str(backtest.get("side")).lower() != side.lower():
+            return f"backtest side {backtest.get('side')!r} does not match {side!r}"
+        for key in BACKTEST_STRING_KEYS:
+            value = backtest.get(key)
+            if not isinstance(value, str) or not value.strip():
+                return f"backtest field {key!r} is not a non-empty string"
+        for key in BACKTEST_NUMERIC_KEYS:
+            if cls._metric_number(backtest.get(key)) is None:
+                return f"backtest field {key!r} is not a number"
+        if "primary_share" in backtest and cls._metric_number(
+            backtest.get("primary_share")
+        ) is None:
+            return "backtest field 'primary_share' is not a number"
+        if not isinstance(backtest.get("low_sample"), bool):
+            return "backtest field 'low_sample' is not a boolean"
+
+        basket = backtest.get("basket")
+        if (
+            not isinstance(basket, list)
+            or not basket
+            or any(not isinstance(item, str) or not item.strip() for item in basket)
+        ):
+            return "backtest field 'basket' is not a non-empty list of strings"
+        if pair.upper() not in [item.upper() for item in basket]:
+            return f"backtest basket does not include {pair}"
+
+        if "trades_per_pair" in backtest:
+            trades_per_pair = backtest.get("trades_per_pair")
+            if not isinstance(trades_per_pair, dict):
+                return "backtest field 'trades_per_pair' is not an object"
+            for key, value in trades_per_pair.items():
+                if not isinstance(key, str) or not key.strip():
+                    return "backtest trades_per_pair has an invalid pair key"
+                count = cls._metric_number(value)
+                if count is None or count < 0 or not float(count).is_integer():
+                    return f"backtest trades_per_pair[{key!r}] is not a non-negative count"
+
+        if "primary" in backtest:
+            primary = backtest.get("primary")
+            if not isinstance(primary, dict):
+                return "backtest field 'primary' is not an object"
+            missing_primary = [key for key in BACKTEST_PRIMARY_KEYS if key not in primary]
+            if missing_primary:
+                return "backtest primary missing fields: " + ", ".join(missing_primary)
+            for key in BACKTEST_PRIMARY_KEYS:
+                if cls._metric_number(primary.get(key)) is None:
+                    return f"backtest primary field {key!r} is not a number"
+
+        walk_forward = backtest.get("walk_forward")
+        if not isinstance(walk_forward, dict):
+            return "backtest field 'walk_forward' is not an object"
+        missing_walk = [
+            key for key in BACKTEST_WALK_FORWARD_KEYS if key not in walk_forward
+        ]
+        if missing_walk:
+            return "backtest walk_forward missing fields: " + ", ".join(missing_walk)
+        windows = walk_forward.get("windows")
+        if not isinstance(windows, list):
+            return "backtest walk_forward 'windows' is not a list"
+        for key in ("consistency", "avg_expectancy"):
+            if cls._metric_number(walk_forward.get(key)) is None:
+                return f"backtest walk_forward field {key!r} is not a number"
+        if not isinstance(walk_forward.get("verdict"), str) or not walk_forward["verdict"].strip():
+            return "backtest walk_forward 'verdict' is not a non-empty string"
+        for index, row in enumerate(windows):
+            if not isinstance(row, dict):
+                return f"backtest walk_forward window {index} is not an object"
+            missing_row = [
+                key
+                for key in ("window", "trades", "expectancy", "win_rate", "profit_factor")
+                if key not in row
+            ]
+            if missing_row:
+                return (
+                    f"backtest walk_forward window {index} missing fields: "
+                    + ", ".join(missing_row)
+                )
+            for key in ("window", "trades", "expectancy", "win_rate"):
+                if cls._metric_number(row.get(key)) is None:
+                    return f"backtest walk_forward window {index} field {key!r} is not a number"
+            profit_factor = row.get("profit_factor")
+            if profit_factor is not None and cls._metric_number(profit_factor) is None:
+                return f"backtest walk_forward window {index} profit_factor is not a number"
+
+        monte_carlo = backtest.get("monte_carlo")
+        if not isinstance(monte_carlo, dict):
+            return "backtest field 'monte_carlo' is not an object"
+        for key in ("iterations", "verdict"):
+            if key not in monte_carlo:
+                return f"backtest monte_carlo missing field: {key}"
+        iterations = cls._metric_number(monte_carlo.get("iterations"))
+        if iterations is None or iterations < 0:
+            return "backtest monte_carlo 'iterations' is not a non-negative number"
+        if not isinstance(monte_carlo.get("verdict"), str) or not monte_carlo["verdict"].strip():
+            return "backtest monte_carlo 'verdict' is not a non-empty string"
+        if iterations > 0:
+            missing_mc = [
+                key for key in BACKTEST_MONTE_CARLO_FULL_KEYS if key not in monte_carlo
+            ]
+            if missing_mc:
+                return "backtest monte_carlo missing fields: " + ", ".join(missing_mc)
+            for key in ("seed", "prob_positive", "prob_ruin", "ruin_drawdown"):
+                if cls._metric_number(monte_carlo.get(key)) is None:
+                    return f"backtest monte_carlo field {key!r} is not a number"
+            for block, keys in (
+                ("total_return", ("p05", "p50", "p95")),
+                ("max_drawdown", ("p50", "p95")),
+            ):
+                nested = monte_carlo.get(block)
+                if not isinstance(nested, dict) or any(key not in nested for key in keys):
+                    return f"backtest monte_carlo {block} missing fields"
+                for key in keys:
+                    if cls._metric_number(nested.get(key)) is None:
+                        return f"backtest monte_carlo {block} field {key!r} is not a number"
+        return None
 
     def _json_agent(
         self,
@@ -951,6 +1153,23 @@ class Orchestrator:
             return {
                 "cycle_id": cycle_id, "decision": "veto", "stage": "backtester",
                 "error": error,
+            }
+        contract_problem = self.backtest_contract_problem(backtest, pair=pair, side=side)
+        if contract_problem:
+            self.journal.append(
+                cycle_id=cycle_id,
+                stage="backtest",
+                status="error",
+                pair=pair,
+                side=side,
+                payload={"error": contract_problem, "backtest": backtest},
+            )
+            return {
+                "cycle_id": cycle_id,
+                "decision": "veto",
+                "stage": "backtester",
+                "error": contract_problem,
+                "backtest": backtest,
             }
         if int(backtest.get("trades") or 0) < self.config.min_backtest_trades:
             # A low sample is an automatic committee veto, so drop it here

@@ -1,5 +1,26 @@
 # Changelog
 
+## 2027-01-01 - Technician >=1R first-target prompt and fail-closed backtester output contract
+
+**Project:** `freqtrade`
+**When:** 2027-01-01 17:10 PST
+**Summary:** Patched `.opencode/agents/desk-technician.md` so `targets[0]` must pay at least 1R from the entry-zone midpoint and the model must reject sub-1R setups with `valid: false`, and forbade repository/code tools in that prompt. Patched `.opencode/agents/desk-backtester.md` to require the full 25-key `desk backtest` JSON verbatim, and added `Orchestrator.backtest_contract_problem()` so a trimmed or mismatched backtester reply fails closed at the `backtester` stage instead of reaching committee or `trade_context`.
+
+**Details:**
+- Trigger: the 2027-01-01 Google profile cycle (`900c1ed6fc55`) had 4/6 technicians fade into `skipped/target_too_close` (first target under 1R in the traded direction) and 2/6 backtester replies dropped 9 metadata fields (16-key trimmed output) while passing the metric gates; the NVIDIA baseline had 147/147 full 25-key replies. A Google technician also made 4 extra `glob`/`grep` repository calls before the prompt fix.
+- Technician prompt: added the first-target rule (`targets[0]` distance from the entry-zone midpoint >= `stop_distance` x midpoint, with long/short examples), noted that fade mirrors only `targets[0]` so a sub-1R first target is rejected even when a later target is further, and required `valid: false` when no realistic 1R target exists. Added a no-repo/no-code rule (`never use glob, grep, read, shell or execute`).
+- Backtester prompt: kept the no-probe rule, now explicitly forbidding `read`/`glob`/`grep` repository inspection. Replaced the truncated 16-key example with the full 25-key shape, its explicit key list, and nested `basket`/`trades_per_pair`/`primary`/`walk_forward`/`monte_carlo` fields. Documents the zero-trade/too-few-trade exception: `trades_per_pair`, `primary_share` and `primary` may be omitted and `monte_carlo` may contain only `iterations` and `verdict`.
+- Orchestrator: new constants `BACKTEST_ALWAYS_KEYS` (22), `BACKTEST_TRADE_KEYS` (3), `BACKTEST_REQUIRED_KEYS` (25), and numeric/string/nested key tuples. `Orchestrator.backtest_contract_problem()` validates required keys (the 3 trade keys only when `trades > 0`), `pair`/`side` identity against the requested setup, non-empty string fields, numeric metric types, boolean `low_sample`, basket list including the pair, per-pair counts, `primary` fields, `walk_forward` keys/windows/numbers, and `monte_carlo` keys/blocks/numbers. Wired into `review()` right after the backtester error response and before the low-sample/metric gates; a failure journals `stage="backtest"`, `status="error"` with the problem and raw backtest and returns a `backtester`-stage veto.
+- Tests: `tests/desk/test_orchestrator.py` adds `_backtest_contract()` and `_contract_from_prompt()` helpers, updates stub fixtures to the 25-key shape, and covers trimmed-output rejection, wrong identity/nested shape rejection, zero-trade/too-few-trade acceptance, prompt contract regression, and fail-closed missing PF/Sharpe metric gate. `pytest tests/desk -q`: 298 passed.
+- Docs: updated `FT-OPERATIONS.md` (+ regenerated `FT-OPERATIONS.html`) and `STARTUP.md` for the technician first-target/no-repo rules and the backtester 25-key contract validation and error path.
+
+**Verify / operate:**
+- `.\venv\Scripts\python.exe -m pytest tests\desk -q` -> 298 passed.
+- Google validation rerun (profile applied with `desk agent-check --google --apply`; cycle `d31b248f6428`, `2027-01-02T00:57:32Z`-`01:05:45Z`, 494.7s including a 91s refresh and 5 backtests; 18 requests, 0 retries/errors): TRUMP skipped `stale_snapshot`; APT/DOGE/TAO/WLD/UNI technicians all valid with first-target R 1.001-1.184 and zero tool calls (no glob/grep); 5/5 backtests returned the full 25-key shape with matching pair/side and no contract errors; DOGE/TAO/WLD/UNI vetoed by the PF/Sharpe/Monte Carlo gates; APT advanced through sentiment/committee and was vetoed by committee (prob_ruin 59.45%, negative sentiment); 0 agreed/submitted. Live agent files restored with `desk agent-check --nvidia --apply`.
+- A trimmed reply now shows a journal row `stage="backtest"`, `status="error"` with `"backtest output missing fields: ..."` and a backtester-stage veto (none occurred in the rerun).
+
+**Files:** `.opencode/agents/desk-technician.md`, `.opencode/agents/desk-backtester.md`, `desk/orchestrator.py`, `tests/desk/test_orchestrator.py`, `FT-OPERATIONS.md`, `FT-OPERATIONS.html`, `STARTUP.md`, `CHANGELOG.md`
+
 ## 2027-01-01 - agent-check --google profile assigned from Google free-tier limits
 
 **Project:** `freqtrade`

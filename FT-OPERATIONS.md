@@ -166,8 +166,9 @@ $env:DESK_TRIGGER_ENABLED = "1"
 #  the stop is under 0.25 of the 1h ATR, or the first target pays under 1R in
 #  the traded direction (a target on the wrong side of the entry counts too), and
 #  right after the backtest when it has fewer than 30 trades, profit factor is
-#  below 1, Sharpe is not positive, walk-forward is fragile, or Monte Carlo
-#  P(profit) is below 60%)
+#  below 1, Sharpe is not positive, walk-forward is fragile, Monte Carlo
+#  P(profit) is below 60%, or the backtester reply breaks the 25-key output
+#  contract (missing fields, wrong pair/side or nested shape; fail-closed error))
 .\venv\Scripts\python.exe -m desk review --pair BTC/USDC:USDC --side long
 .\venv\Scripts\python.exe -m desk review --pair ETH/USDC:USDC --side short
 
@@ -244,7 +245,14 @@ two-value positive range; otherwise the review is dropped as
 inside the zone or within `DESK_MAX_ENTRY_ZONE_DRIFT` (default 0.005 = 0.5%)
 of the nearest zone edge; a larger gap drops the review as
 `skipped/mark_outside_entry_zone` with mark, zone, drift and snapshot age in
-the payload. Passing setups carry `market` (`mark`, `archive_age_min`,
+the payload. The post-technician guard also drops a setup whose stop is under
+0.25 of the 1h ATR (`skipped/stop_too_tight`) or whose first target pays under
+1R from the zone midpoint in the traded direction
+(`skipped/target_too_close`); the technician prompt tells the model to put
+`targets[0]` at >= 1R from the midpoint (fade mirrors only `targets[0]`, so
+the distance is unchanged), reject with `valid: false` when no 1R target is
+realistic, and never inspect the repository or run code (no glob, grep, read,
+shell or execute). Passing setups carry `market` (`mark`, `archive_age_min`,
 `entry_zone`, `zone_drift`) into the committee prompt's `Market check:` line,
 the committee journal payload, and `trade_context` (top-level fields and the
 review result). `cycle/start` records both guard knobs. The execute row keeps
@@ -338,8 +346,18 @@ mid), `--fade` (experimental: invert the side and mirror the target),
   and drawdown percentiles). The orchestrator drops a setup before sentiment
   and committee when profit factor is below 1, Sharpe is not positive, the
   fields are missing, walk-forward is fragile, or Monte Carlo P(profit) is
-  below 60%. The backtester agent must copy these nested fields through; the
-  committee prompt carries the same floor.
+  below 60%. The backtester agent prompt carries the full 25-key output shape
+  (`pair`, `side`, `timeframe`, `strategy`, `profit_total`,
+  `profit_total_abs`, `history`, `bars`, `primary_share` and all nested
+  `basket`/`trades_per_pair`/`primary`/`walk_forward`/`monte_carlo` fields)
+  and requires copying the command's JSON verbatim. Before the low-sample and
+  metric gates, `Orchestrator.backtest_contract_problem` validates the reply:
+  all 25 typical keys (on a zero-trade run the per-pair fields may be
+  omitted), `pair`/`side` must match the requested setup, and nested shapes
+  must match their types. A trimmed or mismatched reply fails closed as a
+  journal `backtest` status `error` and a veto at the `backtester` stage, so
+  missing metadata never reaches committee or `trade_context`. The committee
+  prompt carries the same metric floor.
 
 Watchlist (`watchlist.json` in the repo root):
 - JSON list, or an object with `coins`, `pairs` or `watchlist`.

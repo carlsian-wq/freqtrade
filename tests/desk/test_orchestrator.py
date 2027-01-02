@@ -2,15 +2,17 @@
 
 import json
 import os
+import re
 import time
 from datetime import datetime, timedelta, timezone
+from pathlib import Path
 
 import pytest
 
 from desk.agent_runner import AgentError
 from desk.config import DeskConfig
 from desk.journal import DecisionJournal
-from desk.orchestrator import Orchestrator
+from desk.orchestrator import BACKTEST_REQUIRED_KEYS, Orchestrator
 
 
 @pytest.fixture(autouse=True)
@@ -49,6 +51,63 @@ def _fresh_snapshot(monkeypatch):
     monkeypatch.setattr("desk.orchestrator.snapshot", lambda pair: _snap(pair))
 
 
+def _backtest_contract(pair: str = "BTC/USDC:USDC", side: str = "short", **overrides) -> dict:
+    contract = {
+        "pair": pair,
+        "side": side,
+        "timeframe": "15m",
+        "strategy": "Desk_TEST_abc12345",
+        "trades": 40,
+        "win_rate": 0.5,
+        "profit_factor": 1.1,
+        "expectancy": 0.001,
+        "max_drawdown": 0.01,
+        "sharpe": 1.0,
+        "avg_duration_min": 10.0,
+        "profit_total": 0.04,
+        "profit_total_abs": 40.0,
+        "low_sample": False,
+        "strategy_file": "user_data/strategies/desk/Desk_TEST_abc12345.py",
+        "history": "archive",
+        "bars": 1000,
+        "funding": "hyperliquid funding history",
+        "notes": "test",
+        "basket": [pair],
+        "trades_per_pair": {pair: 40},
+        "primary_share": 1.0,
+        "primary": {"trades": 40, "win_rate": 0.5, "expectancy": 0.001},
+        "walk_forward": {
+            "windows": [],
+            "consistency": 0.5,
+            "avg_expectancy": 0.001,
+            "verdict": "stable",
+        },
+        "monte_carlo": {
+            "iterations": 2000,
+            "seed": 42,
+            "prob_positive": 0.75,
+            "prob_ruin": 0.0,
+            "ruin_drawdown": 0.2,
+            "total_return": {"p05": 0.0, "p50": 0.04, "p95": 0.1},
+            "max_drawdown": {"p50": 0.01, "p95": 0.03},
+            "verdict": "borderline",
+        },
+    }
+    contract.update(overrides)
+    return contract
+
+
+def _contract_from_prompt(prompt: str) -> str:
+    pair_match = re.search(r"--pair\s+(\S+)", prompt)
+    side_match = re.search(r"--side\s+(\S+)", prompt)
+    return json.dumps(
+        _backtest_contract(
+            pair=pair_match.group(1) if pair_match else "BTC/USDC:USDC",
+            side=side_match.group(1) if side_match else "long",
+        )
+    )
+
+
 class StubRunner:
     def __init__(self, outputs: dict):
         self.outputs = outputs
@@ -61,6 +120,8 @@ class StubRunner:
         self.models.append(kwargs.get("model"))
         self.prompts.append(prompt)
         value = self.outputs[agent]
+        if callable(value):
+            value = value(prompt)
         if isinstance(value, Exception):
             raise value
         return value
@@ -112,11 +173,7 @@ def _cycle_runner(committee: str) -> StubRunner:
                 '"entry_zone": [100.0, 110.0], "stop_distance": 0.02, '
                 '"targets": [120.0], "rationale": "x"}'
             ),
-            "desk-backtester": (
-                '{"trades": 40, "win_rate": 0.5, "profit_factor": 1.1, '
-                '"expectancy": 0.001, "max_drawdown": 0.01, "sharpe": 1.0, '
-                '"avg_duration_min": 10, "low_sample": false}'
-            ),
+            "desk-backtester": _contract_from_prompt,
             "desk-sentiment": '{"score": 0.0, "summary": "none"}',
             "desk-committee": committee,
         }
@@ -200,7 +257,9 @@ def test_low_sample_backtest_is_dropped_before_sentiment(tmp_path, monkeypatch):
     )
     journal = DecisionJournal(tmp_path / "journal.jsonl")
     runner = _cycle_runner('{"decision": "agree"}')
-    runner.outputs["desk-backtester"] = '{"trades": 8, "low_sample": true, "expectancy": 0.001}'
+    runner.outputs["desk-backtester"] = json.dumps(
+        _backtest_contract(pair="BTC/USDC:USDC", side="short", trades=8, low_sample=True)
+    )
     desk = Orchestrator(config=DeskConfig(), journal=journal, runner=runner)
 
     result = desk.cycle(["BTC/USDC:USDC"])
@@ -824,7 +883,7 @@ def _fade_runner() -> StubRunner:
                 '"entry_zone": [100.0, 110.0], "stop_distance": 0.02, '
                 '"targets": [120.0], "confidence": 0.6}'
             ),
-            "desk-backtester": '{"trades": 40, "expectancy": 0.001, "profit_factor": 1.1, "sharpe": 1.0}',
+            "desk-backtester": _contract_from_prompt,
             "desk-sentiment": '{"score": 0.0, "summary": "none"}',
             "desk-committee": '{"decision": "veto", "confidence": 0.9, "reasons": ["x"]}',
         }
@@ -924,7 +983,7 @@ def test_slot_precheck_allows_a_side_with_room(tmp_path, monkeypatch):
                 '"entry_zone": [100.0, 110.0], "stop_distance": 0.02, '
                 '"targets": [90.0], "rationale": "x"}'
             ),
-            "desk-backtester": '{"trades": 40, "expectancy": 0.001, "profit_factor": 1.1, "sharpe": 1.0}',
+            "desk-backtester": _contract_from_prompt,
             "desk-sentiment": '{"score": 0.0, "summary": "none"}',
             "desk-committee": '{"decision": "veto", "reasons": ["x"]}',
         }
@@ -981,7 +1040,7 @@ def test_review_keeps_stop_at_a_quarter_atr(tmp_path, monkeypatch):
                 '"entry_zone": [100.0, 110.0], "stop_distance": 0.005, '
                 '"targets": [90.0], "rationale": "x"}'
             ),
-            "desk-backtester": '{"trades": 40, "expectancy": 0.001, "profit_factor": 1.1, "sharpe": 1.0}',
+            "desk-backtester": _contract_from_prompt,
             "desk-sentiment": '{"score": 0.0, "summary": "none"}',
             "desk-committee": '{"decision": "veto", "reasons": ["x"]}',
         }
@@ -1107,7 +1166,7 @@ def test_review_keeps_first_target_over_one_r(tmp_path, monkeypatch):
                 '"entry_zone": [99.0, 101.0], "stop_distance": 0.01, '
                 '"targets": [98.0], "rationale": "test"}'
             ),
-            "desk-backtester": '{"trades": 40, "expectancy": 0.001, "profit_factor": 1.1, "sharpe": 1.0}',
+            "desk-backtester": _contract_from_prompt,
             "desk-sentiment": '{"score": 0.0, "summary": "none"}',
             "desk-committee": '{"decision": "veto", "reasons": ["x"]}',
         }
@@ -1373,14 +1432,19 @@ def test_parse_json_repairs_missing_closing_brace_between_candidates():
     ]
 
 
-def _run_cycle_with_metrics(tmp_path, monkeypatch, metrics: dict):
+def _run_cycle_with_metrics(tmp_path, monkeypatch, metrics: dict, *, complete: bool = True):
     monkeypatch.setattr("desk.orchestrator.has_archive", lambda pair: True)
     monkeypatch.setattr(
         "desk.orchestrator.screen_pairs", lambda pairs: _screen_result([_CANDIDATE])
     )
     journal = DecisionJournal(tmp_path / "journal.jsonl")
     runner = _cycle_runner('{"decision": "agree"}')
-    runner.outputs["desk-backtester"] = json.dumps(metrics)
+    payload = (
+        _backtest_contract(pair="BTC/USDC:USDC", side="short", **metrics)
+        if complete
+        else metrics
+    )
+    runner.outputs["desk-backtester"] = json.dumps(payload)
     desk = Orchestrator(config=DeskConfig(), journal=journal, runner=runner)
     result = desk.cycle(["BTC/USDC:USDC"])
     return result, runner, journal
@@ -1425,8 +1489,22 @@ def test_metric_gate_drops_fragile_walk_forward_and_low_mc(tmp_path, monkeypatch
             "trades": 40,
             "profit_factor": 1.2,
             "sharpe": 1.0,
-            "walk_forward": {"verdict": "fragile"},
-            "monte_carlo": {"prob_positive": 0.55, "verdict": "fragile"},
+            "walk_forward": {
+                "windows": [],
+                "consistency": 0.0,
+                "avg_expectancy": -0.001,
+                "verdict": "fragile",
+            },
+            "monte_carlo": {
+                "iterations": 2000,
+                "seed": 42,
+                "prob_positive": 0.55,
+                "prob_ruin": 0.1,
+                "ruin_drawdown": 0.2,
+                "total_return": {"p05": -0.1, "p50": 0.0, "p95": 0.1},
+                "max_drawdown": {"p50": 0.02, "p95": 0.05},
+                "verdict": "fragile",
+            },
         },
     )
     assert "desk-sentiment" not in runner.calls
@@ -1440,18 +1518,92 @@ def test_metric_gate_drops_fragile_walk_forward_and_low_mc(tmp_path, monkeypatch
     assert "Monte Carlo" in reason
 
 
-def test_metric_gate_fails_closed_when_pf_or_sharpe_missing(tmp_path, monkeypatch):
+def test_backtest_contract_rejects_trimmed_output(tmp_path, monkeypatch):
     result, runner, journal = _run_cycle_with_metrics(
         tmp_path,
         monkeypatch,
         {"trades": 40, "expectancy": 0.001},
+        complete=False,
     )
     assert "desk-sentiment" not in runner.calls
-    dropped = [
+    errors = [
         entry for entry in journal.read()
-        if entry["stage"] == "backtest" and entry["status"] == "dropped"
+        if entry["stage"] == "backtest" and entry["status"] == "error"
     ]
-    reason = dropped[0]["payload"]["reason"]
+    assert errors and "missing fields" in errors[0]["payload"]["error"]
+    assert result["agreed"] == 0
+
+
+def test_backtest_contract_rejects_wrong_identity_and_nested_fields():
+    full = _backtest_contract(pair="BTC/USDC:USDC", side="short")
+    assert Orchestrator.backtest_contract_problem(
+        full, pair="BTC/USDC:USDC", side="short"
+    ) is None
+    wrong_side = {**full, "side": "long"}
+    assert "does not match" in Orchestrator.backtest_contract_problem(
+        wrong_side, pair="BTC/USDC:USDC", side="short"
+    )
+    missing_metadata = dict(full)
+    missing_metadata.pop("primary_share")
+    assert "primary_share" in Orchestrator.backtest_contract_problem(
+        missing_metadata, pair="BTC/USDC:USDC", side="short"
+    )
+    partial_mc = {**full, "monte_carlo": {"iterations": 2000, "verdict": "fragile"}}
+    assert "monte_carlo missing fields" in Orchestrator.backtest_contract_problem(
+        partial_mc, pair="BTC/USDC:USDC", side="short"
+    )
+    bad_window = {
+        **full,
+        "walk_forward": {
+            **full["walk_forward"],
+            "windows": [{"window": 1, "trades": 10}],
+        },
+    }
+    assert "walk_forward window 0 missing fields" in Orchestrator.backtest_contract_problem(
+        bad_window, pair="BTC/USDC:USDC", side="short"
+    )
+
+
+def test_backtest_contract_allows_zero_trade_and_too_few_trade_shapes():
+    zero = _backtest_contract(
+        pair="BTC/USDC:USDC",
+        side="short",
+        trades=0,
+        low_sample=True,
+        walk_forward={
+            "windows": [],
+            "consistency": 0.0,
+            "avg_expectancy": 0.0,
+            "verdict": "too few trades",
+        },
+        monte_carlo={"iterations": 0, "verdict": "too few trades"},
+    )
+    for key in ("trades_per_pair", "primary_share", "primary"):
+        zero.pop(key)
+    assert Orchestrator.backtest_contract_problem(
+        zero, pair="BTC/USDC:USDC", side="short"
+    ) is None
+
+
+def test_desk_prompts_keep_target_and_full_backtest_contract():
+    root = Path(__file__).resolve().parents[2]
+    technician = (root / ".opencode" / "agents" / "desk-technician.md").read_text(
+        encoding="utf-8"
+    )
+    assert "at least 1R" in technician
+    assert "never use" in technician and "glob, grep, read, shell or execute" in technician
+    backtester = (root / ".opencode" / "agents" / "desk-backtester.md").read_text(
+        encoding="utf-8"
+    )
+    match = re.search(r'(\{"pair".*\})', backtester, re.S)
+    assert match is not None
+    example = json.loads(match.group(1))
+    assert set(BACKTEST_REQUIRED_KEYS) <= set(example)
+    assert len(BACKTEST_REQUIRED_KEYS) == 25
+
+
+def test_metric_gate_fails_closed_when_pf_or_sharpe_missing():
+    reason = Orchestrator.backtest_drop_reason({"trades": 40, "expectancy": 0.001})
     assert "profit_factor missing" in reason
     assert "sharpe missing" in reason
 
