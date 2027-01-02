@@ -13,7 +13,7 @@ tags:
   - google
 lifecycle: permanent
 createdAt: '2027-01-02T01:27:35.805Z'
-updatedAt: '2027-01-02T13:21:28.265Z'
+updatedAt: '2027-01-02T17:36:27.763Z'
 role: decision
 alwaysLoad: false
 project: github-com-carlsian-wq-freqtrade
@@ -26,6 +26,8 @@ relatedTo:
   - id: desk-fix-2027-01-01-manual-cycle-setup-briefs-show-pair-side-81004e6c
     type: related-to
   - id: trade-review-2027-01-02-05-19-pst-overnight-ada-long-85-1-94-89a11ed0
+    type: related-to
+  - id: trade-review-2027-01-02-09-35-pst-sol-long-86-1-82-usdc-be-l-ed31a2fd
     type: related-to
 memoryVersion: 1
 ---
