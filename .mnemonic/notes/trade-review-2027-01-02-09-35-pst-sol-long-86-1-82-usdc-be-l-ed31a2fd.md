@@ -8,11 +8,14 @@ tags:
   - epoch-001-v10
 lifecycle: permanent
 createdAt: '2027-01-02T17:36:23.314Z'
-updatedAt: '2027-01-02T17:36:23.314Z'
+updatedAt: '2027-01-02T17:36:27.200Z'
 role: review
 alwaysLoad: false
 project: github-com-carlsian-wq-freqtrade
 projectName: freqtrade
+relatedTo:
+  - id: trade-review-2027-01-02-05-19-pst-overnight-ada-long-85-1-94-89a11ed0
+    type: related-to
 memoryVersion: 1
 ---
 # Trade review 2027-01-02 09:35 PST: SOL long #86 +1.82 USDC BE lock, v10 n=2
