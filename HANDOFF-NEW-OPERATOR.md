@@ -390,11 +390,16 @@ slippage cushion widened from 0.05% to 0.15% after HYPE #60, v8 rows are the
 2026-12-30 funding-aware BE lock after SUPER #65 (accrued funding cost per
 unit added to the 0.5R lock, tightening on each update as funding builds and
 capped at 0.5R past entry; every stop_events row records `funding_fees`; the
-Epoch 001 v8 card reset the count), and new rows are v9 (2026-12-30 freshness
-guard fix after UNI #68: 1m snapshot age measured from the last closed bar,
+Epoch 001 v8 card reset the count), v9 rows are the 2026-12-30 freshness
+guard fix after UNI #68 (1m snapshot age measured from the last closed bar,
 max age default lowered from 10 to 2 minutes, one per-coin refresh before
 technician/execute, `trade_context` records the live mark next to fill
-`open_rate`; the Epoch 001 v9 card reset the count).
+`open_rate`; the Epoch 001 v9 card reset the count), and new rows are v10
+(2027-01-01 technician/backtester contract fix: technician `targets[0]` must
+pay >= 1R from the entry-zone midpoint and the prompt forbids repo/code tools;
+backtester replies must carry the full 25-key output shape with matching
+pair/side or fail closed as `stage=backtest` status `error` with a
+`backtester`-stage veto; the Epoch 001 v10 card reset the count).
 
 ---
 

@@ -204,7 +204,12 @@ change (`--reason rules`) also archives older-version rows, including rows
 from today. Rotation refuses a live `cycle.lock`, never splits a JSONL line
 or a cycle, verifies line counts and SHA-256, and keeps a one-time
 `journal.pre-rotation.bak` in the archive directory. New rows record
-`rules_version` (current generation is v9, the 2026-12-30 freshness guard
+`rules_version` (current generation is v10, the 2027-01-01 technician/
+backtester contract fix: the technician prompt requires `targets[0]` to pay
+at least 1R from the entry-zone midpoint and forbids repo/code tools, and the
+backtester reply must carry the full 25-key output shape with matching
+pair/side or fail closed as a `backtest` status `error` with a `backtester`
+stage veto; v9 was the 2026-12-30 freshness guard
 fix after UNI #68: 1m snapshot age is measured from the last closed bar
 (`open_time + 1 minute`), `DESK_MAX_SNAPSHOT_AGE_MIN` default lowered from 10
 to 2 minutes with one per-coin refresh before technician/execute when stale,
@@ -227,8 +232,8 @@ leverage cap; v2 started at the 2026-12-23 18:58:57 PST BE-lock restart); a
 row with no version counts as v1. `journal rotate --dry-run`
 prints the plan without writing. `journal check --include-archive` validates
 the active file plus archive sequence and date continuity. The active epoch
-card is `user_data\desk\epochs\epoch-001.md` (Epoch 001 v9, opened 2026-12-30
-PST with the count reset after the freshness guard change); superseded
+card is `user_data\desk\epochs\epoch-001.md` (Epoch 001 v10, opened 2027-01-01
+PST with the count reset after the technician/backtester contract fix); superseded
 cards are archived under `user_data\desk\epochs\archive\`.
 
 Entry guard (`desk/orchestrator.py`, defaults in `desk/config.py`): before the

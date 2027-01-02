@@ -45,7 +45,13 @@ operator request authorizes a change.
    snapshots trigger one per-coin refresh before technician/execute and are
    rejected if still stale, and `trade_context` records the fill `open_rate`
    next to the live pre-execute `mark`; Epoch 001 v9 started 2026-12-30 with
-   the count reset after this guard change).
+   the count reset after this guard change); v10 is the 2027-01-01
+   technician/backtester contract fix (technician prompt requires `targets[0]`
+   >= 1R from the entry-zone midpoint and forbids repo/code tools; backtester
+   replies must carry the full 25-key output shape with matching pair/side or
+   fail closed as a `backtest` stage `error` with a `backtester`-stage veto;
+   Epoch 001 v10 started 2027-01-01 with the count reset after this validation
+   change).
    Fields:
    `cycle/start` (knobs in force), `scan`, `technician`, `fade/applied`,
    `skipped` (guard reason: `stale_snapshot`, `entry_zone_invalid`,

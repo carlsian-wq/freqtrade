@@ -1014,7 +1014,12 @@ change (<code>--reason rules</code>) also archives older-version rows, including
 from today. Rotation refuses a live <code>cycle.lock</code>, never splits a JSONL line
 or a cycle, verifies line counts and SHA-256, and keeps a one-time
 <code>journal.pre-rotation.bak</code> in the archive directory. New rows record
-<code>rules_version</code> (current generation is v9, the 2026-12-30 freshness guard
+<code>rules_version</code> (current generation is v10, the 2027-01-01 technician/
+backtester contract fix: the technician prompt requires <code>targets[0]</code> to pay
+at least 1R from the entry-zone midpoint and forbids repo/code tools, and the
+backtester reply must carry the full 25-key output shape with matching
+pair/side or fail closed as a <code>backtest</code> status <code>error</code> with a <code>backtester</code>
+stage veto; v9 was the 2026-12-30 freshness guard
 fix after UNI #68: 1m snapshot age is measured from the last closed bar
 (<code>open_time + 1 minute</code>), <code>DESK_MAX_SNAPSHOT_AGE_MIN</code> default lowered from 10
 to 2 minutes with one per-coin refresh before technician/execute when stale,
@@ -1037,8 +1042,8 @@ leverage cap; v2 started at the 2026-12-23 18:58:57 PST BE-lock restart); a
 row with no version counts as v1. <code>journal rotate --dry-run</code>
 prints the plan without writing. <code>journal check --include-archive</code> validates
 the active file plus archive sequence and date continuity. The active epoch
-card is <code>user_data\desk\epochs\epoch-001.md</code> (Epoch 001 v9, opened 2026-12-30
-PST with the count reset after the freshness guard change); superseded
+card is <code>user_data\desk\epochs\epoch-001.md</code> (Epoch 001 v10, opened 2027-01-01
+PST with the count reset after the technician/backtester contract fix); superseded
 cards are archived under <code>user_data\desk\epochs\archive\</code>.</p>
 <p>Entry guard (<code>desk/orchestrator.py</code>, defaults in <code>desk/config.py</code>): before the
 technician and again after the technician/fade/slot checks, the review reads

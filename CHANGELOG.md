@@ -1,5 +1,27 @@
 # Changelog
 
+## 2027-01-01 - Journal v10 epoch rollover after technician/backtester contract fix
+
+**Project:** `freqtrade`
+**When:** 2027-01-01 17:28 PST
+**Summary:** Bumped the decision journal rules version from v9 to v10 for the 2027-01-01 technician/backtester contract fix, rotated all v9 rows into the archive, archived the Epoch 001 v9 card, and opened Epoch 001 v10 with the trade-count reset. Updated the operator docs, trade-analysis skill notes, and journal tests to match.
+
+**Details:**
+- `desk/journal.py`: `CURRENT_RULES_VERSION = 10` and a new `RULES_VERSION_NOTES[10]` entry (technician first target >= 1R from the entry-zone midpoint with no repo/code tools; fail-closed 25-key backtester output contract).
+- Journal rotation (`python -m desk journal rotate --reason rules`, run after the scheduled 17:10 PST NVIDIA cycle released `cycle.lock`): archived 1,960 v9 rows covering 2026-12-30..2027-01-01 (UTC `2026-12-31T02:01:14Z`..`2027-01-02T01:25:36Z`) to `user_data/desk/archive/journal_0009_v9_20261230-20270101.jsonl` (2,054,528 bytes); active `user_data/desk/journal.jsonl` is empty (0 lines) ready for v10 rows. `python -m desk journal check --include-archive`: OK.
+- Epoch cards: archived `user_data/desk/epochs/epoch-001.md` -> `user_data/desk/epochs/archive/epoch-001-v9.md` with the v9 sample summary (n = 11 valid closed round trips #74-#84: net +84.56 USDC, PF 5.159, win rate 81.8%, avg net R +0.442R, max drawdown 1.460R; no v9-origin trades were open at rotation), and wrote the new Epoch 001 v10 card (opened 2027-01-01 PST, count reset n = 0, same fixed thresholds, 100-trade or 6-week review).
+- Docs: updated the rules-version and epoch-card references in `FT-OPERATIONS.md` (+ regenerated `FT-OPERATIONS.html`), `STARTUP.md`, `HANDOFF-NEW-OPERATOR.md`, and `.opencode/skills/desk-trade-analysis/SKILL.md`.
+- Tests: `tests/desk/test_journal.py` now asserts `CURRENT_RULES_VERSION == 10` and includes `test_rules_rotation_to_v10_archives_v9_rows_and_keeps_v10`. `pytest tests/desk -q`: 298 passed.
+- Handoff archive: refreshed `C:\Users\c_sia\Documents\GitHub\desk-handoff-2026-12-13.zip` in place (71 entries, `desk-handoff/` layout) from the working tree, excluding secrets, journals, archives and trade DBs.
+
+**Verify / operate:**
+- `.\venv\Scripts\python.exe -m desk journal check --include-archive` -> `Journal check: OK`; active 0 lines, v9 archive listed.
+- `.\venv\Scripts\python.exe -m pytest tests\desk -q` -> 298 passed.
+- `user_data\desk\epochs\epoch-001.md` is Epoch 001 v10; superseded card is `user_data\desk\epochs\archive\epoch-001-v9.md`.
+- Next scheduled desk cycle writes `rules_version: 10` rows to the active journal.
+
+**Files:** `desk/journal.py`, `tests/desk/test_journal.py`, `FT-OPERATIONS.md`, `FT-OPERATIONS.html`, `STARTUP.md`, `HANDOFF-NEW-OPERATOR.md`, `.opencode/skills/desk-trade-analysis/SKILL.md`, `CHANGELOG.md`
+
 ## 2027-01-01 - Technician >=1R first-target prompt and fail-closed backtester output contract
 
 **Project:** `freqtrade`
