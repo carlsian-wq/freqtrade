@@ -7,7 +7,7 @@ tags:
   - dashboard
 lifecycle: permanent
 createdAt: '2026-12-24T21:36:00.294Z'
-updatedAt: '2026-12-24T21:36:01.379Z'
+updatedAt: '2027-01-02T02:33:11.906Z'
 role: decision
 alwaysLoad: false
 project: github-com-carlsian-wq-freqtrade
@@ -16,6 +16,8 @@ relatedTo:
   - id: desk-refuses-a-second-order-when-that-pair-is-already-open-e6e55504
     type: related-to
   - id: journal-cards-show-the-faded-side-and-the-execution-result-0159b757
+    type: related-to
+  - id: desk-fix-2027-01-01-manual-cycle-setup-briefs-show-pair-side-81004e6c
     type: related-to
 memoryVersion: 1
 ---
