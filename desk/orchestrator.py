@@ -793,6 +793,7 @@ class Orchestrator:
         )
         return {
             "cycle_id": cycle_id, "decision": "veto", "stage": "pre_entry",
+            "pair": pair, "side": side,
             "drop_reason": problem,
             "market": {"mark": mark, "archive_age_min": age},
         }
@@ -905,7 +906,7 @@ class Orchestrator:
             )
             return {
                 "cycle_id": cycle_id, "decision": "veto", "stage": "pre_entry",
-                "drop_reason": reason,
+                "pair": pair, "side": side, "drop_reason": reason,
             }
         snap, problem, age = self._fresh_snapshot(pair, cycle_id)
         if problem:
@@ -925,13 +926,19 @@ class Orchestrator:
             pair=pair, side=side,
         )
         if tech is None:
-            return {"cycle_id": cycle_id, "decision": "veto", "stage": "technician", "error": "technician failed"}
+            return {
+                "cycle_id": cycle_id, "decision": "veto", "stage": "technician",
+                "pair": pair, "side": side, "error": "technician failed",
+            }
         if not tech.get("valid"):
             self.journal.append(
                 cycle_id=cycle_id, stage="technician", status="dropped",
                 pair=pair, side=side, payload=tech,
             )
-            return {"cycle_id": cycle_id, "decision": "veto", "stage": "technician", "technician": tech}
+            return {
+                "cycle_id": cycle_id, "decision": "veto", "stage": "technician",
+                "pair": pair, "side": side, "technician": tech,
+            }
 
         use_fade = self.config.fade_setups if fade is None else fade
         faded_note = ""
@@ -972,14 +979,17 @@ class Orchestrator:
             )
             return {
                 "cycle_id": cycle_id, "decision": "veto", "stage": "pre_entry",
+                "pair": pair, "side": side, "technician": tech,
                 "drop_reason": reason,
             }
 
         snap, problem, age = self._fresh_snapshot(pair, cycle_id)
         if problem:
-            return self._stale_snapshot_skip(
+            skip = self._stale_snapshot_skip(
                 cycle_id, pair, side, snap, problem, age, "after_technician"
             )
+            skip["technician"] = tech
+            return skip
         mark = float(self._metric_number(snap.get("last")) or 0.0)
         atr = float(self._metric_number(snap.get("atr")) or 0.0)
         age_min = float(age) if age is not None else 0.0
@@ -1001,6 +1011,7 @@ class Orchestrator:
             )
             return {
                 "cycle_id": cycle_id, "decision": "veto", "stage": "pre_entry",
+                "pair": pair, "side": side, "technician": tech,
                 "drop_reason": reason,
             }
         zone_mid = (zone_low + zone_high) / 2
@@ -1028,6 +1039,7 @@ class Orchestrator:
             )
             return {
                 "cycle_id": cycle_id, "decision": "veto", "stage": "pre_entry",
+                "pair": pair, "side": side, "technician": tech,
                 "drop_reason": reason,
                 "market": {
                     "mark": mark,
@@ -1070,6 +1082,7 @@ class Orchestrator:
                 )
                 return {
                     "cycle_id": cycle_id, "decision": "veto", "stage": "pre_entry",
+                    "pair": pair, "side": side, "technician": tech,
                     "drop_reason": reason,
                 }
         # Reward guard: the first target must pay at least the risk it takes,
@@ -1102,6 +1115,7 @@ class Orchestrator:
                 )
                 return {
                     "cycle_id": cycle_id, "decision": "veto", "stage": "pre_entry",
+                    "pair": pair, "side": side, "technician": tech,
                     "drop_reason": reason,
                 }
         if mark > 0 and zone_mid > 0 and stop_probe > 0:
@@ -1120,6 +1134,7 @@ class Orchestrator:
                 )
                 return {
                     "cycle_id": cycle_id, "decision": "veto", "stage": "pre_entry",
+                    "pair": pair, "side": side, "technician": tech,
                     "error": "mark already through the stop",
                 }
 
@@ -1141,7 +1156,11 @@ class Orchestrator:
             pair=pair, side=side,
         )
         if backtest is None:
-            return {"cycle_id": cycle_id, "decision": "veto", "stage": "backtester", "error": "backtester failed"}
+            return {
+                "cycle_id": cycle_id, "decision": "veto", "stage": "backtester",
+                "pair": pair, "side": side, "technician": tech,
+                "error": "backtester failed",
+            }
         if backtest.get("error"):
             # A failed run (e.g. Hyperliquid 429) is not a low-sample result:
             # keep it an error so the journal does not blame the setup.
@@ -1152,6 +1171,7 @@ class Orchestrator:
             )
             return {
                 "cycle_id": cycle_id, "decision": "veto", "stage": "backtester",
+                "pair": pair, "side": side, "technician": tech,
                 "error": error,
             }
         contract_problem = self.backtest_contract_problem(backtest, pair=pair, side=side)
@@ -1168,6 +1188,9 @@ class Orchestrator:
                 "cycle_id": cycle_id,
                 "decision": "veto",
                 "stage": "backtester",
+                "pair": pair,
+                "side": side,
+                "technician": tech,
                 "error": contract_problem,
                 "backtest": backtest,
             }
@@ -1192,6 +1215,9 @@ class Orchestrator:
                 "cycle_id": cycle_id,
                 "decision": "veto",
                 "stage": "backtester",
+                "pair": pair,
+                "side": side,
+                "technician": tech,
                 "drop_reason": (
                     f"only {backtest.get('trades')} trades, below the "
                     f"{self.config.min_backtest_trades}-trade bar"
@@ -1220,6 +1246,9 @@ class Orchestrator:
                 "cycle_id": cycle_id,
                 "decision": "veto",
                 "stage": "backtester",
+                "pair": pair,
+                "side": side,
+                "technician": tech,
                 "drop_reason": metric_reason,
                 "backtest": backtest,
             }
@@ -1242,7 +1271,12 @@ class Orchestrator:
             pair=pair, side=side,
         )
         if sentiment is None:
-            return {"cycle_id": cycle_id, "decision": "veto", "stage": "sentiment", "error": "sentiment failed"}
+            return {
+                "cycle_id": cycle_id, "decision": "veto", "stage": "sentiment",
+                "pair": pair, "side": side, "technician": tech,
+                "backtest": backtest, "market": market_context,
+                "error": "sentiment failed",
+            }
 
         equity, open_positions, open_margin = self.account_state()
         open_long, open_short = self.side_counts(self.account_trades())
@@ -1277,7 +1311,12 @@ class Orchestrator:
             pair=pair, side=side,
         )
         if decision is None:
-            return {"cycle_id": cycle_id, "decision": "veto", "stage": "committee", "error": "committee failed"}
+            return {
+                "cycle_id": cycle_id, "decision": "veto", "stage": "committee",
+                "pair": pair, "side": side, "technician": tech,
+                "backtest": backtest, "sentiment": sentiment,
+                "market": market_context, "error": "committee failed",
+            }
         self.journal.append(
             cycle_id=cycle_id, stage="committee",
             status=str(decision.get("decision", "unknown")),
@@ -1297,6 +1336,8 @@ class Orchestrator:
         )
         return {
             "cycle_id": cycle_id,
+            "pair": pair,
+            "side": side,
             "technician": tech,
             "backtest": backtest,
             "sentiment": sentiment,

@@ -13,6 +13,7 @@ from desk.agent_runner import AgentError
 from desk.config import DeskConfig
 from desk.journal import DecisionJournal
 from desk.orchestrator import BACKTEST_REQUIRED_KEYS, Orchestrator
+from desk.report import format_brief
 
 
 @pytest.fixture(autouse=True)
@@ -146,6 +147,9 @@ def test_review_vetoes_when_backtester_fails(tmp_path, monkeypatch):
 
     assert result["decision"] == "veto"
     assert result["stage"] == "backtester"
+    assert result["pair"] == "BTC/USDC:USDC"
+    assert result["side"] == "short"
+    assert result["technician"]["faded"] is True
     assert runner.calls == ["desk-technician", "desk-backtester"]
 
     entries = journal.read()
@@ -161,6 +165,8 @@ def test_review_vetoes_when_technician_is_invalid(tmp_path):
 
     assert result["decision"] == "veto"
     assert result["stage"] == "technician"
+    assert result["pair"] == "ETH/USDC:USDC"
+    assert result["side"] == "short"
     assert runner.calls == ["desk-technician"]
 
 
@@ -269,6 +275,45 @@ def test_low_sample_backtest_is_dropped_before_sentiment(tmp_path, monkeypatch):
     dropped = [e for e in journal.read() if e["status"] == "dropped" and e["stage"] == "backtest"]
     assert dropped and "below the 30-trade bar" in dropped[0]["payload"]["reason"]
     assert result["agreed"] == 0
+    review = result["results"][0]["review"]
+    assert review["pair"] == "BTC/USDC:USDC"
+    assert review["side"] == "short"
+    assert review["technician"]["faded"] is True
+    brief = format_brief(review)
+    assert brief.startswith("BTC/USDC:USDC  SHORT")
+    assert "?  ?" not in brief
+    assert "DROPPED at backtest (only 8 trades, below the 30-trade bar)" in brief
+
+
+def test_cycle_pre_entry_drop_result_carries_pair_and_side(tmp_path, monkeypatch):
+    monkeypatch.setattr("desk.orchestrator.has_archive", lambda pair: True)
+    monkeypatch.setattr(
+        "desk.orchestrator.screen_pairs", lambda pairs: _screen_result([_CANDIDATE])
+    )
+    journal = DecisionJournal(tmp_path / "journal.jsonl")
+    runner = _cycle_runner('{"decision": "agree"}')
+    runner.outputs["desk-technician"] = (
+        '{"pair": "BTC/USDC:USDC", "side": "long", "valid": true, '
+        '"entry_zone": [100.0, 110.0], "stop_distance": 0.02, '
+        '"targets": [106.0], "rationale": "weak first target"}'
+    )
+    desk = Orchestrator(config=DeskConfig(), journal=journal, runner=runner)
+
+    result = desk.cycle(["BTC/USDC:USDC"])
+
+    review = result["results"][0]["review"]
+    assert review["stage"] == "pre_entry"
+    assert review["pair"] == "BTC/USDC:USDC"
+    assert review["side"] == "short"
+    assert review["technician"]["faded"] is True
+    assert "desk-backtester" not in runner.calls
+    brief = format_brief(review)
+    assert brief.startswith("BTC/USDC:USDC  SHORT")
+    assert "?  ?" not in brief
+    assert "Faded: desk trades SHORT" in brief
+    assert "Decision: SKIPPED at pre-entry - first target 104 is 0.48R" in brief
+    assert "DROPPED at backtest" not in brief
+    assert "Backtest:" not in brief
 
 
 class FlakyRunner:
@@ -412,6 +457,8 @@ def test_review_skips_a_pair_that_is_already_open(tmp_path, monkeypatch):
 
     assert result["decision"] == "veto"
     assert result["stage"] == "pre_entry"
+    assert result["pair"] == "PUMP/USDC:USDC"
+    assert result["side"] == "long"
     assert runner.calls == []
     skipped = [e for e in journal.read() if e["stage"] == "skipped"]
     assert skipped and skipped[0]["status"] == "already_open"
@@ -944,6 +991,9 @@ def test_review_drops_when_directional_slots_are_full(tmp_path, monkeypatch):
 
     assert result["decision"] == "veto"
     assert result["stage"] == "pre_entry"
+    assert result["pair"] == "BTC/USDC:USDC"
+    assert result["side"] == "short"
+    assert result["technician"]["pair"] == "BTC/USDC:USDC"
     assert runner.calls == ["desk-technician"]
     entries = journal.read()
     skipped = [e for e in entries if e["stage"] == "skipped"]
@@ -1020,6 +1070,9 @@ def test_review_drops_stop_under_a_quarter_atr(tmp_path, monkeypatch):
 
     assert result["decision"] == "veto"
     assert result["stage"] == "pre_entry"
+    assert result["pair"] == "BTC/USDC:USDC"
+    assert result["side"] == "short"
+    assert result["technician"]["valid"] is True
     assert runner.calls == ["desk-technician"]
     skipped = [e for e in journal.read() if e["stage"] == "skipped"]
     assert skipped and skipped[0]["status"] == "stop_too_tight"
@@ -1093,6 +1146,9 @@ def test_review_drops_first_target_under_one_r(tmp_path, monkeypatch):
 
     assert result["decision"] == "veto"
     assert result["stage"] == "pre_entry"
+    assert result["pair"] == "BTC/USDC:USDC"
+    assert result["side"] == "short"
+    assert result["technician"]["valid"] is True
     assert runner.calls == ["desk-technician"]
     skipped = [e for e in journal.read() if e["stage"] == "skipped"]
     assert skipped and skipped[0]["status"] == "target_too_close"
@@ -1120,6 +1176,8 @@ def test_review_drops_target_on_the_wrong_side_of_the_entry(tmp_path, monkeypatc
     result = desk.review("BTC/USDC:USDC", "short")
 
     assert result["stage"] == "pre_entry"
+    assert result["pair"] == "BTC/USDC:USDC"
+    assert result["side"] == "short"
     skipped = [e for e in journal.read() if e["stage"] == "skipped"]
     assert skipped and skipped[0]["status"] == "target_too_close"
     assert skipped[0]["payload"]["target_r"] < 0
@@ -1148,6 +1206,10 @@ def test_review_drops_a_faded_setup_whose_target_pays_under_one_r(tmp_path, monk
     result = desk.review("BTC/USDC:USDC", "short")
 
     assert result["stage"] == "pre_entry"
+    assert result["pair"] == "BTC/USDC:USDC"
+    assert result["side"] == "long"
+    assert result["technician"]["side"] == "long"
+    assert result["technician"]["faded"] is True
     skipped = [e for e in journal.read() if e["stage"] == "skipped"]
     assert skipped and skipped[0]["status"] == "target_too_close"
 
@@ -1707,6 +1769,8 @@ def test_review_rejects_stale_snapshot_after_refresh(tmp_path, monkeypatch):
 
     assert result["decision"] == "veto"
     assert result["stage"] == "pre_entry"
+    assert result["pair"] == "BTC/USDC:USDC"
+    assert result["side"] == "long"
     assert "snapshot stale" in result["drop_reason"]
     assert runner.calls == []
     assert refresh_calls == [(["BTC/USDC:USDC"], "stale1")]

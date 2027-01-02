@@ -103,6 +103,64 @@ def test_format_brief_handles_backtest_drop():
     assert "Decision: DROPPED at backtest (only 8 trades, below the 30-trade bar)" in text
 
 
+def test_format_brief_pre_entry_drop_shows_pair_side_and_stage():
+    review = {
+        "cycle_id": "p",
+        "decision": "veto",
+        "stage": "pre_entry",
+        "pair": "DOGE/USDC:USDC",
+        "side": "long",
+        "drop_reason": (
+            "first target 0.705 is 0.56R from entry "
+            "(reward 0.01 vs risk 0.0180005), below 1R"
+        ),
+        "technician": {
+            "pair": "DOGE/USDC:USDC",
+            "side": "long",
+            "valid": True,
+            "faded": True,
+            "rationale": "breakdown continuation",
+        },
+    }
+    text = format_brief(review)
+    assert text.startswith("DOGE/USDC:USDC  LONG")
+    assert "?  ?" not in text
+    assert "Faded: desk trades LONG" in text
+    assert "Decision: SKIPPED at pre-entry - first target 0.705 is 0.56R" in text
+    assert "DROPPED at backtest" not in text
+    assert "Backtest:" not in text
+
+
+def test_format_brief_backtest_drop_shows_pair_side():
+    review = {
+        "cycle_id": "b",
+        "decision": "veto",
+        "stage": "backtester",
+        "pair": "TAO/USDC:USDC",
+        "side": "long",
+        "drop_reason": "Monte Carlo P(profit) 51% is below 60%",
+        "technician": {
+            "pair": "TAO/USDC:USDC",
+            "side": "long",
+            "valid": True,
+            "rationale": "range fade",
+        },
+        "backtest": {
+            "trades": 106,
+            "win_rate": 0.4151,
+            "profit_factor": 1.03,
+            "expectancy": 0.0003,
+            "max_drawdown": 0.0035,
+            "sharpe": 0.55,
+        },
+    }
+    text = format_brief(review)
+    assert text.startswith("TAO/USDC:USDC  LONG")
+    assert "?  ?" not in text
+    assert "Decision: DROPPED at backtest (Monte Carlo P(profit) 51% is below 60%)" in text
+    assert "Backtest: 106 trades" in text
+
+
 def test_cycle_reviews_reconstructs_backtest_drop():
     entries = [
         {

@@ -55,8 +55,8 @@ def format_brief(review: dict) -> str:
     closed = review.get("closed") or []
     if closed and not tech and not committee and not review.get("backtest"):
         return "\n".join(_close_lines(closed))
-    pair = tech.get("pair") or review.get("pair") or "?"
-    side = str(tech.get("side") or review.get("side") or "?").upper()
+    pair = review.get("pair") or tech.get("pair") or "?"
+    side = str(review.get("side") or tech.get("side") or "?").upper()
     decision = str(committee.get("decision") or review.get("decision") or "?").upper()
 
     lines = [f"{pair}  {side}"]
@@ -78,7 +78,12 @@ def format_brief(review: dict) -> str:
     else:
         stage = review.get("stage")
         if review.get("drop_reason"):
-            lines.append(f"Decision: DROPPED at backtest ({review['drop_reason']})")
+            if review.get("stage") == "pre_entry":
+                lines.append(
+                    f"Decision: SKIPPED at pre-entry - {review['drop_reason']}"
+                )
+            else:
+                lines.append(f"Decision: DROPPED at backtest ({review['drop_reason']})")
         elif decision == "?" and tech.get("valid") is False:
             lines.append("Decision: DROPPED by technician")
         elif review.get("skip_reason"):
@@ -101,7 +106,7 @@ def format_brief(review: dict) -> str:
             lines.append(f"Error: {review['error']}")
 
     backtest = review.get("backtest") or {}
-    if review.get("decision") == "skipped" and review.get("stage") == "pre_entry" and not backtest:
+    if review.get("stage") == "pre_entry" and not backtest:
         return "\n".join(lines)
     lines.append("")
     if backtest:

@@ -1,5 +1,24 @@
 # Changelog
 
+## 2027-01-01 - Manual desk cycle setup headers show pair and side
+
+**Project:** `freqtrade`
+**When:** 2027-01-01 18:30 PST
+**Summary:** Fixed the manual `desk cycle` ending output so every `--- setup N of N ---` block starts with the asset pair and traded direction instead of `?  ?`, and pre-entry guard drops no longer print `DROPPED at backtest` when the backtest never ran.
+
+**Details:**
+- Root cause: `Orchestrator.review()` early-return veto dicts (already-open, stale snapshot, side slots full, entry-zone/stop/target guards, backtest drops, backtester/sentiment/committee failures) carried no `pair` or `side`, and post-technician guards/backtest drops carried no `technician`; `format_brief()` fell back to `?  ?`. `format_brief()` also labeled every `drop_reason` as `DROPPED at backtest` even for `stage="pre_entry"` guards (for example the first-target-under-1R and stop-under-0.25-ATR drops).
+- `desk/orchestrator.py`: every `review()` return now includes `pair` and the traded `side` (the faded side after a fade), and post-technician returns include `technician` plus the collected `backtest`/`sentiment`/`market` fields where reached. This keeps the in-memory review used by `desk cycle` consistent with the journal and dashboard cards.
+- `desk/report.py`: `format_brief()` prefers `review["pair"]`/`review["side"]` with the technician fields as fallback; a pre-entry `drop_reason` now renders as `Decision: SKIPPED at pre-entry - <reason>` (matching the journal/dashboard card) while backtester drops keep `Decision: DROPPED at backtest (...)`. Pre-entry skips also omit the empty `Backtest: not run` line.
+- Tests: added `test_format_brief_pre_entry_drop_shows_pair_side_and_stage`, `test_format_brief_backtest_drop_shows_pair_side`, and `test_cycle_pre_entry_drop_result_carries_pair_and_side`, plus identity assertions on the existing guard/error review tests. `pytest tests/desk -q`: 301 passed.
+
+**Verify / operate:**
+- `.\venv\Scripts\python.exe -m pytest tests\desk -q` -> 301 passed.
+- Run `.\venv\Scripts\python.exe -m desk cycle --watchlist --refresh`; each `--- setup N of N ---` block now begins with `<PAIR>  <LONG|SHORT>` (for example `DOGE/USDC:USDC  LONG`), and pre-entry guard drops read `Decision: SKIPPED at pre-entry - ...`.
+- No bot restart and no journal rules bump; the next manual or scheduled cycle loads the changed report code in a fresh process.
+
+**Files:** `desk/orchestrator.py`, `desk/report.py`, `tests/desk/test_orchestrator.py`, `tests/desk/test_report.py`, `CHANGELOG.md`
+
 ## 2027-01-01 - Journal v10 epoch rollover after technician/backtester contract fix
 
 **Project:** `freqtrade`
