@@ -13,11 +13,14 @@ tags:
   - google
 lifecycle: permanent
 createdAt: '2027-01-02T01:27:35.805Z'
-updatedAt: '2027-01-02T01:27:35.805Z'
+updatedAt: '2027-01-02T01:27:40.351Z'
 role: decision
 alwaysLoad: false
 project: github-com-carlsian-wq-freqtrade
 projectName: freqtrade
+relatedTo:
+  - id: desk-fix-2026-12-30-freshness-guard-closes-uni-68-stale-snap-ae59f010
+    type: related-to
 memoryVersion: 1
 ---
 # Desk fix 2027-01-01: technician >=1R first target, fail-closed 25-key backtester contract, journal v10 and Epoch 001 v10
