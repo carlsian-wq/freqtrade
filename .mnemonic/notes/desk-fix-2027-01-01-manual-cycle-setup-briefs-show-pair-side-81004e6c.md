@@ -11,11 +11,14 @@ tags:
   - format-brief
 lifecycle: permanent
 createdAt: '2027-01-02T02:32:56.551Z'
-updatedAt: '2027-01-02T02:32:56.551Z'
+updatedAt: '2027-01-02T02:33:11.344Z'
 role: decision
 alwaysLoad: false
 project: github-com-carlsian-wq-freqtrade
 projectName: freqtrade
+relatedTo:
+  - id: desk-fix-2027-01-01-technician-1r-first-target-25-key-backte-16b9f339
+    type: related-to
 memoryVersion: 1
 ---
 # Desk fix 2027-01-01: manual cycle setup briefs show pair/side and pre-entry drops say SKIPPED

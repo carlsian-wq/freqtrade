@@ -13,7 +13,7 @@ tags:
   - google
 lifecycle: permanent
 createdAt: '2027-01-02T01:27:35.805Z'
-updatedAt: '2027-01-02T01:27:40.913Z'
+updatedAt: '2027-01-02T02:33:11.344Z'
 role: decision
 alwaysLoad: false
 project: github-com-carlsian-wq-freqtrade
@@ -22,6 +22,8 @@ relatedTo:
   - id: desk-fix-2026-12-30-freshness-guard-closes-uni-68-stale-snap-ae59f010
     type: related-to
   - id: desk-agent-check-google-profile-assignments-and-rate-limit-f-b156efec
+    type: related-to
+  - id: desk-fix-2027-01-01-manual-cycle-setup-briefs-show-pair-side-81004e6c
     type: related-to
 memoryVersion: 1
 ---
