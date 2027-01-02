@@ -10,7 +10,7 @@ tags:
   - epoch-001-v10
 lifecycle: permanent
 createdAt: '2027-01-02T17:46:16.848Z'
-updatedAt: '2027-01-02T17:46:18.058Z'
+updatedAt: '2027-01-02T17:46:18.630Z'
 role: review
 alwaysLoad: false
 project: github-com-carlsian-wq-freqtrade
@@ -19,6 +19,8 @@ relatedTo:
   - id: trade-review-2027-01-02-09-35-pst-sol-long-86-1-82-usdc-be-l-ed31a2fd
     type: related-to
   - id: trade-review-2027-01-02-05-19-pst-overnight-ada-long-85-1-94-89a11ed0
+    type: related-to
+  - id: desk-fix-2026-12-23-be-lock-slippage-cushion-and-trail-armed-547fdc49
     type: related-to
 memoryVersion: 1
 ---
