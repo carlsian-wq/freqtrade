@@ -10,11 +10,14 @@ tags:
   - epoch-001-v10
 lifecycle: permanent
 createdAt: '2027-01-02T17:46:16.848Z'
-updatedAt: '2027-01-02T17:46:16.848Z'
+updatedAt: '2027-01-02T17:46:17.468Z'
 role: review
 alwaysLoad: false
 project: github-com-carlsian-wq-freqtrade
 projectName: freqtrade
+relatedTo:
+  - id: trade-review-2027-01-02-09-35-pst-sol-long-86-1-82-usdc-be-l-ed31a2fd
+    type: related-to
 memoryVersion: 1
 ---
 # Trade review 2027-01-02 09:45 PST: XRP long #87 +1.01 USDC, trail armed but BE lock effective, v10 n=3

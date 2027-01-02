@@ -8,7 +8,7 @@ tags:
   - epoch-001-v10
 lifecycle: permanent
 createdAt: '2027-01-02T17:36:23.314Z'
-updatedAt: '2027-01-02T17:36:27.763Z'
+updatedAt: '2027-01-02T17:46:17.468Z'
 role: review
 alwaysLoad: false
 project: github-com-carlsian-wq-freqtrade
@@ -17,6 +17,8 @@ relatedTo:
   - id: trade-review-2027-01-02-05-19-pst-overnight-ada-long-85-1-94-89a11ed0
     type: related-to
   - id: desk-fix-2027-01-01-technician-1r-first-target-25-key-backte-16b9f339
+    type: related-to
+  - id: trade-review-2027-01-02-09-45-pst-xrp-long-87-1-01-usdc-trai-373068f0
     type: related-to
 memoryVersion: 1
 ---
