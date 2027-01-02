@@ -13,7 +13,7 @@ tags:
   - google
 lifecycle: permanent
 createdAt: '2027-01-02T01:27:35.805Z'
-updatedAt: '2027-01-02T02:33:11.344Z'
+updatedAt: '2027-01-02T13:21:28.265Z'
 role: decision
 alwaysLoad: false
 project: github-com-carlsian-wq-freqtrade
@@ -24,6 +24,8 @@ relatedTo:
   - id: desk-agent-check-google-profile-assignments-and-rate-limit-f-b156efec
     type: related-to
   - id: desk-fix-2027-01-01-manual-cycle-setup-briefs-show-pair-side-81004e6c
+    type: related-to
+  - id: trade-review-2027-01-02-05-19-pst-overnight-ada-long-85-1-94-89a11ed0
     type: related-to
 memoryVersion: 1
 ---
