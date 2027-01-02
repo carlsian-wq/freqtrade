@@ -10,7 +10,7 @@ tags:
   - epoch-001-v10
 lifecycle: permanent
 createdAt: '2027-01-02T17:46:16.848Z'
-updatedAt: '2027-01-02T17:46:18.630Z'
+updatedAt: '2027-01-02T17:46:34.804Z'
 role: review
 alwaysLoad: false
 project: github-com-carlsian-wq-freqtrade
@@ -46,9 +46,9 @@ memoryVersion: 1
 
 ## Plan, execution and stop path
 
-- Technician SHORT confidence 0.7, entry zone [0.711, 0.715], stop 0.0056, target 0.708 (~1.25R from 0.713 midpoint, v10 >=1R). Fade applied -> LONG, target 0.718 (1.227R from fill, 1.252R from midpoint).
+- Technician SHORT confidence 0.7, entry zone \[0.711, 0.715], stop 0.0056, target 0.708 (\~1.25R from 0.713 midpoint, v10 >=1R). Fade applied -> LONG, target 0.718 (1.227R from fill, 1.252R from midpoint).
 - Backtest 173 trades, win 36.4%, PF 1.353, expectancy +0.001437, max DD 0.00193, Sharpe 7.256, low_sample false, primary share 5.2% (XRP 9 trades). Walk-forward consistency 0.5, verdict mixed (gate rejects only fragile); MC P(profit) 0.922, verdict robust. Gate pass (PF>=1, Sharpe>0, MC>=0.6).
-- Sentiment -0.2; committee agree confidence 0.6 (fade edge despite mild negative sentiment); account equity 9936.54, 1 open long (SOL #86), open margin 248.31. Committee size_hint narrative suggested clipping to ~2.2k notional, but risk guard applied standard slot margin 248.4134 (2.5% equity margin), risk_amount 4.17334529, 3x leverage, no violations; exchange max 20x.
+- Sentiment -0.2; committee agree confidence 0.6 (fade edge despite mild negative sentiment); account equity 9936.54, 1 open long (SOL #86), open margin 248.31. Committee size_hint narrative suggested clipping to \~2.2k notional, but risk guard applied standard slot margin 248.4134 (2.5% equity margin), risk_amount 4.17334529, 3x leverage, no violations; exchange max 20x.
 - Pre-execute refresh 17:17:32 UTC: last closed 1m bar 17:16:00 UTC; live mark 0.71246, archive age 0.5 min, zone drift 0.0. Fill 0.7131 inside zone (+0.09% vs live mark), side long matches faded side, leverage 3x, margin 248.3965 vs approved 248.4134, stop tag 0.0056.
 - Initial stop 0.70910664. No separate be_lock row. At 17:38:31.382 UTC one stop-change event labeled trail: peak 0.724R (0.71599) crossed 0.7R trail arm, current_rate 0.71599, ATR 0.001640714, prev stop 0.70910664, new stop 0.71481144. That stop equals the 0.5R BE lock (entry *(1 + 0.0009 fee + 0.0015 cushion) = 0.71481144). Trail candidate = 0.71599 - max(0.0045*0.71599, ATR 0.001640714) = 0.712768045, looser than BE lock; max candidate was BE lock 0.71481144. Effective stop was therefore the BE lock floor, with trail armed but non-binding. Event classification is peak-based, so the single row is labeled trail; dashboard shows trailing_stop_loss/trail armed.
 - Exit: log detected trailing_stop_loss at 17:40:11.379 UTC; sell market order filled 17:40:12.742 at 0.71471. Fill is 0.00010144 below raw stop 0.71481144 (-0.0254R; 0.0142% of price; 10.1 ticks) and 0.00011 below DB rounded stop 0.71482 (-0.0275R). 17:40 1m bar high 0.71483 / low 0.71432 traded through the stop, and the fill is inside the bar; overshoot is well inside the 0.15% BE cushion. Stop never loosened; net BE-lock exit positive after fees.
@@ -56,8 +56,8 @@ memoryVersion: 1
 
 ## Counterfactual and missing data
 
-- Stored peak 0.724R: 0.7R trail candidate 0.712768 (-0.08R from entry) is below BE lock 0.71481144, so changing trail arm to 0.5R/0.7R or removing trail leaves the same effective BE stop. Removing BE lock would leave a looser trail stop at -0.08R that would not trigger on the stored 17:40 bar low (0.71432); a tighter trail would need distance <0.00118 (~0.165% of price, or ATR mult <0.72) to beat the BE lock at this peak.
-- Forward 30-minute horizon 17:41-18:10 UTC (09:41-10:10 PST): only 1/30 bars stored at review time. 17:41 bar O 0.71423 H 0.71423 L 0.71391 C 0.71391 (close +0.203R gross vs entry, -0.200R vs exit fill). Bars 17:42-18:10 UTC missing; second archive-watch refresh due about 30 minutes after close (~18:10 UTC) can still fill them; pending, not a permanent gap.
+- Stored peak 0.724R: 0.7R trail candidate 0.712768 (-0.08R from entry) is below BE lock 0.71481144, so changing trail arm to 0.5R/0.7R or removing trail leaves the same effective BE stop. Removing BE lock would leave a looser trail stop at -0.08R that would not trigger on the stored 17:40 bar low (0.71432); a tighter trail would need distance <0.00118 (\~0.165% of price), which requires a lower trail_pct because the 0.45% floor dominates any ATR multiple here.
+- Forward 30-minute horizon 17:41-18:10 UTC (09:41-10:10 PST): only 1/30 bars stored at review time. 17:41 bar O 0.71423 H 0.71423 L 0.71391 C 0.71391 (close +0.203R gross vs entry, -0.200R vs exit fill). Bars 17:42-18:10 UTC missing; second archive-watch refresh due about 30 minutes after close (\~18:10 UTC) can still fill them; pending, not a permanent gap.
 - Initial stop 0.70910664 and target 0.718 were not reached during the held trade.
 
 ## Anomaly pass and epoch record
