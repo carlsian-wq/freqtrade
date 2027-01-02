@@ -11,7 +11,7 @@ tags:
   - profile
 lifecycle: permanent
 createdAt: '2027-01-01T23:48:41.298Z'
-updatedAt: '2027-01-01T23:48:43.026Z'
+updatedAt: '2027-01-02T01:27:40.913Z'
 role: decision
 alwaysLoad: false
 project: github-com-carlsian-wq-freqtrade
@@ -22,6 +22,8 @@ relatedTo:
   - id: desk-agent-model-roster-rules-limits-providers-and-model-typ-123fa397
     type: related-to
   - id: desk-session-2026-12-20-nvidia-profile-measured-model-speeds-c7814de6
+    type: related-to
+  - id: desk-fix-2027-01-01-technician-1r-first-target-25-key-backte-16b9f339
     type: related-to
 memoryVersion: 1
 ---
